@@ -1,12 +1,12 @@
 shader_type canvas_item;
-// Névoa densa nas bordas do mapa: esconde o "fim do mundo" e dá a sensação
-// de que a cidade continua para além das barricadas.
+// Dense fog at the map edges: hides the "end of the world" and suggests
+// that the city goes on beyond the barricades.
 
 uniform vec4 fog_color : source_color = vec4(0.16, 0.18, 0.24, 1.0);
 uniform vec2 world_size = vec2(5760.0, 4224.0);
-// Área jogável dentro do retângulo (em px a partir da origem do ColorRect).
+// Playable area inside the rectangle (px from the ColorRect origin).
 uniform vec4 play_rect = vec4(192.0, 288.0, 5760.0, 4224.0);
-uniform float falloff = 420.0;   // distância (px) em que a névoa vai de 0 a máx.
+uniform float falloff = 420.0;   // distance (px) over which the fog goes from 0 to max.
 uniform float max_alpha : hint_range(0.0, 1.0) = 0.72;
 uniform sampler2D noise : repeat_enable, filter_linear;
 

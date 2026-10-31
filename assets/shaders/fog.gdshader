@@ -1,13 +1,13 @@
 shader_type canvas_item;
-// Neblina 2D em espaço de mundo: duas camadas de ruído deslizando em
-// direções diferentes. Fica sob a iluminação 2D, então clareia perto das luzes.
+// World-space 2D fog: two noise layers drifting in different
+// directions. It is affected by 2D lighting, so it brightens near lights.
 
 uniform sampler2D noise_a : repeat_enable, filter_linear;
 uniform sampler2D noise_b : repeat_enable, filter_linear;
 uniform vec4 fog_color : source_color = vec4(0.62, 0.66, 0.72, 1.0);
 uniform float density : hint_range(0.0, 1.0) = 0.32;
 uniform vec2 world_size = vec2(3840.0, 2880.0);
-uniform float tile_world = 900.0; // tamanho em px de uma repetição do ruído
+uniform float tile_world = 900.0; // size in px of one noise repetition
 uniform vec2 drift_a = vec2(0.012, 0.004);
 uniform vec2 drift_b = vec2(-0.007, 0.006);
 uniform float low = 0.38;

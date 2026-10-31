@@ -1,22 +1,22 @@
 extends Node2D
-## Linha tracejada da ponta da arma (Muzzle) até o cursor, indicando a mira.
-## O comportamento é o do protótipo: começa um pouco à frente do cano, vai até
-## o cursor e é cortada na borda da tela.
+## Dashed line from the gun tip (Muzzle) to the cursor, showing where you aim.
+## Same behavior as the prototype: starts slightly ahead of the barrel, goes to
+## the cursor and is clipped at the screen edge.
 ##
-## Melhorias desta versão: é desenhada na TELA (fica dentro de um CanvasLayer),
-## então fica nítida em qualquer zoom e não escurece com a noite/neblina.
-## Os traços também somem aos poucos perto do cursor.
+## Improvements in this version: it is drawn in SCREEN space (inside a CanvasLayer),
+## so it stays crisp at any zoom and is not darkened by the night tint / fog.
+## The dashes also fade out near the cursor.
 
 @export var color: Color = Color(1.0, 1.0, 1.0, 0.6)
-## Espessura e tamanho dos traços, em pixels de tela (base 1280x720).
+## Dash width and length, in screen pixels (1280x720 base).
 @export var width: float = 2.0
 @export var dash_length: float = 10.0
 @export var gap_length: float = 8.0
-## Distância (px de tela) da ponta do cano onde a linha começa.
+## Distance (screen px) from the barrel tip where the line starts.
 @export var start_offset: float = 6.0
-## Opacidade do último traço (perto do cursor), relativa à cor.
+## Opacity of the last dash (near the cursor), relative to the color.
 @export_range(0.0, 1.0) var end_fade: float = 0.35
-## Origem da linha (o Muzzle da arma). Vazio = não desenha.
+## Line origin (the gun Muzzle). Empty = nothing is drawn.
 @export var muzzle: Node2D
 
 
@@ -25,7 +25,7 @@ func _process(_delta: float) -> void:
 
 
 func _draw() -> void:
-	# Arma escondida (ex.: morte) = sem linha.
+	# Hidden gun (e.g. death) = no line.
 	if muzzle == null or not muzzle.is_visible_in_tree():
 		return
 	var origin := muzzle.get_global_transform_with_canvas().origin
@@ -48,7 +48,7 @@ func _draw() -> void:
 		d += step
 
 
-## Distância de origin até a borda da tela na direção dada.
+## Distance from origin to the screen edge in the given direction.
 func _distance_to_view_edge(origin: Vector2, direction: Vector2) -> float:
 	var view := get_viewport().get_visible_rect()
 	var result := INF

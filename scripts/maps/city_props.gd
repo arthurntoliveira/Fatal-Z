@@ -1,16 +1,16 @@
-## Biblioteca de props da cidade.
+## City prop library.
 ##
-## Cada entrada: id -> [folha, região em pixels, tipo de colisão].
-## Folha = nome do PNG em res://assets/maps/ (sem extensão).
-## Tipos de colisão (usados pelo gerador build_city.gd):
-##   B = prédio (bloqueia quase todo o sprite)
-##   V = veículo (metade inferior)
-##   S = objeto sólido (metade inferior)
-##   T = árvore (só o tronco)
-##   P = poste / placa (só a base)
-##   F = muro / cerca (faixa fina na base)
-##   N = sem colisão (detalhe ordenado por Y)
-##   D = decal de chão (sem colisão, desenhado abaixo de tudo)
+## Each entry: id -> [sheet, pixel region, collision kind].
+## Sheet = PNG name in res://assets/maps/ (without extension).
+## Collision kinds (used by the build_city.gd generator):
+##   B = building (blocks almost the whole sprite)
+##   V = vehicle (lower half)
+##   S = solid object (lower half)
+##   T = tree (trunk only)
+##   P = pole / sign (base only)
+##   F = wall / fence (thin strip at the base)
+##   N = no collision (Y-sorted detail)
+##   D = ground decal (no collision, drawn below everything)
 
 const MAPS_DIR := "res://assets/maps/"
 

@@ -1,15 +1,15 @@
 @tool
 class_name MysteryBoxSpawn
 extends Marker2D
-## Marca um possível local de spawn da Mystery Box.
-## Ainda não existe modelo da caixa: o nó desenha só a área (2x1 tiles)
-## onde ela vai aparecer. Não tem gameplay.
+## Marks a possible Mystery Box spawn location.
+## There is no box model yet: the node only draws the area (2x1 tiles)
+## where it will appear. No gameplay.
 
-## Identificador único do local (ex.: "box_praca").
+## Unique id of the spot (e.g. "box_plaza").
 @export var spot_id: StringName = &""
-## Nome legível do ponto de interesse.
+## Human-readable name of the point of interest.
 @export var display_name: String = ""
-## Local onde a caixa aparece no início da partida.
+## Spot where the box appears at the start of a match.
 @export var is_initial_spawn: bool = false
 
 

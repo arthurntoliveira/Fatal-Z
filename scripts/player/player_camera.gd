@@ -1,36 +1,36 @@
 extends Camera2D
-## Câmera do player, com o mesmo comportamento do protótipo:
+## Player camera, with the same behavior as the prototype:
 ##
-## - Presa ao player (sem atraso/suavização de posição).
-## - Avança na direção da mira (look-ahead): uma fração da distância do centro
-##   da tela até o cursor, limitada a um máximo, com aproximação exponencial.
-##   Usa a posição do mouse NA TELA (não no mundo) para não se realimentar.
-## - Tremor de tela por "trauma": add_trauma(0..1); força = trauma²,
-##   o trauma cai sozinho com o tempo.
+## - Locked to the player (no position lag / smoothing).
+## - Leans toward the aim (look-ahead): a fraction of the distance from the
+##   screen center to the cursor, capped at a maximum, with exponential easing.
+##   Uses the mouse position ON SCREEN (not in the world) to avoid feedback.
+## - "Trauma" screen shake: add_trauma(0..1); strength = trauma²,
+##   trauma decays by itself over time.
 ##
-## Os valores são os do protótipo convertidos para a escala deste projeto
-## (o player aqui é 2x maior em pixels de mundo).
-## Para tremer a tela de qualquer lugar:
+## Values are the prototype ones converted to this project scale
+## (the player here is 2x bigger in world pixels).
+## To shake the screen from anywhere:
 ##   get_tree().call_group(&"player_camera", &"add_trauma", 0.3)
 
 @export_group("Look-ahead")
-## Fração da distância até o cursor que a câmera avança.
+## Fraction of the distance to the cursor the camera moves ahead.
 @export var look_ahead: float = 0.25
-## Avanço máximo, em pixels de mundo (protótipo: 36 com o player 2x menor).
+## Maximum lead, in world pixels (prototype: 36 with a 2x smaller player).
 @export var look_ahead_max: float = 72.0
-## Velocidade com que a câmera alcança o alvo (maior = mais rápida).
+## How fast the camera reaches the target (higher = faster).
 @export var look_ahead_speed: float = 6.0
 
-@export_group("Tremor")
-## Deslocamento máximo, em pixels de mundo, com trauma = 1.
+@export_group("Shake")
+## Maximum offset, in world pixels, at trauma = 1.
 @export var max_shake_offset: float = 12.0
-## Trauma perdido por segundo.
+## Trauma lost per second.
 @export var shake_decay: float = 2.5
-## Frequência do ruído do tremor. O protótipo sorteava uma posição nova a cada
-## quadro; aqui o ruído contínuo dá o mesmo "chacoalhão" sem pulos secos.
+## Shake noise frequency. The prototype picked a new random offset every
+## frame; here continuous noise gives the same jolt without hard jumps.
 @export var shake_frequency: float = 28.0
 
-## Quando verdadeiro, a câmera volta para o centro do player (ex.: morte).
+## When true, the camera returns to the player center (e.g. on death).
 var hold_center := false
 
 var _trauma := 0.0
@@ -67,13 +67,13 @@ func _update_shake(delta: float) -> void:
 		return
 	_trauma = maxf(_trauma - shake_decay * delta, 0.0)
 	_noise_t += delta * shake_frequency
-	# trauma² deixa os tremores pequenos sutis e os grandes fortes.
+	# trauma² keeps small shakes subtle and big ones strong.
 	var strength := _trauma * _trauma * max_shake_offset
 	offset = Vector2(_noise.get_noise_2d(_noise_t, 0.0), _noise.get_noise_2d(0.0, _noise_t + 100.0)) \
 		* strength
 
 
-## Adiciona tremor (0..1). Os valores do protótipo: tiro ~0.08, golpe 0.35,
-## explosão 0.6.
+## Adds shake (0..1). Prototype values: shot ~0.08, hit 0.35,
+## explosion 0.6.
 func add_trauma(amount: float) -> void:
 	_trauma = minf(_trauma + amount, 1.0)

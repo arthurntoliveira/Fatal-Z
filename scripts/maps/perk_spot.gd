@@ -1,15 +1,15 @@
 @tool
 class_name PerkSpot
 extends Marker2D
-## Marca o local de uma futura máquina de Perk.
-## Por enquanto a máquina de refrigerante preta serve só de marcador visual.
-## Não tem gameplay: só guarda os dados do local para uso futuro.
+## Marks the location of a future Perk machine.
+## For now the black soda machine is only a visual marker.
+## No gameplay: it only stores the spot data for future use.
 
-## Identificador único do local (ex.: "perk_posto").
+## Unique id of the spot (e.g. "perk_gas_station").
 @export var spot_id: StringName = &""
-## Nome legível do ponto de interesse.
+## Human-readable name of the point of interest.
 @export var display_name: String = ""
-## Cor do brilho que identifica o local no cenário.
+## Glow color that identifies the spot in the scene.
 @export var glow_color: Color = Color(1.0, 0.3, 0.3):
 	set(value):
 		glow_color = value

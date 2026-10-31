@@ -1,19 +1,20 @@
 @tool
 extends PointLight2D
-## Luz ambiente com variação de intensidade, só para ambientação.
-## STEADY = fixa, FLICKER = fogo / lâmpada falhando, PULSE = brilho pulsante.
+## Ambient light with varying intensity, for atmosphere only.
+## STEADY = constant, FLICKER = fire / failing bulb, PULSE = pulsing glow,
+## BROKEN = bad contact (mostly on with short blackouts).
 
-## SIREN = giroflex (pisca alternando; use phase para alternar duas luzes).
-## SWEEP = holofote varrendo uma área em elipse ao redor da posição inicial.
+## SIREN = rotating beacon (blinks; use phase to alternate two lights).
+## SWEEP = searchlight sweeping an ellipse around its starting position.
 enum Mode { STEADY, FLICKER, PULSE, BROKEN, SIREN, SWEEP }
 
 @export var mode: Mode = Mode.STEADY
 @export var base_energy: float = 1.0
 @export_range(0.0, 1.0) var amount: float = 0.25
 @export var speed: float = 1.0
-## Defasagem (0-1) para SIREN / SWEEP.
+## Phase offset (0-1) for SIREN / SWEEP.
 @export_range(0.0, 1.0) var phase: float = 0.0
-## Raio da varredura em px (SWEEP).
+## Sweep radius in px (SWEEP).
 @export var sweep_radius: Vector2 = Vector2(220, 130)
 
 var _t := 0.0
@@ -40,7 +41,7 @@ func _process(delta: float) -> void:
 		Mode.PULSE:
 			energy = base_energy * (1.0 - amount + amount * (0.5 + 0.5 * sin(_t * TAU * 0.5)))
 		Mode.BROKEN:
-			# Lâmpada com mau contato: acesa quase sempre, com apagões curtos.
+			# Bulb with a bad contact: on most of the time, with short blackouts.
 			var n := _noise.get_noise_1d(_t * 3.0)
 			energy = base_energy * (0.08 if n > 0.35 else 1.0)
 		Mode.SIREN:

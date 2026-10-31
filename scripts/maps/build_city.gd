@@ -1,24 +1,24 @@
 extends SceneTree
-## Gerador da cidade pós-apocalíptica.
+## Post-apocalyptic city generator.
 ##
-## Monta e salva:
-##   res://scenes/maps/city.tscn                  (o mapa)
-##   res://scenes/maps/city_ground_tileset.tres   (TileSet do chão, 48x48)
-##   res://scenes/maps/poi/perk_spot.tscn         (marcador de Perk)
-##   res://scenes/maps/poi/mystery_box_spawn.tscn (marcador da Mystery Box)
-##   res://scenes/maps/fx/light_radial.tres       (textura das luzes 2D)
+## Builds and saves:
+##   res://scenes/maps/city.tscn                  (the map)
+##   res://scenes/maps/city_ground_tileset.tres   (ground TileSet, 48x48)
+##   res://scenes/maps/poi/perk_spot.tscn         (Perk marker)
+##   res://scenes/maps/poi/mystery_box_spawn.tscn (Mystery Box marker)
+##   res://scenes/maps/fx/light_radial.tres       (2D light texture)
 ##
-## Como rodar (na pasta do projeto):
+## How to run (from the project folder):
 ##   godot --headless --path . --script res://scripts/maps/build_city.gd
 ##
-## ATENÇÃO: rodar de novo sobrescreve city.tscn. Se você editar o mapa à mão
-## no editor, não rode o gerador depois (ou passe a editar este script).
+## WARNING: running it again overwrites city.tscn. If you edit the map by hand
+## in the editor, do not run the generator afterwards (or edit this script instead).
 ##
-## Coordenadas: tudo em TILES (1 tile = 48 px). Props são posicionados pela
-## base (centro inferior do sprite), o que combina com a ordenação por Y.
+## Coordinates: everything in TILES (1 tile = 48 px). Props are placed by their
+## base (bottom center of the sprite), which matches Y-sorting.
 ##
-## ESCALA: o player tem ~45 px de altura (≈ 1,75 m). Cada categoria de prop
-## recebe uma escala para ficar proporcional a ele (ver _auto_scale).
+## SCALE: the player is ~45 px tall (~1.75 m). Each prop category gets a
+## scale that keeps it proportional to the player (see _auto_scale).
 
 const Props := preload("res://scripts/maps/city_props.gd")
 const AmbientLightScript := preload("res://scripts/maps/ambient_light.gd")
@@ -28,9 +28,9 @@ const BoxSpawnScript := preload("res://scripts/maps/mystery_box_spawn.gd")
 const T := 48
 const MAP_W := 120
 const MAP_H := 88
-## Base dos prédios da borda sul (fim da área visível do mapa).
+## Base line of the south rim buildings (end of the visible map area).
 const SOUTH_EDGE := 88.0
-## Base dos prédios da borda norte.
+## Base line of the north rim buildings.
 const NORTH_EDGE := 10.0
 
 const OUT_SCENE := "res://scenes/maps/city.tscn"
@@ -39,51 +39,51 @@ const OUT_PERK := "res://scenes/maps/poi/perk_spot.tscn"
 const OUT_BOX := "res://scenes/maps/poi/mystery_box_spawn.tscn"
 const OUT_LIGHT_TEX := "res://scenes/maps/fx/light_radial.tres"
 
-# Folhas usadas como atlas no TileSet do chão (id da fonte -> folha).
+# Sheets used as atlases in the ground TileSet (source id -> sheet).
 const GROUND_SOURCES := ["20", "10", "21", "25", "3", "16", "22", "Auto-tile-A4-Walls-1"]
 
-# Materiais de chão: [id da fonte, origem do bloco 2x2 no atlas].
+# Ground materials: [source id, origin of the 2x2 block in the atlas].
 const MAT := {
-	"cobble": [0, Vector2i(4, 2)],      # paralelepípedo cinza (calçadas)
-	"cobble_b": [0, Vector2i(0, 4)],    # paralelepípedo com rachaduras
-	"slab": [3, Vector2i(0, 4)],        # placas de concreto claras
-	"slab_dark": [3, Vector2i(0, 6)],   # placas de concreto escuras
-	"slab_crack": [0, Vector2i(6, 2)],  # placas rachadas
-	"dirt": [2, Vector2i(0, 0)],        # terra
-	"sand": [0, Vector2i(0, 0)],        # areia / terra seca
-	"asphalt": [1, Vector2i(1, 9)],     # asfalto com rachaduras (pátios: posto, ambulâncias)
+	"cobble": [0, Vector2i(4, 2)],      # gray cobblestone (sidewalks)
+	"cobble_b": [0, Vector2i(0, 4)],    # cracked cobblestone
+	"slab": [3, Vector2i(0, 4)],        # light concrete slabs
+	"slab_dark": [3, Vector2i(0, 6)],   # dark concrete slabs
+	"slab_crack": [0, Vector2i(6, 2)],  # cracked slabs
+	"dirt": [2, Vector2i(0, 0)],        # dirt
+	"sand": [0, Vector2i(0, 0)],        # sand / dry dirt
+	"asphalt": [1, Vector2i(1, 9)],     # cracked asphalt (yards: gas station, ambulances)
 }
 
-# Fonte do TileSet com o asfalto sintetizado das pistas (cruzamentos).
+# TileSet source with the synthesized road asphalt (intersections).
 const ASPH_SOURCE := 100
 const ASPH_TILES := 4
-# Fontes com as pistas limpas geradas (horizontal com/sem faixa e vertical).
+# Sources with the generated clean roads (horizontal with/without dashes, vertical).
 const ROAD_H_SOURCE := 102
 const ROAD_V_SOURCE := 103
-# Texturas geradas (salvas para o TileSet e os decals referenciarem).
+# Generated textures (saved so the TileSet and decals can reference them).
 const OUT_ASPH_TEX := "res://assets/maps/generated/road_asphalt.res"
 const OUT_ROAD_H_TEX := "res://assets/maps/generated/road_horizontal.res"
 const OUT_ROAD_V_TEX := "res://assets/maps/generated/road_vertical.res"
 const OUT_CRACK_TEX := "res://assets/maps/generated/road_cracks.res"
 const OUT_CORNER_TEX := "res://assets/maps/generated/road_corners.res"
 
-# --- Escalas (relativas ao player com visual_scale 1.75) ---
-# Escala padrão por tipo de prop.
+# --- Scales (relative to the player at visual_scale 1.75) ---
+# Default scale per prop kind.
 const KIND_SCALE := {"B": 2.0, "S": 1.0, "T": 1.75, "P": 1.5, "F": 1.25, "N": 1.0, "D": 1.0}
-# Folhas desenhadas em resolução maior: multiplicador para props não-prédio.
+# Sheets drawn at a higher resolution: multiplier for non-building props.
 const SHEET_DENSITY := {"8": 0.5, "11": 0.5, "17": 0.5, "18": 0.5, "19": 0.5, "21": 0.6, "16": 0.75}
-# Multiplicador para prédios de folhas com outra densidade.
+# Multiplier for buildings from sheets with a different density.
 const B_DENSITY := {"21": 0.75}
-# Comprimento real alvo dos veículos, em tiles (1 tile ≈ 1,87 m).
+# Target real-world vehicle length, in tiles (1 tile ~ 1.87 m).
 const VEHICLE_LEN := {"car": 2.4, "van": 3.0, "truck": 4.8, "tank": 4.0, "heli": 6.5, "moto": 1.2}
 
-# Cores de identidade das Perks (marcadores provisórios).
+# Perk identity colors (temporary markers).
 const PERK_COLORS := {
-	"residencial": Color(0.35, 1.0, 0.45),
-	"quadra": Color(1.0, 0.82, 0.25),
-	"posto": Color(1.0, 0.28, 0.22),
-	"fabrica": Color(0.35, 0.6, 1.0),
-	"militar": Color(0.8, 0.4, 1.0),
+	"residential": Color(0.35, 1.0, 0.45),
+	"court": Color(1.0, 0.82, 0.25),
+	"gas_station": Color(1.0, 0.28, 0.22),
+	"factory": Color(0.35, 0.6, 1.0),
+	"military": Color(0.8, 0.4, 1.0),
 	"hospital": Color(1.0, 1.0, 1.0),
 }
 
@@ -132,7 +132,7 @@ func _init() -> void:
 
 
 # ---------------------------------------------------------------------------
-# Recursos compartilhados
+# Shared resources
 # ---------------------------------------------------------------------------
 
 func _build_light_texture() -> void:
@@ -171,7 +171,7 @@ func _set_light_mode(l: PointLight2D, mode: int, amount := 0.25, speed := 1.0, p
 
 
 func _build_poi_scenes() -> void:
-	# --- Local de Perk: máquina de refrigerante preta como marcador ---
+	# --- Perk spot: black soda machine as a marker ---
 	var perk := Marker2D.new()
 	perk.name = "PerkSpot"
 	perk.set_script(PerkSpotScript)
@@ -208,7 +208,7 @@ func _build_poi_scenes() -> void:
 	perk.free()
 	perk_scene = load(OUT_PERK)
 
-	# --- Spawn da Mystery Box: área 2x1 tiles demarcada no chão ---
+	# --- Mystery Box spawn: 2x1-tile area marked on the ground ---
 	var box := Marker2D.new()
 	box.name = "MysteryBoxSpawn"
 	box.set_script(BoxSpawnScript)
@@ -264,7 +264,7 @@ func _build_poi_scenes() -> void:
 
 
 # ---------------------------------------------------------------------------
-# Cena principal
+# Main scene
 # ---------------------------------------------------------------------------
 
 func _build_scene() -> void:
@@ -277,8 +277,8 @@ func _build_scene() -> void:
 	ground.name = "Ground"
 	ground.tile_set = _build_tileset()
 	_own(city, ground)
-	# As ruas usam células de 96 px (tiles 48 px desenhados em 2x): pistas
-	# largas o bastante para o tamanho do player.
+	# Roads use 96 px cells (48 px tiles drawn at 2x): lanes wide enough
+	# for the player size.
 	roads = TileMapLayer.new()
 	roads.name = "Roads"
 	roads.tile_set = ground.tile_set
@@ -307,7 +307,7 @@ func _build_scene() -> void:
 
 	_save_scene(city, OUT_SCENE)
 	city.free()
-	print("Cidade gerada: ", OUT_SCENE)
+	print("City generated: ", OUT_SCENE)
 
 
 func _add_environment() -> void:
@@ -330,7 +330,7 @@ func _add_environment() -> void:
 	env.adjustment_brightness = 1.0
 	env.adjustment_contrast = 1.12
 	env.adjustment_saturation = 0.78
-	# Color grading: sombras frias (azul-petróleo), luzes quentes (âmbar).
+	# Color grading: cold shadows (teal), warm highlights (amber).
 	var g := Gradient.new()
 	g.offsets = PackedFloat32Array([0.0, 0.3, 0.65, 1.0])
 	g.colors = PackedColorArray([
@@ -365,7 +365,7 @@ func _build_tileset() -> TileSet:
 				if not img.get_region(Rect2i(cx * T, cy * T, T, T)).is_invisible():
 					src.create_tile(Vector2i(cx, cy))
 		ts.add_source(src, i)
-	# --- Pistas geradas a partir da folha 20 (sem rachaduras embutidas) ---
+	# --- Roads generated from sheet 20 (no baked-in cracks) ---
 	var road_src := Image.load_from_file(ProjectSettings.globalize_path(Props.sheet_path("20")))
 	road_src.convert(Image.FORMAT_RGBA8)
 	var asph_img := _make_road_asphalt(road_src)
@@ -374,7 +374,7 @@ func _build_tileset() -> TileSet:
 	gen_road_h = _make_clean_road(road_src, asph_img, false)
 	_add_generated_source(ts, gen_road_h, ROAD_H_SOURCE, OUT_ROAD_H_TEX)
 	_add_generated_source(ts, _make_clean_road(road_src, asph_img, true), ROAD_V_SOURCE, OUT_ROAD_V_TEX)
-	# Rachaduras inteiras recortadas das pistas originais (usadas como decals).
+	# Whole cracks cut out of the original roads (used as decals).
 	_build_crack_atlas(road_src)
 	_save(ts, OUT_TILESET)
 	return load(OUT_TILESET)
@@ -391,10 +391,10 @@ func _add_generated_source(ts: TileSet, img: Image, id: int, path: String) -> vo
 	ts.add_source(src, id)
 
 
-## Bloco de asfalto liso (ASPH_TILES x ASPH_TILES tiles) com a MESMA cor e
-## granulação das pistas: copia blocos 8x8 limpos (sem faixa, meio-fio ou
-## rachadura) do miolo das pistas e os espalha aleatoriamente. O asfalto é um
-## ruído fino, então as emendas não aparecem e o bloco repete sem costura.
+## Plain asphalt block (ASPH_TILES x ASPH_TILES tiles) with the SAME color and
+## grain as the roads: copies clean 8x8 blocks (no dashes, curb or crack) from
+## the middle of the lanes and scatters them randomly. The asphalt is fine
+## noise, so seams do not show and the block tiles seamlessly.
 func _make_road_asphalt(src: Image) -> Image:
 	var strips := [Rect2i(288, 396, 384, 30), Rect2i(288, 438, 384, 30)]
 	var P := 8
@@ -423,32 +423,32 @@ func _is_clean_asphalt(patch: Image) -> bool:
 	for y in patch.get_height():
 		for x in patch.get_width():
 			var l := patch.get_pixel(x, y).get_luminance()
-			if l < 0.27 or l > 0.335:   # rachadura (escuro) ou faixa / meio-fio (claro)
+			if l < 0.27 or l > 0.335:   # crack (dark) or dash / curb (light)
 				return false
 	return true
 
 
-## Pista limpa de 2 células de largura (96 px) gerada da folha 20:
-##   meio-fio copiado de um trecho sem rachadura + asfalto sintetizado +
-##   faixa amarela copiada de um trecho limpo.
-## Horizontal: imagem ASPH_TILES x 4 tiles. Linhas 0-1 = pista com faixa;
-##   linhas 2-3 = pista SEM faixa (lado fechado dos cruzamentos em T).
-## Vertical (transposta): imagem 2 x ASPH_TILES tiles, com faixa.
+## Clean 2-cell-wide road (96 px) generated from sheet 20:
+##   curb copied from a crack-free stretch + synthesized asphalt +
+##   yellow dashes copied from a clean stretch.
+## Horizontal: ASPH_TILES x 4 tiles image. Rows 0-1 = road with dashes;
+##   rows 2-3 = road WITHOUT dashes (closed side of T intersections).
+## Vertical (transposed): 2 x ASPH_TILES tiles image, with dashes.
 ##
-## Perfil da pista na folha (px dentro dos 96): 0-9 meio-fio, 10-86 asfalto,
-## 47-49 faixa amarela, 87-95 meio-fio.
+## Road profile in the sheet (px within the 96): 0-9 curb, 10-86 asphalt,
+## 47-49 yellow dash, 87-95 curb.
 func _make_clean_road(src: Image, asph: Image, vertical: bool) -> Image:
-	# Amostras da pista original em coordenadas "ao longo" (u) x "através" (v).
-	# Horizontal: tiles 6-13 / linhas 8-9. Vertical: tiles 0-1 e 14-15 / linhas 8-9.
+	# Samples of the original road in "along" (u) x "across" (v) coordinates.
+	# Horizontal: tiles 6-13 / rows 8-9. Vertical: tiles 0-1 and 14-15 / rows 8-9.
 	var along_len := 8 * T if not vertical else 2 * T
-	var samples: Array = []   # [origem_x, origem_y]
+	var samples: Array = []   # [origin_x, origin_y]
 	if vertical:
 		samples = [Vector2i(0, 8 * T), Vector2i(14 * T, 8 * T)]
 	else:
 		samples = [Vector2i(6 * T, 8 * T)]
 	var get_px := func(o: Vector2i, u: int, v: int) -> Color:
 		return src.get_pixel(o.x + v, o.y + u) if vertical else src.get_pixel(o.x + u, o.y + v)
-	# Escolhe a janela de 48 px (alinhada ao tile) com o meio-fio mais limpo.
+	# Picks the 48 px window (tile aligned) with the cleanest curb.
 	var best_curb := [samples[0], 0]
 	var best_curb_score := INF
 	var best_dash := [samples[0], 0]
@@ -467,7 +467,7 @@ func _make_clean_road(src: Image, asph: Image, vertical: bool) -> Image:
 						if absf(l - ref.get_luminance()) > 0.12:
 							curb_bad += 1
 					elif l < 0.25:
-						# rachadura perto da faixa estraga a janela da faixa
+						# a crack near the dash ruins the dash window
 						if v > 40 and v < 56:
 							dash_bad += 1
 			if curb_bad < best_curb_score:
@@ -477,7 +477,7 @@ func _make_clean_road(src: Image, asph: Image, vertical: bool) -> Image:
 				best_dash_score = dash_bad
 				best_dash = [o, w]
 	var along_out := ASPH_TILES * T
-	var rows := 2 if vertical else 4          # células "através" (horizontal: com e sem faixa)
+	var rows := 2 if vertical else 4          # "across" cells (horizontal: with and without dashes)
 	var out_w := 2 * T if vertical else along_out
 	var out_h := along_out if vertical else 4 * T
 	var out := Image.create(out_w, out_h, false, Image.FORMAT_RGBA8)
@@ -501,20 +501,20 @@ func _make_clean_road(src: Image, asph: Image, vertical: bool) -> Image:
 	return out
 
 
-## Recorta rachaduras INTEIRAS (que não tocam a borda do tile) do miolo das
-## pistas originais e monta um atlas com elas, para usar como decals livres.
+## Cuts WHOLE cracks (not touching the tile border) out of the middle of the
+## original roads and packs them into an atlas, to be used as free decals.
 func _build_crack_atlas(src: Image) -> void:
-	# [folha, região]. As rachaduras de outras folhas de asfalto dão variedade;
-	# só os pixels escuros da rachadura são copiados, então a cor do asfalto
-	# de origem não importa.
+	# [sheet, region]. Cracks from other asphalt sheets add variety; only the
+	# dark crack pixels are copied, so the source asphalt color does not
+	# matter.
 	var regions := [
-		["20", Rect2i(6 * T, 8 * T + 10, 8 * T, 77)],      # pista horizontal (miolo)
-		["20", Rect2i(9, 8 * T, 78, 2 * T)],               # pista vertical (tiles 0-1)
-		["20", Rect2i(14 * T + 9, 8 * T, 78, 2 * T)],      # pista vertical (tiles 14-15)
-		["10", Rect2i(0, 7 * T, 4 * T, 4 * T)],           # asfalto rachado
-		["15", Rect2i(4, 8 * T + 4, 4 * T - 8, 3 * T - 8)],  # estacionamento
-		["21", Rect2i(0, 14 * T, 4 * T, 2 * T)],           # asfalto rachado claro
-		["16", Rect2i(100, 722, 230, 44)],                # asfalto rachado
+		["20", Rect2i(6 * T, 8 * T + 10, 8 * T, 77)],      # horizontal road (middle)
+		["20", Rect2i(9, 8 * T, 78, 2 * T)],               # vertical road (tiles 0-1)
+		["20", Rect2i(14 * T + 9, 8 * T, 78, 2 * T)],      # vertical road (tiles 14-15)
+		["10", Rect2i(0, 7 * T, 4 * T, 4 * T)],           # cracked asphalt
+		["15", Rect2i(4, 8 * T + 4, 4 * T - 8, 3 * T - 8)],  # parking lot
+		["21", Rect2i(0, 14 * T, 4 * T, 2 * T)],           # light cracked asphalt
+		["16", Rect2i(100, 722, 230, 44)],                # cracked asphalt
 	]
 	var cracks: Array[Image] = []
 	for entry in regions:
@@ -560,7 +560,7 @@ func _build_crack_atlas(src: Image) -> void:
 				var touches := mn.x <= 1 or mn.y <= 1 or mx.x >= W - 2 or mx.y >= H - 2
 				if touches or pts.size() < 20 or maxi(size.x, size.y) < 14 or maxi(size.x, size.y) > 90:
 					continue
-				# Imagem da rachada: pixels escuros + 1 px de borda suave.
+				# Crack image: dark pixels + 1 px soft edge.
 				var pad := 2
 				var img := Image.create(size.x + pad * 2, size.y + pad * 2, false, Image.FORMAT_RGBA8)
 				for py in img.get_height():
@@ -573,7 +573,7 @@ func _build_crack_atlas(src: Image) -> void:
 						elif l < thr + 0.03 and _has_dark_neighbor(src, sp, thr):
 							img.set_pixel(px, py, Color(c, 0.6))
 				cracks.append(img)
-	# Empacota num atlas simples (uma linha por vez).
+	# Packs into a simple atlas (one row at a time).
 	var atlas_w := 512
 	var x := 0
 	var y := 0
@@ -593,7 +593,7 @@ func _build_crack_atlas(src: Image) -> void:
 	_save(ImageTexture.create_from_image(atlas), OUT_CRACK_TEX)
 	crack_tex = load(OUT_CRACK_TEX)
 	crack_rects = rects
-	print("Rachaduras recortadas: ", rects.size())
+	print("Cracks extracted: ", rects.size())
 
 
 func _median_lum(img: Image, r: Rect2i) -> float:
@@ -614,7 +614,7 @@ func _has_dark_neighbor(img: Image, p: Vector2i, thr: float) -> bool:
 	return false
 
 
-## Decal de rachadura (escala 2x, como as pistas). rot em graus (0/90/180/270).
+## Crack decal (2x scale, like the roads). rot in degrees (0/90/180/270).
 func crack(x: float, y: float, idx: int, rot := 0, flip := false) -> void:
 	if crack_rects.is_empty():
 		return
@@ -632,25 +632,25 @@ func crack(x: float, y: float, idx: int, rot := 0, flip := false) -> void:
 
 
 # ---------------------------------------------------------------------------
-# GRADE DA CIDADE (em tiles)
+# CITY GRID (in tiles)
 #
-#  y  0-9   prédios da borda norte (base em y=10)
-#     10-11 calçada | 12-15 RUA NORTE | 16-17 calçada
-#     18-39 quarteirões do norte
-#     40-41 calçada | 42-49 AVENIDA (4 pistas) | 50-51 calçada
-#     52-71 quarteirões do sul
-#     72-73 calçada | 74-77 RUA SUL | 78-79 calçada
-#     80-88 prédios da borda sul (base em y=88)
+#  y  0-9   north rim buildings (base at y=10)
+#     10-11 sidewalk | 12-15 NORTH STREET | 16-17 sidewalk
+#     18-39 northern blocks
+#     40-41 sidewalk | 42-49 AVENUE (4 lanes) | 50-51 sidewalk
+#     52-71 southern blocks
+#     72-73 sidewalk | 74-77 SOUTH STREET | 78-79 sidewalk
+#     80-88 south rim buildings (base at y=88)
 #
-#  x  0-1 barricadas | 2-23 quarteirão oeste | 24-25 calç. | 26-29 RUA OESTE | 30-31 calç.
-#     Norte: 32-45 Apartamentos | 46-47 passagem | 48-71 Praça | 72-73 passagem | 74-87 Escola
-#     Sul:   32-55 Hospital | 56-57 calç. | 58-61 BULEVAR | 62-63 calç. | 64-87 Acampamento
-#     88-89 calç. | 90-93 RUA LESTE | 94-95 calç. | 96-117 quarteirão leste | 118-119 barricadas
+#  x  0-1 barricades | 2-23 west block | 24-25 sidew. | 26-29 WEST STREET | 30-31 sidew.
+#     North: 32-45 Apartments | 46-47 passage | 48-71 Plaza | 72-73 passage | 74-87 School
+#     South: 32-55 Hospital | 56-57 sidew. | 58-61 BOULEVARD | 62-63 sidew. | 64-87 Camp
+#     88-89 sidew. | 90-93 EAST STREET | 94-95 sidew. | 96-117 east block | 118-119 barricades
 # ---------------------------------------------------------------------------
 
-const ROAD_H := [12, 42, 46, 74]          # y do topo de cada rua horizontal (4 tiles)
-const ROAD_V := [26, 90]                  # x das ruas verticais completas
-const BULEVAR_X := 58                     # rua vertical só no sul
+const ROAD_H := [12, 42, 46, 74]          # top y of each horizontal street (4 tiles)
+const ROAD_V := [26, 90]                  # x of the full vertical streets
+const BOULEVARD_X := 58                     # vertical street in the south only
 
 
 func _h01(x: int, y: int) -> float:
@@ -671,7 +671,7 @@ func fill(mat: String, x0: int, y0: int, x1: int, y1: int, alt := "", chance := 
 			layer.set_cell(Vector2i(x, y), d[0], d[1] + Vector2i(posmod(x, 2), posmod(y, 2)))
 
 
-## Rua horizontal: 4 tiles de altura a partir de y_tile (2 células de 96 px).
+## Horizontal street: 4 tiles tall starting at y_tile (2 cells of 96 px).
 func road_h(y_tile: int, x0: int, x1: int) -> void:
 	var cy := y_tile / 2
 	for cx in range(x0 / 2, x1 / 2 + 1):
@@ -679,7 +679,7 @@ func road_h(y_tile: int, x0: int, x1: int) -> void:
 			roads.set_cell(Vector2i(cx, cy + dy), ROAD_H_SOURCE, Vector2i(posmod(cx, ASPH_TILES), dy))
 
 
-## Rua vertical: 4 tiles de largura a partir de x_tile.
+## Vertical street: 4 tiles wide starting at x_tile.
 func road_v(x_tile: int, y0: int, y1: int) -> void:
 	var cx := x_tile / 2
 	for cy in range(y0 / 2, y1 / 2 + 1):
@@ -687,10 +687,10 @@ func road_v(x_tile: int, y0: int, y1: int) -> void:
 			roads.set_cell(Vector2i(cx + dx, cy), ROAD_V_SOURCE, Vector2i(dx, posmod(cy, ASPH_TILES)))
 
 
-## Asfalto liso (cruzamentos) em coordenadas de tile.
-## Usa o asfalto sintetizado (mesma cor/granulação das pistas), sem costura.
-## open_top / open_bottom: a rua vertical continua para cima / para baixo?
-## No lado fechado (cruzamento em T) o meio-fio da rua horizontal é mantido.
+## Plain asphalt (intersections) in tile coordinates.
+## Uses the synthesized asphalt (same color/grain as the roads), seamless.
+## open_top / open_bottom: does the vertical street continue up / down?
+## On the closed side (T intersection) the horizontal street curb is kept.
 func road_plain(x0: int, y0: int, x1: int, y1: int, open_top := true, open_bottom := true) -> void:
 	var cy0 := y0 / 2
 	var cy1 := y1 / 2
@@ -707,54 +707,54 @@ func road_plain(x0: int, y0: int, x1: int, y1: int, open_top := true, open_botto
 
 
 func _paint_ground() -> void:
-	# Base: calçadas de paralelepípedo em tudo.
+	# Base: cobblestone sidewalks everywhere.
 	fill("cobble", 0, 0, MAP_W - 1, MAP_H - 1, "cobble_b", 0.14)
 
-	# Quarteirões.
-	fill("dirt", 2, 18, 23, 39)                              # Residencial
-	fill("slab", 4, 27, 21, 35, "slab_crack", 0.25)          # piso do parquinho
-	fill("slab_crack", 32, 18, 45, 39, "slab_dark", 0.4)     # Apartamentos / becos
-	fill("slab_dark", 48, 18, 71, 39, "slab", 0.1)           # Praça (borda)
-	fill("slab", 50, 20, 69, 37, "slab_crack", 0.18)         # Praça (miolo)
-	fill("slab_dark", 74, 18, 87, 39, "slab_crack", 0.25)    # Escola
-	fill("asphalt", 96, 18, 117, 39)                         # Posto
-	fill("dirt", 2, 52, 23, 71)                              # Ferro-velho
-	fill("slab_crack", 2, 52, 23, 61, "slab_dark", 0.35)     # pátio da fábrica
-	fill("slab", 32, 52, 55, 71, "slab_crack", 0.15)         # Hospital (pátio)
-	fill("asphalt", 32, 61, 40, 71)                          # baia das ambulâncias
-	fill("slab_dark", 48, 61, 55, 71, "slab_crack", 0.3)     # triagem
-	fill("dirt", 64, 52, 87, 71)                             # Acampamento
-	fill("sand", 96, 52, 117, 71)                            # Checkpoint militar
+	# Blocks.
+	fill("dirt", 2, 18, 23, 39)                              # Residential
+	fill("slab", 4, 27, 21, 35, "slab_crack", 0.25)          # playground floor
+	fill("slab_crack", 32, 18, 45, 39, "slab_dark", 0.4)     # Apartments / alleys
+	fill("slab_dark", 48, 18, 71, 39, "slab", 0.1)           # Plaza (border)
+	fill("slab", 50, 20, 69, 37, "slab_crack", 0.18)         # Plaza (center)
+	fill("slab_dark", 74, 18, 87, 39, "slab_crack", 0.25)    # School
+	fill("asphalt", 96, 18, 117, 39)                         # Gas station
+	fill("dirt", 2, 52, 23, 71)                              # Scrapyard
+	fill("slab_crack", 2, 52, 23, 61, "slab_dark", 0.35)     # factory yard
+	fill("slab", 32, 52, 55, 71, "slab_crack", 0.15)         # Hospital (yard)
+	fill("asphalt", 32, 61, 40, 71)                          # ambulance bay
+	fill("slab_dark", 48, 61, 55, 71, "slab_crack", 0.3)     # triage
+	fill("dirt", 64, 52, 87, 71)                             # Camp
+	fill("sand", 96, 52, 117, 71)                            # Military checkpoint
 
-	# Ruas.
+	# Streets.
 	for y in ROAD_H:
 		road_h(y, 0, MAP_W - 1)
 	for x in ROAD_V:
 		road_v(x, 12, 77)
-	road_v(BULEVAR_X, 50, 77)
+	road_v(BOULEVARD_X, 50, 77)
 
-	# Cruzamentos em asfalto liso.
-	# (Rua Norte e Rua Sul são cruzamentos em T: a rua vertical não continua
-	#  para fora do mapa, então o meio-fio desse lado é mantido.)
+	# Intersections in plain asphalt.
+	# (North and South streets are T intersections: the vertical street does not
+	#  continue off the map, so the curb on that side is kept.)
 	for x in ROAD_V:
 		road_plain(x, 12, x + 3, 15, false, true)
 		road_plain(x, 42, x + 3, 49)
 		road_plain(x, 74, x + 3, 77, true, false)
-	road_plain(BULEVAR_X, 42, BULEVAR_X + 3, 49, false, true)
-	road_plain(BULEVAR_X, 74, BULEVAR_X + 3, 77, true, false)
+	road_plain(BOULEVARD_X, 42, BOULEVARD_X + 3, 49, false, true)
+	road_plain(BOULEVARD_X, 74, BOULEVARD_X + 3, 77, true, false)
 
 	_build_road_corners()
 	_scatter_road_stains()
 	_scatter_road_cracks()
 
 
-## Espalha rachaduras inteiras pelas pistas (inclusive cruzamentos). Ficam só
-## no miolo das faixas, longe do meio-fio, então nunca são cortadas.
+## Scatters whole cracks over the roads (intersections included). They stay
+## in the middle of the lanes, away from the curb, so they are never cut off.
 func _scatter_road_cracks() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 777
 	var idx := 0
-	# Ruas horizontais: duas faixas por rua (miolo de cada pista).
+	# Horizontal streets: two lanes per street (middle of each lane).
 	for y in ROAD_H:
 		var x := 3.0 + rng.randf() * 4.0
 		while x < MAP_W - 3.0:
@@ -764,11 +764,11 @@ func _scatter_road_cracks() -> void:
 				crack(x, _fit_in_road(y, across, rng), idx, rot, rng.randf() < 0.5)
 			idx += 1
 			x += rng.randf_range(4.0, 9.0)
-	# Ruas verticais.
+	# Vertical streets.
 	var verticals := []
 	for vx in ROAD_V:
 		verticals.append([vx, 12.0, 77.0])
-	verticals.append([BULEVAR_X, 50.0, 77.0])
+	verticals.append([BOULEVARD_X, 50.0, 77.0])
 	for v in verticals:
 		var yy: float = v[1] + 2.0 + rng.randf() * 3.0
 		while yy < v[2] - 1.0:
@@ -780,19 +780,19 @@ func _scatter_road_cracks() -> void:
 			yy += rng.randf_range(4.0, 8.0)
 
 
-## Largura interna da pista (entre os meios-fios), em tiles.
+## Inner road width (between the curbs), in tiles.
 const ROAD_INNER := 3.3
 
 
-## Tamanho em tiles da rachadura idx já escalada (2x) e rotacionada.
+## Size in tiles of crack idx, already scaled (2x) and rotated.
 func _crack_extent(idx: int, rot: int) -> Vector2:
 	var r: Rect2 = crack_rects[posmod(idx, crack_rects.size())]
 	var s := r.size * 2.0 / T
 	return Vector2(s.y, s.x) if rot % 180 != 0 else s
 
 
-## Centro aleatório para uma rachadura de tamanho 'size' caber inteira
-## entre os meios-fios de uma pista que começa em 'start' (4 tiles).
+## Random center so a crack of size 'size' fits entirely between the curbs
+## of a road starting at 'start' (4 tiles).
 func _fit_in_road(start: float, size: float, rng: RandomNumberGenerator) -> float:
 	var lo := start + 0.35 + size / 2.0
 	var hi := start + 3.65 - size / 2.0
@@ -800,38 +800,38 @@ func _fit_in_road(start: float, size: float, rng: RandomNumberGenerator) -> floa
 
 
 # ---------------------------------------------------------------------------
-# Esquinas: o meio-fio faz a curva de uma rua para a outra
+# Corners: the curb turns from one street into the other
 # ---------------------------------------------------------------------------
-# Tudo aqui é medido em "px de pista" (a camada Roads é desenhada em 2x:
-# 1 tile = 24 px de pista). Larguras do meio-fio na textura: lado de cima /
-# esquerda = 10 px, lado de baixo / direita = 9 px.
+# Everything here is measured in "road px" (the Roads layer is drawn at 2x:
+# 1 tile = 24 road px). Curb widths in the texture: top / left side
+# = 10 px, bottom / right side = 9 px.
 
-const CORNER_R := 8          # raio da quina da calçada (px de pista)
-const RP := 24               # px de pista por tile
+const CORNER_R := 8          # sidewalk corner radius (road px)
+const RP := 24               # road px per tile
 
 
 func _build_road_corners() -> void:
-	# [K (ponto da quina), sx, sy, raio interno, é canteiro central]
-	# (sx, sy) aponta para o lado onde fica a calçada / canteiro.
+	# [K (corner point), sx, sy, inner radius, is median]
+	# (sx, sy) points to the side where the sidewalk / median is.
 	var specs: Array = []
 	for v in ROAD_V:
 		var X0: int = v * RP
 		var X1: int = (v + 4) * RP
-		# Rua Norte (T fechado em cima): só as quinas de baixo.
+		# North Street (T closed at the top): only the bottom corners.
 		specs.append([Vector2(X0, 16 * RP), -1, 1, CORNER_R, false])
 		specs.append([Vector2(X1, 16 * RP), 1, 1, CORNER_R, false])
-		# Avenida (cruzamento completo): 4 quinas + pontas do canteiro.
+		# Avenue (full intersection): 4 corners + median caps.
 		_avenue_corners(specs, X0, X1, true)
-		# Rua Sul (T fechado embaixo): só as quinas de cima.
+		# South Street (T closed at the bottom): only the top corners.
 		specs.append([Vector2(X0, 74 * RP), -1, -1, CORNER_R, false])
 		specs.append([Vector2(X1, 74 * RP), 1, -1, CORNER_R, false])
-	var BX0: int = BULEVAR_X * RP
-	var BX1: int = (BULEVAR_X + 4) * RP
+	var BX0: int = BOULEVARD_X * RP
+	var BX1: int = (BOULEVARD_X + 4) * RP
 	_avenue_corners(specs, BX0, BX1, false)
 	specs.append([Vector2(BX0, 74 * RP), -1, -1, CORNER_R, false])
 	specs.append([Vector2(BX1, 74 * RP), 1, -1, CORNER_R, false])
 
-	# Gera uma imagem por quina e empacota num atlas.
+	# Generates one image per corner and packs them into an atlas.
 	var imgs: Array[Image] = []
 	var tls: Array[Vector2] = []
 	for s in specs:
@@ -868,26 +868,26 @@ func _build_road_corners() -> void:
 		_own(road_corners, sp)
 
 
-## Quinas da Avenida (duas pistas com canteiro central no meio).
-## with_top = a rua vertical continua para cima (cruzamento completo).
+## Avenue corners (two carriageways with a median in between).
+## with_top = the vertical street continues upward (full intersection).
 func _avenue_corners(specs: Array, X0: int, X1: int, with_top: bool) -> void:
 	if with_top:
 		specs.append([Vector2(X0, 42 * RP), -1, -1, CORNER_R, false])
 		specs.append([Vector2(X1, 42 * RP), 1, -1, CORNER_R, false])
 	specs.append([Vector2(X0, 50 * RP), -1, 1, CORNER_R, false])
 	specs.append([Vector2(X1, 50 * RP), 1, 1, CORNER_R, false])
-	# Pontas arredondadas do canteiro central (linha y = 46).
+	# Rounded median caps (line y = 46).
 	var Yb := 46 * RP
-	specs.append([Vector2(X0, Yb), -1, -1, 0, true])   # metade de baixo, ponta esquerda
-	specs.append([Vector2(X0, Yb), -1, 1, 0, true])    # metade de cima, ponta esquerda
+	specs.append([Vector2(X0, Yb), -1, -1, 0, true])   # bottom half, left cap
+	specs.append([Vector2(X0, Yb), -1, 1, 0, true])    # top half, left cap
 	specs.append([Vector2(X1, Yb), 1, -1, 0, true])
 	specs.append([Vector2(X1, Yb), 1, 1, 0, true])
 
 
-## Uma quina: arco de meio-fio entre a faixa horizontal e a vertical.
-## Retorna [imagem, canto superior esquerdo em px de pista].
+## One corner: curb arc between the horizontal and the vertical strip.
+## Returns [image, top-left corner in road px].
 func _corner_image(K: Vector2, sx: int, sy: int, r_in: int, median: bool) -> Array:
-	# Faixa do meio-fio do lado da calçada: em cima (sy=-1) 10 px, embaixo 9 px.
+	# Curb strip on the sidewalk side: top (sy=-1) 10 px, bottom 9 px.
 	var W := 10 if sy == -1 else 9
 	var C := K + Vector2(sx, sy) * r_in
 	var span := r_in + W
@@ -901,21 +901,21 @@ func _corner_image(K: Vector2, sx: int, sy: int, r_in: int, median: bool) -> Arr
 			var P := tl + Vector2(i + 0.5, j + 0.5)
 			var d := P.distance_to(C)
 			if d < r_in:
-				continue                     # calçada (transparente)
+				continue                     # sidewalk (transparent)
 			var idx := int(d - r_in)
 			if idx < W:
-				# Textura do meio-fio seguindo o arco.
+				# Curb texture following the arc.
 				var ang := absf(atan2(P.y - C.y, P.x - C.x))
 				var u := posmod(int(ang * (r_in + idx)) + int(K.x + K.y), rw)
 				var row := idx if sy == -1 else 95 - idx
 				img.set_pixel(i, j, gen_road_h.get_pixel(u, row))
 			elif not median:
-				# Asfalto (cobre a ponta reta da faixa que existia ali).
+				# Asphalt (covers the straight end of the strip that was there).
 				img.set_pixel(i, j, gen_asphalt.get_pixel(posmod(int(P.x), aw), posmod(int(P.y), aw)))
 	return [img, tl]
 
 
-## Manchas sutis (umidade/óleo) para quebrar a uniformidade do asfalto.
+## Subtle stains (moisture/oil) to break up the asphalt uniformity.
 func _scatter_road_stains() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 991
@@ -943,11 +943,11 @@ func _scatter_road_stains() -> void:
 
 
 # ---------------------------------------------------------------------------
-# Helpers de colocação
+# Placement helpers
 # ---------------------------------------------------------------------------
 
 func group(path: String) -> Node2D:
-	## Seleciona/cria o grupo atual: "Props/Residencial", "Buildings/BordaNorte"...
+	## Selects/creates the current group: "Props/Residential", "Buildings/NorthRim"...
 	if _groups.has(path):
 		cur = _groups[path]
 		return cur
@@ -986,12 +986,12 @@ func _auto_scale(id: String, d: Array, kind: String) -> float:
 	return KIND_SCALE[kind] * SHEET_DENSITY.get(sheet, 1.0)
 
 
-## Coloca um prop. Opções: s (escala absoluta), m (multiplicador da escala
-## automática), flip, kind (sobrescreve o tipo), col (tamanho da colisão em
-## px do sprite original), mod (cor).
+## Places a prop. Options: s (absolute scale), m (multiplier of the automatic
+## scale), flip, kind (overrides the kind), col (collision size in original
+## sprite px), mod (color).
 func p(id: String, x: float, y: float, o := {}) -> Sprite2D:
 	if not Props.PROPS.has(id):
-		push_error("Prop desconhecido: " + id)
+		push_error("Unknown prop: " + id)
 		return null
 	var d: Array = Props.PROPS[id]
 	var r: Rect2 = d[1]
@@ -1044,13 +1044,13 @@ func _collide(s: Sprite2D, size: Vector2, kind: String, o: Dictionary) -> void:
 	_own(body, cs)
 
 
-## Largura em tiles de um prop já com a escala automática.
+## Width in tiles of a prop with its automatic scale.
 func width_of(id: String) -> float:
 	var d: Array = Props.PROPS[id]
 	return d[1].size.x / T * _auto_scale(id, d, d[2])
 
 
-## Enfileira prédios lado a lado (bases alinhadas em bottom_y).
+## Lines buildings up side by side (bases aligned at bottom_y).
 func pack_row(ids: Array, x_start: float, x_end: float, bottom_y: float, gap := 0.0) -> void:
 	var x := x_start
 	var i := 0
@@ -1062,7 +1062,7 @@ func pack_row(ids: Array, x_start: float, x_end: float, bottom_y: float, gap := 
 		i += 1
 
 
-## Empilha objetos numa coluna (bordas leste/oeste do mapa).
+## Stacks objects in a column (east/west map edges).
 func stack_col(ids: Array, x: float, y_start: float, y_end: float, step: float) -> void:
 	var y := y_start
 	var i := 0
@@ -1072,7 +1072,7 @@ func stack_col(ids: Array, x: float, y_start: float, y_end: float, step: float) 
 		i += 1
 
 
-## Poste de luz. on: 0 = apagado, 1 = aceso, 2 = falhando.
+## Street lamp. on: 0 = off, 1 = on, 2 = flickering.
 func lamp(id: String, x: float, y: float, on := 1, color := C_SODIUM) -> void:
 	p(id, x, y)
 	if on == 0:
@@ -1092,7 +1092,7 @@ func light(x: float, y: float, color: Color, radius: float, energy: float, paren
 	return l
 
 
-## Fogo: luz tremulando + brasas + fumaça.
+## Fire: flickering light + embers + smoke.
 func fire(x: float, y: float, size := 1.0) -> void:
 	var l := light(x, y, C_FIRE, 3.6 * size, 1.4)
 	_set_light_mode(l, 1, 0.22, 1.0)
@@ -1104,7 +1104,7 @@ func fire(x: float, y: float, size := 1.0) -> void:
 	_own(g, _smoke(size))
 
 
-## Giroflex: duas luzes (vermelha e azul) piscando alternadas.
+## Siren: two lights (red and blue) blinking alternately.
 func siren(x: float, y: float) -> void:
 	var a := light(x - 0.4, y, Color(1.0, 0.12, 0.1), 2.6, 1.3)
 	_set_light_mode(a, 4, 0.0, 1.6, 0.0)
@@ -1155,16 +1155,16 @@ func _near_poi(x: float, y: float, dist: float) -> bool:
 # ---------------------------------------------------------------------------
 
 func _layout() -> void:
-	# Os POIs vêm primeiro: o mobiliário automático das calçadas evita encostar neles.
-	_district_residencial()
-	_district_apartamentos()
-	_district_praca()
-	_district_escola()
-	_district_posto()
+	# POIs come first: the automatic sidewalk furniture avoids them.
+	_district_residential()
+	_district_apartments()
+	_district_plaza()
+	_district_school()
+	_district_gas_station()
 	_district_industrial()
 	_district_hospital()
-	_district_acampamento()
-	_district_militar()
+	_district_camp()
+	_district_military()
 	_rims()
 	_streets()
 	_street_furniture()
@@ -1172,7 +1172,7 @@ func _layout() -> void:
 
 
 func _rims() -> void:
-	group("Buildings/BordaNorte")
+	group("Buildings/NorthRim")
 	pack_row([
 		"bld_office_blue", "apt_ivy_brick", "bld_office_tan", "apt_beige", "bld_dark_tower",
 		"apt_long", "bld_office_glass", "apt_ivy_brick2", "bld_tower_ruin", "apt_pale",
@@ -1182,7 +1182,7 @@ func _rims() -> void:
 		"apt_blue3", "bld_collapse", "bld_ivy_apt", "apt_balcony", "green_tower"],
 		-0.5, MAP_W + 0.5, NORTH_EDGE)
 
-	group("Buildings/BordaSul")
+	group("Buildings/SouthRim")
 	pack_row([
 		"storefronts", "house_big", "brick_bld", "store_ruin", "bld_blue_shop",
 		"workshop", "bld_green_shop", "brick_ruin_double", "bld_garage", "warehouse_garage",
@@ -1190,8 +1190,8 @@ func _rims() -> void:
 		"bld_green_low", "warehouse_open", "barn_red", "house_watertower", "bld_small_pair",
 		"hosp_wing", "workshop", "storefronts"], -0.5, MAP_W + 0.5, SOUTH_EDGE)
 
-	group("Props/Bordas")
-	# Barricadas improvisadas fechando as laterais da cidade.
+	group("Props/Edges")
+	# Makeshift barricades closing off the sides of the city.
 	var west := ["concrete_block", "sandbag_a", "car_wreck_blue", "rubble_h", "barrels_blue",
 		"tree_g", "crates_a", "rubble_j", "dumpster_rust", "car_flip", "sandbag_a", "tree_d"]
 	var east := ["sandbag_a", "concrete_block", "rubble_i", "car_flip", "barrels_mix",
@@ -1201,11 +1201,11 @@ func _rims() -> void:
 
 
 func _streets() -> void:
-	group("Props/Ruas")
-	# --- Rua Norte (y 12-15) ---
+	group("Props/Streets")
+	# --- North Street (y 12-15) ---
 	p("car_taxi", 10.0, 15.5)
 	p("car_blue6", 36.0, 13.4, {"flip": true})
-	p("truck_mil_green", 47.0, 14.9)            # bloqueia meia rua
+	p("truck_mil_green", 47.0, 14.9)            # blocks half the street
 	p("car_wreck5", 64.0, 13.3)
 	p("car_olive2", 76.0, 15.5, {"flip": true})
 	p("pickup_rust", 101.0, 15.3)
@@ -1215,8 +1215,8 @@ func _streets() -> void:
 	p("barbed_d", 117.4, 13.6)
 	p("sandbag_c", 117.2, 15.8)
 
-	# --- Avenida (y 42-49) ---
-	p("sandbags_pile", 3.4, 44.4)               # barricada oeste
+	# --- Avenue (y 42-49) ---
+	p("sandbags_pile", 3.4, 44.4)               # west barricade
 	p("concrete_block", 2.6, 47.0)
 	p("barbed_d", 3.2, 49.6)
 	p("car_blue", 8.6, 44.2)
@@ -1227,18 +1227,18 @@ func _streets() -> void:
 	p("car_teal", 42.0, 48.8, {"flip": true})
 	p("tank_wrecks", 50.0, 49.3)
 	fire(49.0, 48.4, 0.8)
-	p("heli_b", 69.0, 47.8)                     # helicóptero abatido no meio da avenida
+	p("heli_b", 69.0, 47.8)                     # helicopter shot down in the middle of the avenue
 	decal("crater_big", 69.6, 48.8, 2.0)
 	fire(67.8, 45.8, 1.5)
 	p("debris_metal", 76.4, 47.0)
 	p("tanker_gray", 83.0, 45.0)
 	p("car_wreck4", 100.4, 48.8)
 	p("rv", 108.6, 45.6)
-	p("sandbags_pile", 116.6, 44.4)             # barricada leste
+	p("sandbags_pile", 116.6, 44.4)             # east barricade
 	p("concrete_block", 117.6, 47.0)
 	p("barbed_d", 116.9, 49.6)
 
-	# --- Rua Sul (y 74-77) ---
+	# --- South Street (y 74-77) ---
 	p("car_olive", 8.0, 77.6)
 	p("car_green2", 33.0, 75.2, {"flip": true})
 	p("trailer_a", 43.6, 77.0)
@@ -1251,7 +1251,7 @@ func _streets() -> void:
 	p("sandbag_c", 117.2, 75.6)
 	p("barbed_d", 117.4, 78.0)
 
-	# --- Ruas Oeste / Leste / Bulevar ---
+	# --- West / East Streets / Boulevard ---
 	p("car_wreck6", 27.8, 23.0)
 	p("car_yellow2", 28.0, 33.4, {"flip": true})
 	p("sandbag_b", 27.4, 58.0)
@@ -1265,11 +1265,11 @@ func _streets() -> void:
 	decal("crater_big2", 59.8, 71.2, 1.5)
 
 
-## Mobiliário urbano automático ao longo das calçadas: postes, árvores,
-## lixeiras, hidrantes, bancos. Pula cruzamentos e a vizinhança dos POIs.
+## Automatic street furniture along the sidewalks: lamps, trees, bins,
+## hydrants, benches. Skips intersections and the surroundings of POIs.
 func _street_furniture() -> void:
-	group("Props/Calcadas")
-	# [y da base, x inicial, x final, faixas de x a pular]
+	group("Props/Sidewalks")
+	# [base y, start x, end x, x ranges to skip]
 	var h_lines := [
 		[11.75, 3.0, 117.0, [[23.5, 32.5], [87.5, 96.5]]],
 		[16.9, 3.0, 117.0, [[23.5, 32.5], [87.5, 96.5]]],
@@ -1278,7 +1278,7 @@ func _street_furniture() -> void:
 		[73.75, 3.0, 117.0, [[23.5, 32.5], [55.5, 64.5], [87.5, 96.5]]],
 		[78.8, 3.0, 117.0, [[23.5, 32.5], [55.5, 64.5], [87.5, 96.5]]],
 	]
-	# [x, y inicial, y final]
+	# [x, start y, end y]
 	var v_lines := [
 		[25.3, 18.5, 71.5], [30.7, 18.5, 71.5],
 		[89.3, 18.5, 71.5], [94.7, 18.5, 71.5],
@@ -1324,12 +1324,12 @@ func _furnish(k: int, x: float, y: float, lamps: Array, trees: Array, misc: Arra
 			p(misc[k % misc.size()], x, y)
 
 
-## Detalhes espalhados: rachaduras, sangue, papéis, bueiros, entulho miúdo.
+## Scattered details: cracks, blood, papers, manholes, small rubble.
 func _scatter_details() -> void:
-	group("Props/Detalhes")
+	group("Props/Details")
 	var blood := ["blood_a", "blood_b", "blood_c", "blood_d", "blood_e", "blood_f", "blood_g", "blood_h", "blood_i"]
 	var floor_bits := ["crater_s", "crater_s2", "paper", "rubble_bits", "paper", "crater_s"]
-	# Ruas: bueiros e rachaduras.
+	# Streets: manholes and cracks.
 	var manholes := ["manhole_a", "manhole_b", "manhole_c", "manhole_rust", "manhole_broken"]
 	var i := 0
 	for y in ROAD_H:
@@ -1347,7 +1347,7 @@ func _scatter_details() -> void:
 			decal(blood[n % blood.size()], px, py)
 		else:
 			decal(floor_bits[n % floor_bits.size()], px, py)
-	# Entulho miúdo sem colisão.
+	# Small rubble without collision.
 	var small := ["rubble_c", "rubble_e", "rubble_f", "rubble_g", "planks_b", "debris_wood", "bricks_d", "stones_b"]
 	for n in 40:
 		var px := _rng.randf_range(3.0, MAP_W - 3.0)
@@ -1357,15 +1357,15 @@ func _scatter_details() -> void:
 		p(small[n % small.size()], px, py)
 
 
-func _district_residencial() -> void:
-	# Bairro residencial (NO): casas ao norte, parquinho no meio, fundos ao sul.
-	group("Buildings/Residencial")
+func _district_residential() -> void:
+	# Residential district (NW): houses to the north, playground in the middle, backyards to the south.
+	group("Buildings/Residential")
 	p("house_blue", 5.0, 24.5)
 	p("house_orange", 11.4, 24.5)
 	p("house_green", 18.0, 24.5)
 	p("ruin_house_a", 5.2, 39.6)
 	p("shack_wood", 19.6, 39.6)
-	group("Props/Residencial")
+	group("Props/Residential")
 	p("fence_wood_b", 3.6, 26.0)
 	p("fence_wood_a", 13.0, 26.0)
 	p("trash_can_a", 8.2, 25.4)
@@ -1389,20 +1389,20 @@ func _district_residencial() -> void:
 	for d in [["grass_dry_a", 3.0, 30.4], ["grass_dry_c", 21.2, 38.4], ["grass_tall", 8.4, 38.0],
 			["grass_dry_f", 16.0, 21.4], ["blood_b", 10.6, 32.2], ["grass_patch", 22.0, 21.6]]:
 		decal(d[0], d[1], d[2])
-	perk("residencial", "Perk — Varanda da Casa Verde", 21.8, 24.9)
-	light(21.6, 24.0, Color(1.0, 0.85, 0.6), 2.2, 0.8)   # luz da varanda
-	box_spawn("parquinho", "Mystery Box — Parquinho", 12.6, 35.2)
+	perk("residential", "Perk — Green House Porch", 21.8, 24.9)
+	light(21.6, 24.0, Color(1.0, 0.85, 0.6), 2.2, 0.8)   # porch light
+	box_spawn("playground", "Mystery Box — Playground", 12.6, 35.2)
 
 
-func _district_apartamentos() -> void:
-	# Bloco de apartamentos com becos em cruz (rotas alternativas estreitas).
-	group("Buildings/Apartamentos")
+func _district_apartments() -> void:
+	# Apartment block with crossing alleys (narrow alternate routes).
+	group("Buildings/Apartments")
 	p("apt_beige", 33.9, 26.0)
 	p("apt_blue", 37.4, 26.0)
 	p("apt_blue_balc", 44.0, 26.0)
 	p("bld_ruin_gray", 35.1, 39.6)
 	p("apt_pale2", 43.9, 39.6)
-	group("Props/Apartamentos")
+	group("Props/Apartments")
 	p("dumpster_green_full", 33.6, 27.6)
 	p("trashbags_b", 36.8, 31.6)
 	p("barrel_d", 41.6, 31.2)
@@ -1413,14 +1413,14 @@ func _district_apartamentos() -> void:
 	var alley := light(40.5, 27.0, C_COLD, 3.0, 0.9)
 	_set_light_mode(alley, 3)
 	decal("manhole_open", 40.4, 21.4)
-	box_spawn("beco", "Mystery Box — Beco dos Apartamentos", 40.5, 29.0)
+	box_spawn("alley", "Mystery Box — Apartment Alley", 40.5, 29.0)
 
 
-func _district_praca() -> void:
-	# Praça Central: área aberta para correr em círculos, com pouca cobertura.
-	group("Props/Praca")
+func _district_plaza() -> void:
+	# Central Plaza: open area to run in circles, with little cover.
+	group("Props/Plaza")
 	decal("crater_big2", 59.5, 31.8, 3.0)
-	p("fallen_pillar", 59.8, 30.2, {"s": 1.5})   # restos do monumento
+	p("fallen_pillar", 59.8, 30.2, {"s": 1.5})   # remains of the monument
 	fire(59.6, 29.8, 0.8)
 	p("planter_l", 50.2, 21.0, {"m": 1.25})
 	p("planter_n", 68.8, 21.0, {"m": 1.25})
@@ -1443,14 +1443,14 @@ func _district_praca() -> void:
 	lamp("lamp_bent", 66.4, 24.6, 2)
 	lamp("lamp_old", 52.6, 36.0)
 	lamp("lamp_c", 66.4, 36.2)
-	box_spawn("praca", "Mystery Box — Praça Central", 59.5, 21.2, true)
+	box_spawn("plaza", "Mystery Box — Central Plaza", 59.5, 21.2, true)
 
 
-func _district_escola() -> void:
-	# Escola + quadra de basquete.
-	group("Buildings/Escola")
+func _district_school() -> void:
+	# School + basketball court.
+	group("Buildings/School")
 	p("school_big", 78.5, 27.2)
-	group("Props/Escola")
+	group("Props/School")
 	decal("court_red", 81.0, 38.4, 3.0)
 	for x in [75.4, 77.4, 84.6, 86.6]:
 		p("fence_chain_a" if int(x) % 2 == 1 else "fence_chain_b", x, 32.0)
@@ -1460,19 +1460,19 @@ func _district_escola() -> void:
 	p("tree_s", 86.8, 27.2)
 	p("tree_u", 74.8, 30.4)
 	p("bench_a", 76.2, 30.6)
-	p("bookshelf", 83.4, 27.6)                   # móveis jogados para fora
+	p("bookshelf", 83.4, 27.6)                   # furniture thrown outside
 	p("desk_pc", 85.6, 29.8)
 	lamp("lamp_f", 83.0, 31.4, 1, C_COLD)
-	perk("quadra", "Perk — Quadra da Escola", 87.0, 31.0)
+	perk("court", "Perk — School Court", 87.0, 31.0)
 
 
-func _district_posto() -> void:
-	# Posto de combustível + oficina.
-	group("Buildings/Posto")
+func _district_gas_station() -> void:
+	# Gas station + workshop.
+	group("Buildings/GasStation")
 	p("store_ruin", 101.0, 23.2)
 	p("gas_station", 106.6, 32.0, {"s": 2.5, "col": Vector2(92, 26)})
 	p("bld_garage", 114.6, 26.2)
-	group("Props/Posto")
+	group("Props/GasStation")
 	p("tanker_red", 112.0, 38.4)
 	p("tanker_yellow", 100.8, 38.8)
 	p("car_taxi", 102.2, 31.0)
@@ -1486,11 +1486,11 @@ func _district_posto() -> void:
 	var canopy := light(106.6, 29.0, C_COLD, 4.6, 0.95)
 	_set_light_mode(canopy, 3)
 	fire(97.8, 26.0, 0.6)
-	perk("posto", "Perk — Loja de Conveniência", 106.2, 23.5)
+	perk("gas_station", "Perk — Convenience Store", 106.2, 23.5)
 
 
 func _district_industrial() -> void:
-	# Pátio industrial + ferro-velho (SO).
+	# Industrial yard + scrapyard (SW).
 	group("Buildings/Industrial")
 	p("warehouse_blue", 6.4, 60.0)
 	p("water_tower", 11.6, 57.0)
@@ -1514,13 +1514,13 @@ func _district_industrial() -> void:
 	fire(21.6, 64.4, 0.6)
 	var work := light(12.0, 63.0, Color(1.0, 0.85, 0.5), 3.4, 0.8)
 	_set_light_mode(work, 1, 0.12, 0.6)
-	perk("fabrica", "Perk — Pátio da Fábrica", 12.0, 60.7)
-	box_spawn("ferrovelho", "Mystery Box — Ferro-Velho", 12.6, 65.4)
+	perk("factory", "Perk — Factory Yard", 12.0, 60.7)
+	box_spawn("scrapyard", "Mystery Box — Scrapyard", 12.6, 65.4)
 
 
 func _district_hospital() -> void:
-	# Hospital: prédio principal com cruz vermelha no telhado, duas alas,
-	# baia de ambulâncias (oeste), heliponto (centro) e triagem de campanha (leste).
+	# Hospital: main building with a red cross on the roof, two wings,
+	# ambulance bay (west), helipad (center) and field triage (east).
 	group("Buildings/Hospital")
 	p("hosp_wing", 36.3, 60.6)
 	var main := p("hosp_main", 44.0, 62.0)
@@ -1529,7 +1529,7 @@ func _district_hospital() -> void:
 	light(44.0, 53.6, Color(1.0, 0.2, 0.2), 3.0, 1.0)
 
 	group("Props/Hospital")
-	# Baia das ambulâncias.
+	# Ambulance bay.
 	p("ambulance", 36.2, 65.6, {"s": 1.0})
 	siren(35.6, 63.9)
 	p("ambulance", 36.6, 70.2, {"s": 1.0, "flip": true})
@@ -1537,13 +1537,13 @@ func _district_hospital() -> void:
 	p("bed_e", 32.8, 63.6)
 	p("barrel_g2", 33.0, 67.6)
 	p("barrel_gray", 33.6, 68.2)
-	# Entrada principal.
+	# Main entrance.
 	p("sandbag_c", 46.8, 63.8)
 	var door := light(44.0, 62.8, C_COLD, 3.0, 0.9)
 	_set_light_mode(door, 3)
-	# Heliponto aberto: espaço livre para combate.
+	# Open helipad: free space for combat.
 	_helipad(Vector2(44.0, 67.2), 2.6)
-	# Triagem de campanha.
+	# Field triage.
 	p("bed_c", 49.0, 63.0)
 	p("bed_d", 50.6, 63.0)
 	p("bed_e", 52.2, 63.0)
@@ -1557,18 +1557,18 @@ func _district_hospital() -> void:
 	p("crates_stack", 54.8, 68.4)
 	p("barrel_g2", 48.2, 67.0)
 	p("sink", 47.6, 64.6)
-	# Barreira de contenção na saída para a Rua Sul.
+	# Containment barrier at the exit to South Street.
 	p("concrete_block", 40.6, 71.8)
 	p("concrete_block", 47.4, 71.8)
 	for d in [["blood_e", 42.0, 64.6], ["blood_a", 38.8, 66.8], ["paper", 46.2, 69.6],
 			["blood_i", 50.8, 67.4], ["paper", 34.8, 62.4]]:
 		decal(d[0], d[1], d[2])
 	light(51.6, 64.6, Color(1.0, 0.85, 0.65), 2.4, 0.8)
-	perk("hospital", "Perk — Entrada do Hospital", 41.3, 62.8)
-	box_spawn("hospital", "Mystery Box — Triagem do Hospital", 51.6, 67.6)
+	perk("hospital", "Perk — Hospital Entrance", 41.3, 62.8)
+	box_spawn("hospital", "Mystery Box — Hospital Triage", 51.6, 67.6)
 
 
-## Cruz vermelha pintada sobre o prédio (filha do sprite para desenhar junto).
+## Red cross painted on the building (child of the sprite so it draws with it).
 func _red_cross(building: Sprite2D, at_tiles: Vector2, size_tiles: float) -> void:
 	var holder := Node2D.new()
 	holder.name = "RedCrossSign"
@@ -1596,7 +1596,7 @@ func _red_cross(building: Sprite2D, at_tiles: Vector2, size_tiles: float) -> voi
 	_own(holder, b)
 
 
-## Heliponto desenhado no chão (círculo + "H").
+## Helipad drawn on the ground (circle + "H").
 func _helipad(center_tiles: Vector2, radius_tiles: float) -> void:
 	var holder := Node2D.new()
 	holder.name = _unique(decals, "Helipad")
@@ -1637,14 +1637,14 @@ func _rect_poly(pos: Vector2, size: Vector2) -> PackedVector2Array:
 	return PackedVector2Array([pos, pos + Vector2(size.x, 0), pos + size, pos + Vector2(0, size.y)])
 
 
-func _district_acampamento() -> void:
-	# Acampamento de sobreviventes abandonado, com fogueira e horta.
-	group("Buildings/Acampamento")
+func _district_camp() -> void:
+	# Abandoned survivor camp, with a campfire and a vegetable garden.
+	group("Buildings/Camp")
 	p("shack_tin", 68.4, 71.2)
 	p("shack_wood2", 77.0, 71.2)
 	p("hut", 85.0, 71.2)
 	p("water_tank_small", 87.0, 61.6)
-	group("Props/Acampamento")
+	group("Props/Camp")
 	p("fence_wood_c", 68.0, 52.8)
 	p("fence_wood_c", 83.8, 52.8)
 	p("tent_green", 66.6, 58.2)
@@ -1668,15 +1668,15 @@ func _district_acampamento() -> void:
 			["grass_dry_a", 86.0, 69.0]]:
 		decal(d[0], d[1], d[2])
 	fire(76.0, 63.0, 1.0)
-	box_spawn("acampamento", "Mystery Box — Acampamento", 80.8, 68.8)
+	box_spawn("camp", "Mystery Box — Survivor Camp", 80.8, 68.8)
 
 
-func _district_militar() -> void:
-	# Checkpoint militar fortificado.
-	group("Buildings/Militar")
+func _district_military() -> void:
+	# Fortified military checkpoint.
+	group("Buildings/Military")
 	p("bunker", 106.4, 60.0)
 	p("watchtower", 116.0, 63.0)
-	group("Props/Militar")
+	group("Props/Military")
 	for x in [97.6, 99.5, 101.4, 111.6, 113.5, 115.4]:
 		p("sandbag_l" if int(x) % 2 == 1 else "sandbag_m", x, 53.0)
 	p("sign_warn", 103.0, 53.3)
@@ -1695,16 +1695,16 @@ func _district_militar() -> void:
 	decal("crater_b", 104.0, 67.6)
 	var alarm := light(106.4, 55.0, Color(1.0, 0.15, 0.1), 3.2, 1.2)
 	_set_light_mode(alarm, 2, 0.7, 1.4)
-	# Holofote da torre varrendo o pátio.
+	# Tower searchlight sweeping the yard.
 	var spot := light(109.0, 64.0, C_COLD, 3.0, 1.1)
 	_set_light_mode(spot, 5, 0.0, 1.0)
 	spot.set(&"sweep_radius", Vector2(6.0 * T, 3.5 * T))
-	perk("militar", "Perk — Bunker do Checkpoint", 110.6, 60.5)
-	box_spawn("militar", "Mystery Box — Pátio do Checkpoint", 106.4, 67.8)
+	perk("military", "Perk — Checkpoint Bunker", 110.6, 60.5)
+	box_spawn("military", "Mystery Box — Checkpoint Yard", 106.4, 67.8)
 
 
 # ---------------------------------------------------------------------------
-# Limites, atmosfera e marcadores
+# Bounds, atmosphere and markers
 # ---------------------------------------------------------------------------
 
 func _add_bounds() -> void:
@@ -1712,10 +1712,10 @@ func _add_bounds() -> void:
 	body.name = "MapBounds"
 	_own(city, body)
 	var rects := [
-		Rect2(-4, -4, MAP_W + 8, NORTH_EDGE + 3.9),   # norte (atrás dos prédios)
-		Rect2(-4, SOUTH_EDGE - 0.4, MAP_W + 8, 8),    # sul
-		Rect2(-4, -4, 5.2, MAP_H + 8),                # oeste
-		Rect2(MAP_W - 1.2, -4, 5.2, MAP_H + 8),       # leste
+		Rect2(-4, -4, MAP_W + 8, NORTH_EDGE + 3.9),   # north (behind the buildings)
+		Rect2(-4, SOUTH_EDGE - 0.4, MAP_W + 8, 8),    # south
+		Rect2(-4, -4, 5.2, MAP_H + 8),                # west
+		Rect2(MAP_W - 1.2, -4, 5.2, MAP_H + 8),       # east
 	]
 	for i in rects.size():
 		var r: Rect2 = rects[i]
@@ -1729,7 +1729,7 @@ func _add_bounds() -> void:
 
 
 func _add_atmosphere() -> void:
-	# Neblina em espaço de mundo, acima dos props.
+	# World-space fog, above the props.
 	var fog := ColorRect.new()
 	fog.name = "Fog"
 	fog.position = Vector2(-4 * T, -6 * T)
@@ -1744,7 +1744,7 @@ func _add_atmosphere() -> void:
 	fog.material = mat
 	_own(fx, fog)
 
-	# Cinzas caindo pela cidade inteira.
+	# Ash falling over the whole city.
 	var ash := GPUParticles2D.new()
 	ash.name = "Ash"
 	ash.position = Vector2(MAP_W, MAP_H) * T / 2.0
@@ -1777,14 +1777,14 @@ func _add_atmosphere() -> void:
 	_add_window_lights()
 	_add_lamp_dust()
 
-	# Relâmpagos distantes.
+	# Distant lightning.
 	var lightning := Node.new()
 	lightning.name = "Lightning"
 	lightning.set_script(load("res://scripts/maps/lightning.gd"))
 	_own(fx, lightning)
 	lightning.set(&"night_tint_path", NodePath("../../NightTint"))
 
-	# Vinheta + grão (espaço de tela).
+	# Vignette + grain (screen space).
 	var layer := CanvasLayer.new()
 	layer.name = "ScreenOverlay"
 	layer.layer = 5
@@ -1805,7 +1805,7 @@ func _add_markers() -> void:
 	spawn.position = Vector2(59.5, 35.6) * T
 	spawn.add_to_group(&"player_spawn", true)
 	_own(markers, spawn)
-	# Limites da câmera (área visível do mapa).
+	# Camera limits (visible map area).
 	var tl := Marker2D.new()
 	tl.name = "CameraLimitTopLeft"
 	tl.position = Vector2(0, 0)
@@ -1814,28 +1814,28 @@ func _add_markers() -> void:
 	br.name = "CameraLimitBottomRight"
 	br.position = Vector2(MAP_W, SOUTH_EDGE) * T
 	_own(markers, br)
-	# Centro de cada região (referência para level design).
+	# Center of each region (reference for level design).
 	var regions := _node(markers, "Regions")
 	for r in [
-			["Residencial", 12, 30], ["Apartamentos", 40, 29], ["PracaCentral", 59.5, 29],
-			["Escola", 81, 29], ["Posto", 106, 29], ["Industrial", 12, 62],
-			["Hospital", 44, 66], ["Acampamento", 76, 62], ["Militar", 106, 64],
-			["Avenida", 60, 46], ["RuaNorte", 60, 14], ["RuaSul", 60, 76]]:
+			["Residential", 12, 30], ["Apartments", 40, 29], ["CentralPlaza", 59.5, 29],
+			["School", 81, 29], ["GasStation", 106, 29], ["Industrial", 12, 62],
+			["Hospital", 44, 66], ["Camp", 76, 62], ["Military", 106, 64],
+			["Avenue", 60, 46], ["NorthStreet", 60, 14], ["SouthStreet", 60, 76]]:
 		var mk := Marker2D.new()
 		mk.name = r[0]
 		mk.position = Vector2(r[1], r[2]) * T
 		_own(regions, mk)
-	# Pontos de onde as hordas podem surgir no futuro (só marcadores):
-	# pontas das ruas nas barricadas e bueiros abertos.
+	# Spots where hordes may appear in the future (markers only):
+	# street ends at the barricades and open manholes.
 	var zs := _node(markers, "ZombieSpawns")
 	var spots := [
-		["RuaNorte_O", 2.0, 14.0], ["RuaNorte_L", 118.0, 14.0],
-		["Avenida_O1", 2.0, 44.0], ["Avenida_O2", 2.0, 48.0],
-		["Avenida_L1", 118.0, 44.0], ["Avenida_L2", 118.0, 48.0],
-		["RuaSul_O", 2.0, 76.0], ["RuaSul_L", 118.0, 76.0],
-		["Bueiro_Beco", 40.4, 21.4], ["Bueiro_RuaOeste", 27.8, 52.8],
-		["Bueiro_RuaLeste", 91.8, 38.4], ["Bueiro_Bulevar", 59.8, 74.8],
-		["Bueiro_RuaNorte", 84.0, 13.8], ["Bueiro_RuaSul", 22.0, 76.6],
+		["NorthStreet_W", 2.0, 14.0], ["NorthStreet_E", 118.0, 14.0],
+		["Avenue_W1", 2.0, 44.0], ["Avenue_W2", 2.0, 48.0],
+		["Avenue_E1", 118.0, 44.0], ["Avenue_E2", 118.0, 48.0],
+		["SouthStreet_W", 2.0, 76.0], ["SouthStreet_E", 118.0, 76.0],
+		["Manhole_Alley", 40.4, 21.4], ["Manhole_WestStreet", 27.8, 52.8],
+		["Manhole_EastStreet", 91.8, 38.4], ["Manhole_Boulevard", 59.8, 74.8],
+		["Manhole_NorthStreet", 84.0, 13.8], ["Manhole_SouthStreet", 22.0, 76.6],
 	]
 	for s in spots:
 		var mk := Marker2D.new()
@@ -1843,12 +1843,12 @@ func _add_markers() -> void:
 		mk.position = Vector2(s[1], s[2]) * T
 		mk.add_to_group(&"zombie_spawns", true)
 		_own(zs, mk)
-		if String(s[0]).begins_with("Bueiro"):
+		if String(s[0]).begins_with("Manhole"):
 			decal("manhole_open", s[1], s[2] + 0.4)
 
 
 # ---------------------------------------------------------------------------
-# Partículas
+# Particles
 # ---------------------------------------------------------------------------
 
 func _fade_ramp(c: Color) -> GradientTexture1D:
@@ -1860,7 +1860,7 @@ func _fade_ramp(c: Color) -> GradientTexture1D:
 	return t
 
 
-## Névoa densa nas bordas: a cidade parece continuar além das barricadas.
+## Dense fog at the edges: the city seems to continue beyond the barricades.
 func _add_edge_fog() -> void:
 	var r := ColorRect.new()
 	r.name = "EdgeFog"
@@ -1871,7 +1871,7 @@ func _add_edge_fog() -> void:
 	var m := ShaderMaterial.new()
 	m.shader = load("res://assets/shaders/edge_fog.gdshader")
 	m.set_shader_parameter(&"world_size", r.size)
-	# Área jogável relativa ao retângulo: de x=2 a 118, de y=6 a SOUTH_EDGE-2.
+	# Playable area relative to the rectangle: x from 2 to 118, y from 6 to SOUTH_EDGE-2.
 	m.set_shader_parameter(&"play_rect", Vector4(8 * T, 12 * T, (MAP_W - 4) * T, (SOUTH_EDGE - 8) * T))
 	m.set_shader_parameter(&"falloff", 6.0 * T)
 	m.set_shader_parameter(&"noise", _noise_tex(57, 0.01))
@@ -1879,7 +1879,7 @@ func _add_edge_fog() -> void:
 	_own(fx, r)
 
 
-## Papéis e folhas secas carregados pelo vento.
+## Papers and dry leaves carried by the wind.
 func _add_wind_debris() -> void:
 	var g := GPUParticles2D.new()
 	g.name = "WindDebris"
@@ -1919,8 +1919,8 @@ func _add_wind_debris() -> void:
 	_own(fx, g)
 
 
-## Incêndios nos prédios das bordas: brilho alaranjado + colunas de fumaça
-## altas, dando a sensação de cidade em chamas ao fundo.
+## Fires on the rim buildings: orange glow + tall smoke columns, giving
+## the feeling of a city burning in the background.
 func _add_burning_skyline() -> void:
 	var spots := [
 		[9.0, 4.0], [33.0, 5.0], [61.0, 3.5], [84.0, 4.5], [109.0, 5.0],
@@ -1945,8 +1945,8 @@ func _add_burning_skyline() -> void:
 		_own(g, smoke)
 
 
-## Algumas janelas acesas (fracas, quentes, algumas piscando) nos prédios das
-## bordas: sobreviventes escondidos.
+## A few lit windows (dim, warm, some flickering) in the rim buildings:
+## hidden survivors.
 func _add_window_lights() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 2024
@@ -1961,7 +1961,7 @@ func _add_window_lights() -> void:
 		n += 1
 
 
-## Poeira flutuando na luz de alguns postes.
+## Dust floating in the light of some street lamps.
 func _add_lamp_dust() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 555
@@ -2079,7 +2079,7 @@ func _noise_tex(seed_value: int, freq: float) -> NoiseTexture2D:
 
 
 # ---------------------------------------------------------------------------
-# Utilidades
+# Utilities
 # ---------------------------------------------------------------------------
 
 func _tex(sheet: String) -> Texture2D:
@@ -2089,14 +2089,14 @@ func _tex(sheet: String) -> Texture2D:
 
 
 # ---------------------------------------------------------------------------
-# Sombras: os assets trazem sombras pintadas em cinza claro (~#a0-#ad), que à
-# noite ficam quase brancas. Geramos uma cópia de cada folha de props com essas
-# sombras convertidas em sombra escura translúcida.
+# Shadows: the assets come with shadows painted in light gray (~#a0-#ad),
+# which look almost white at night. We generate a copy of each prop sheet
+# with those shadows converted into dark translucent shadows.
 #
-# Como separar sombra de peça cinza (ex.: carro prata): na pixel art o OBJETO
-# tem contorno escuro, a SOMBRA não — ela encosta direto no fundo transparente.
-# Então só vira sombra o cinza neutro alcançável a partir do transparente sem
-# atravessar contorno.
+# How to tell a shadow from a gray part (e.g. a silver car): in pixel art the
+# OBJECT has a dark outline and the SHADOW does not: it touches the
+# transparent background directly. So only neutral gray reachable from the
+# transparent area without crossing an outline becomes shadow.
 # ---------------------------------------------------------------------------
 
 const SHADOW_COLOR := Color(0.03, 0.03, 0.06, 0.5)
@@ -2110,8 +2110,8 @@ func _prop_tex(sheet: String) -> Texture2D:
 	var img := Image.load_from_file(ProjectSettings.globalize_path(Props.sheet_path(sheet)))
 	img.convert(Image.FORMAT_RGBA8)
 	var n := 0
-	# Só props que não são prédios nem decals; cada um é tratado dentro do
-	# próprio retângulo.
+	# Only props that are not buildings or decals; each one is processed inside
+	# its own rectangle.
 	for id in Props.PROPS:
 		var d: Array = Props.PROPS[id]
 		if d[0] != sheet or d[2] in ["B", "D"]:
@@ -2120,7 +2120,7 @@ func _prop_tex(sheet: String) -> Texture2D:
 	_save(ImageTexture.create_from_image(img), path)
 	_prop_tex_cache[sheet] = load(path)
 	if n > 0:
-		print("Sombras corrigidas em %s: %d px" % [sheet, n])
+		print("Shadows fixed in %s: %d px" % [sheet, n])
 	return _prop_tex_cache[sheet]
 
 
@@ -2128,10 +2128,10 @@ func _is_shadow_px(c: Color) -> bool:
 	return c.a > 0.5 and c.s < 0.09 and c.v > 0.54 and c.v < 0.76
 
 
-## Converte as sombras pintadas dentro de 'rect'. Uma mancha cinza só é
-## considerada sombra se: encosta no fundo transparente, fica na parte de
-## baixo do objeto (centro abaixo de 55% da altura) e é achatada (altura até
-## 45% do objeto). Assim peças cinza / brancas do próprio objeto não mudam.
+## Converts the painted shadows inside 'rect'. A gray blob is only treated
+## as a shadow if it touches the transparent background, sits in the lower
+## part of the object (center below 55% of the height) and is flat (height up
+## to 45% of the object). This keeps the object's own gray / white parts intact.
 func _fix_baked_shadows(img: Image, rect: Rect2i) -> int:
 	var W := rect.size.x
 	var H := rect.size.y
@@ -2144,7 +2144,7 @@ func _fix_baked_shadows(img: Image, rect: Rect2i) -> int:
 		for x in W:
 			if seen[y * W + x] == 1 or not _is_shadow_px(img.get_pixelv(o + Vector2i(x, y))):
 				continue
-			# Componente conectado de cinza-sombra.
+			# Connected component of shadow gray.
 			var comp: Array[Vector2i] = []
 			var stack: Array[Vector2i] = [Vector2i(x, y)]
 			seen[y * W + x] = 1
@@ -2206,13 +2206,13 @@ func _save(res: Resource, path: String) -> void:
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(path.get_base_dir()))
 	var err := ResourceSaver.save(res, path)
 	if err != OK:
-		push_error("Falha ao salvar %s (%d)" % [path, err])
+		push_error("Failed to save %s (%d)" % [path, err])
 
 
 func _save_scene(node: Node, path: String) -> void:
 	var ps := PackedScene.new()
 	var err := ps.pack(node)
 	if err != OK:
-		push_error("Falha ao empacotar %s (%d)" % [path, err])
+		push_error("Failed to pack %s (%d)" % [path, err])
 		return
 	_save(ps, path)

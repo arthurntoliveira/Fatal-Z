@@ -1,52 +1,53 @@
 class_name Player
 extends CharacterBody2D
-## Movimentação do player (top-down, 8 direções) + mira pelo mouse + slide.
-## Sem combate, vida ou outras mecânicas por enquanto.
+## Player movement (top-down, 8 directions) + mouse aiming + slide.
+## No combat, health or other mechanics yet.
 ##
-## Mira (como no protótipo): o personagem sempre olha para o cursor e o pivô
-## da arma (AimPivot) gira 360° apontando para ele. A linha de mira sai do
-## Muzzle; a câmera avança na direção da mira (ver player_camera.gd).
+## Aiming (as in the prototype): the character always faces the cursor and the
+## gun pivot (AimPivot) rotates 360° toward it. The aim line starts at the
+## Muzzle; the camera leans toward the aim (see player_camera.gd).
 ##
-## Slide (como no protótipo, sem cargas/recarga): dispara na direção das
-## teclas, começa rápido e vai perdendo velocidade até voltar a correr.
-## Pode ser encadeado no meio de outro slide: muda a direção e acelera.
-## Durante o slide o corpo olha para onde desliza. Efeitos em slide_fx.gd.
+## Slide (as in the prototype, without charges/cooldown): launches in the input
+## direction, starts fast and loses speed until the player is running again.
+## It can be chained in the middle of another slide: changes direction and
+## speeds up. While sliding the body faces the slide direction. Effects live in
+## slide_fx.gd.
 ##
-## Controles: WASD ou setas; mouse para mirar; Espaço para o slide.
+## Controls: WASD or arrows; mouse to aim; Space to slide.
 
 enum State { MOVE, SLIDE }
 
-## Velocidade máxima em px/s (1 tile = 48 px).
+## Max speed in px/s (1 tile = 48 px).
 @export var max_speed: float = 240.0
-## Aceleração e frenagem em px/s². Valores altos = resposta mais "seca".
+## Acceleration and braking in px/s². Higher values = snappier response.
 @export var acceleration: float = 2400.0
 @export var friction: float = 3000.0
-## Escala do sprite (o desenho original tem 32x32 px). Definida: 1.75.
+## Sprite scale (the original drawing is 32x32 px). Settled at 1.75.
 @export_range(0.5, 4.0, 0.25) var visual_scale: float = 1.75:
 	set(value):
 		visual_scale = value
 		_apply_scale()
-## Distância do ombro (AimPivot) até a ponta da arma (Muzzle), em px do
-## desenho original (é multiplicada pela escala). Protótipo: 12 px.
+## Distance from the shoulder (AimPivot) to the gun tip (Muzzle), in original
+## drawing px (multiplied by the scale). Prototype: 12 px.
 @export var muzzle_distance: float = 13.7
-## Se verdadeiro, começa no Marker "PlayerSpawn" do mapa (grupo player_spawn).
+## If true, starts at the map "PlayerSpawn" marker (group player_spawn).
 @export var use_map_spawn: bool = true
 
-## Valores do protótipo multiplicados por 1.6 (a corrida aqui é 240 contra 150
-## lá), então o slide tem a mesma duração e a mesma sensação.
+## Prototype values multiplied by 1.6 (running speed here is 240 versus 150
+## there), so the slide has the same duration and feel.
 @export_group("Slide")
-## Velocidade inicial do slide.
+## Initial slide speed.
 @export var slide_speed: float = 528.0
-## Velocidade extra ao encadear um slide no outro.
+## Extra speed when chaining one slide into another.
 @export var slide_chain_bonus: float = 80.0
 @export var slide_max_speed: float = 736.0
-## Desaceleração durante o slide.
+## Deceleration while sliding.
 @export var slide_friction: float = 832.0
-## O slide termina abaixo desta velocidade.
+## The slide ends below this speed.
 @export var slide_min_speed: float = 240.0
-## Inclinação do corpo para trás durante o slide (radianos).
+## Backward body lean while sliding (radians).
 @export var slide_lean: float = 0.35
-## Tempo, após o slide, em que is_stylish() continua verdadeiro.
+## Time after the slide during which is_stylish() stays true.
 @export var slide_bonus_grace: float = 0.3
 
 @onready var sprite: AnimatedSprite2D = $Sprite
@@ -57,13 +58,13 @@ enum State { MOVE, SLIDE }
 @onready var slide_fx: Node2D = $SlideFX
 
 var state: State = State.MOVE
-## Direção da mira (do player até o cursor), normalizada.
+## Aim direction (from the player to the cursor), normalized.
 var aim_direction := Vector2.LEFT
 
 var _base_shape_size := Vector2.ZERO
 var _slide_direction := Vector2.ZERO
-var _since_slide := INF ## tempo desde o fim do último slide
-var _squash := Vector2.ONE ## deformação do sprite (arrancada/parada)
+var _since_slide := INF ## time since the last slide ended
+var _squash := Vector2.ONE ## sprite squash & stretch (start/stop)
 var _squash_tween: Tween
 
 
@@ -92,7 +93,7 @@ func _physics_process(delta: float) -> void:
 			else:
 				_move_state(input, delta)
 		State.SLIDE:
-			# Encadear: um slide novo no meio do outro muda a direção e acelera.
+			# Chaining: a new slide during another one changes direction and speeds up.
 			if wants_slide:
 				_start_slide(input)
 			else:
@@ -104,7 +105,7 @@ func _physics_process(delta: float) -> void:
 
 
 func _process(_delta: float) -> void:
-	# Também atualiza por quadro: a mira acompanha o mouse sem atraso.
+	# Also updated per frame so the aim follows the mouse without lag.
 	_update_aim()
 
 
@@ -124,13 +125,13 @@ func _start_slide(direction: Vector2) -> void:
 		start_speed += slide_chain_bonus
 	velocity = _slide_direction * minf(start_speed, slide_max_speed)
 	slide_fx.start(_slide_direction, chained)
-	# Arrancada: o corpo estica na horizontal e "afunda" um pouco.
+	# Start: the body stretches horizontally and "sinks" a little.
 	_play_squash(Vector2(1.16, 0.86), 0.22)
 	get_tree().call_group(&"player_camera", &"add_trauma", 0.08)
 
 
 func _slide_state(delta: float) -> void:
-	# velocity.length() já reflete batidas em paredes do move_and_slide anterior.
+	# velocity.length() already reflects wall hits from the previous move_and_slide.
 	var current_speed := velocity.length() - slide_friction * delta
 	if current_speed <= slide_min_speed:
 		_end_slide()
@@ -143,7 +144,7 @@ func _end_slide() -> void:
 	state = State.MOVE
 	_since_slide = 0.0
 	slide_fx.stop(_slide_direction)
-	# Parada: o corpo "levanta" com um pequeno quique.
+	# Stop: the body "stands up" with a small bounce.
 	_play_squash(Vector2(0.93, 1.07), 0.2)
 
 
@@ -162,9 +163,9 @@ func _update_aim() -> void:
 		return
 	aim_direction = to_mouse.normalized()
 	aim_pivot.rotation = to_mouse.angle()
-	# Mirando para a esquerda, espelha para a arma não ficar de cabeça para baixo.
+	# Aiming left, mirror so the gun is not upside down.
 	aim_pivot.scale.y = -1.0 if to_mouse.x < 0.0 else 1.0
-	# Mirando para cima, a arma fica atrás do corpo.
+	# Aiming up, the gun goes behind the body.
 	aim_pivot.z_index = -1 if aim_direction.y < -0.5 else 0
 
 
@@ -173,23 +174,23 @@ func _update_animation(input: Vector2) -> void:
 	sprite.rotation = 0.0
 	match state:
 		State.MOVE:
-			# Sempre olha para onde está mirando.
+			# Always faces where it is aiming.
 			_face(aim_direction.x)
 			if input != Vector2.ZERO or velocity.length() > 10.0:
 				sprite.play(&"run")
 			else:
 				sprite.play(&"idle")
 		State.SLIDE:
-			# Olha para onde desliza, com o corpo inclinado para trás (gira nos pés).
+			# Faces the slide direction, leaning back (pivoting on the feet).
 			var facing := _face(_slide_direction.x)
 			sprite.play(&"run")
 			sprite.pause()
 			sprite.rotation = -slide_lean * facing
 
 
-## Vira o sprite para o lado de x e retorna 1 (direita) ou -1 (esquerda).
+## Turns the sprite toward x and returns 1 (right) or -1 (left).
 func _face(x: float) -> float:
-	# O desenho original olha para a ESQUERDA: espelha quando x aponta para a direita.
+	# The original drawing faces LEFT: mirror when x points right.
 	if x != 0.0:
 		sprite.flip_h = x > 0.0
 	return 1.0 if sprite.flip_h else -1.0
@@ -199,7 +200,7 @@ func is_sliding() -> bool:
 	return state == State.SLIDE
 
 
-## Slide em andamento ou acabou de terminar (para bônus futuros de dano/pontos).
+## Sliding or just finished a slide (for future damage/score bonuses).
 func is_stylish() -> bool:
 	return is_sliding() or _since_slide <= slide_bonus_grace
 
@@ -210,7 +211,7 @@ func _apply_scale() -> void:
 	sprite.scale = Vector2(visual_scale, visual_scale)
 	(shape.shape as RectangleShape2D).size = _base_shape_size * visual_scale
 	shape.position = Vector2(0, -_base_shape_size.y * visual_scale / 2.0)
-	# Ombro no centro do desenho (o sprite tem offset de -16 px do original).
+	# Shoulder at the center of the drawing (the sprite has a -16 px offset).
 	aim_pivot.position = Vector2(0, -16.0 * visual_scale)
 	muzzle.position = Vector2(muzzle_distance * visual_scale, 0)
 

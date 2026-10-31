@@ -1,22 +1,22 @@
 extends Node2D
-## Efeitos visuais do slide do player (só visual, não afeta a movimentação):
+## Player slide visual effects (visual only, does not affect movement):
 ##
-## - Explosão de poeira na arrancada e uma nuvem menor no fim.
-## - Rastro contínuo de poeira saindo dos pés durante o slide.
-## - Fantasmas (afterimages) do personagem em tom azul-aço, que somem rápido.
-## - Marca de arrasto no chão, que vai desbotando.
+## - Dust burst at the start and a smaller cloud at the end.
+## - Continuous dust trail from the feet while sliding.
+## - Steel-blue afterimages of the character that fade quickly.
+## - Skid mark on the ground that slowly fades.
 ##
-## A poeira e a marca recebem a luz da cena (escuras na noite, claras sob os
-## postes); os fantasmas brilham um pouco (ignoram a luz), como no protótipo.
-## Fica antes do Sprite na árvore: tudo é desenhado por baixo do personagem.
+## Dust and skid marks are lit by the scene (dark at night, bright under street
+## lamps); afterimages glow slightly (unshaded), like in the prototype.
+## Placed before Sprite in the tree, so everything is drawn below the character.
 
-## Cor dos fantasmas (protótipo: STEEL com alfa 0.45).
+## Afterimage color (prototype: STEEL with alpha 0.45).
 @export var ghost_color: Color = Color(0.55, 0.72, 1.0, 0.42)
 @export var ghost_interval: float = 0.035
 @export var ghost_life: float = 0.22
-## Cor da poeira (asfalto / concreto).
+## Dust color (asphalt / concrete).
 @export var dust_color: Color = Color(0.78, 0.74, 0.68, 0.7)
-## Marca de arrasto.
+## Skid mark.
 @export var skid_color: Color = Color(0.06, 0.05, 0.05, 0.2)
 @export var skid_width: float = 9.0
 @export var skid_fade_time: float = 1.4
@@ -49,12 +49,12 @@ func _ready() -> void:
 	add_child(_burst)
 
 
-## Arrancada do slide. chained = encadeado no meio de outro slide.
+## Slide start. chained = started in the middle of another slide.
 func start(direction: Vector2, chained: bool) -> void:
 	_active = true
 	_ghost_left = 0.0
 	var feet := _feet()
-	# Poeira levantada para trás e para os lados.
+	# Dust kicked up backwards and to the sides.
 	_burst.global_position = feet
 	_burst.direction = -direction
 	_burst.spread = 70.0
@@ -66,7 +66,7 @@ func start(direction: Vector2, chained: bool) -> void:
 	_start_skid(feet)
 
 
-## Chamado a cada quadro de física enquanto desliza.
+## Called every physics frame while sliding.
 func update(direction: Vector2, delta: float) -> void:
 	if not _active:
 		return
@@ -86,7 +86,7 @@ func stop(direction: Vector2) -> void:
 		return
 	_active = false
 	_trail.emitting = false
-	# Nuvem menor na parada, para a frente (o corpo "freia" na poeira).
+	# Smaller cloud on stop, forward (the body "brakes" in the dust).
 	_burst.global_position = _feet()
 	_burst.direction = direction
 	_burst.spread = 100.0
@@ -130,13 +130,13 @@ func _start_skid(at: Vector2) -> void:
 	_skid.end_cap_mode = Line2D.LINE_CAP_ROUND
 	_skid.joint_mode = Line2D.LINE_JOINT_ROUND
 	_skid.antialiased = true
-	# Começa fina, engrossa e afina de novo no fim.
+	# Starts thin, gets thicker and thins out again at the end.
 	var curve := Curve.new()
 	curve.add_point(Vector2(0.0, 0.2))
 	curve.add_point(Vector2(0.25, 1.0))
 	curve.add_point(Vector2(1.0, 0.45))
 	_skid.width_curve = curve
-	# Vai para a camada de decals do mapa (no chão, por baixo de tudo).
+	# Goes into the map decal layer (on the ground, below everything).
 	_skid_layer().add_child(_skid)
 	_skid.global_position = Vector2.ZERO
 	_skid.add_point(at)
@@ -171,7 +171,7 @@ func _make_particles(texture: Texture2D) -> CPUParticles2D:
 	p.emission_shape = CPUParticles2D.EMISSION_SHAPE_SPHERE
 	p.emission_sphere_radius = 6.0
 	p.spread = 40.0
-	p.gravity = Vector2(0, -18)   # a poeira sobe um pouco
+	p.gravity = Vector2(0, -18)   # dust rises slightly
 	p.initial_velocity_min = 25.0
 	p.initial_velocity_max = 70.0
 	p.damping_min = 90.0
@@ -192,7 +192,7 @@ func _make_particles(texture: Texture2D) -> CPUParticles2D:
 	return p
 
 
-## Textura de nuvem de poeira: círculo macio, um pouco irregular.
+## Dust puff texture: soft, slightly irregular circle.
 func _make_puff_texture() -> Texture2D:
 	var size := 32
 	var img := Image.create(size, size, false, Image.FORMAT_RGBA8)

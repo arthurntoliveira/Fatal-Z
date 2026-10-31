@@ -1,42 +1,42 @@
 extends CanvasLayer
-## Mira do jogo (cursor animado), adaptada do protótipo. Registrada como
-## autoload "Cursor": chame Cursor.pulse() ou Cursor.set_reload_progress(...).
+## Game crosshair (animated cursor), adapted from the prototype. Registered as
+## the "Cursor" autoload: call Cursor.pulse() or Cursor.set_reload_progress(...).
 ##
-## - Esconde o cursor do sistema e o prende dentro da janela.
-## - A animação toca uma vez a cada pulse() (no protótipo: a cada disparo).
-## - Anel de recarga em volta da mira (set_reload_progress).
-## Para trocar a mira: abra scenes/ui/cursor.tscn e escolha em "crosshair".
+## - Hides the system cursor and confines it to the window.
+## - The animation plays once per pulse() (in the prototype: on every shot).
+## - Reload ring around the crosshair (set_reload_progress).
+## To change the crosshair: open scenes/ui/cursor.tscn and pick one in "crosshair".
 
 const SHEET: Texture2D = preload("res://assets/ui/cursor/crosshairs.png")
 const FRAME_SIZE := Vector2i(64, 64)
-## Quadros de cada mira (uma mira por linha do sprite sheet).
+## Frame count of each crosshair (one crosshair per sprite sheet row).
 const FRAME_COUNTS: Array[int] = [3, 3, 6, 4, 5, 3, 4, 3, 5]
 
-## Mira usada no jogo inteiro (na ordem das linhas do sprite sheet).
-@export_enum("Cruz pequena", "Três pontos", "Cruz grande", "Pontos em cruz", "Setas < · >",
-		"Círculo grande", "Anel com ponto", "X", "Colchetes [ · ]") var crosshair: int = 0:
+## Crosshair used by the whole game (in sprite sheet row order).
+@export_enum("Small cross", "Three dots", "Big cross", "Cross dots", "Arrows < · >",
+		"Big circle", "Ring with dot", "X", "Brackets [ · ]") var crosshair: int = 0:
 	set = set_crosshair
 @export var fps: float = 10.0
-## Escala da mira. O protótipo rodava a 640x360; este projeto roda a 1280x720,
-## então 2x mantém o mesmo tamanho na tela.
+## Crosshair scale. The prototype ran at 640x360; this project runs at 1280x720,
+## so 2x keeps the same on-screen size.
 @export var cursor_scale: float = 2.0
 
-@export_group("Anel de recarga")
+@export_group("Reload ring")
 @export var reload_ring_radius: float = 22.0
 @export var reload_ring_width: float = 3.0
 @export var reload_ring_color: Color = Color(1.0, 1.0, 1.0, 0.9)
 @export var reload_ring_background: Color = Color(0.0, 0.0, 0.0, 0.5)
 
-var _reload_progress := -1.0 ## -1 = sem recarga
+var _reload_progress := -1.0 ## -1 = not reloading
 
 @onready var sprite: AnimatedSprite2D = $Sprite
 @onready var reload_ring: Node2D = $ReloadRing
 
 
 func _ready() -> void:
-	# Continua desenhando a mira com o jogo pausado.
+	# Keeps drawing the crosshair while the game is paused.
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	# Esconde o cursor do sistema e o prende dentro da janela do jogo.
+	# Hides the system cursor and confines it to the game window.
 	Input.mouse_mode = Input.MOUSE_MODE_CONFINED_HIDDEN
 	sprite.sprite_frames = _build_frames()
 	sprite.scale = Vector2.ONE * cursor_scale
@@ -46,19 +46,19 @@ func _ready() -> void:
 
 
 func _process(_delta: float) -> void:
-	# Arredonda para o pixel: a mira não "borra" entre dois pixels.
+	# Rounded to the pixel so the crosshair never blurs between two pixels.
 	sprite.position = get_viewport().get_mouse_position().round()
 	reload_ring.position = sprite.position
 
 
-## Toca a animação da mira uma vez (chamar a cada disparo).
+## Plays the crosshair animation once (call on every shot).
 func pulse() -> void:
-	# O quadro 0 é a mira em repouso; começa no 1 para a resposta ser imediata.
+	# Frame 0 is the idle crosshair; start at 1 so the response is immediate.
 	sprite.play()
 	sprite.frame = 1
 
 
-## Progresso da recarga em volta da mira: 0..1; negativo esconde o anel.
+## Reload progress around the crosshair: 0..1; negative hides the ring.
 func set_reload_progress(progress: float) -> void:
 	_reload_progress = progress
 	reload_ring.queue_redraw()
@@ -69,14 +69,14 @@ func _draw_reload_ring() -> void:
 		return
 	reload_ring.draw_arc(Vector2.ZERO, reload_ring_radius, 0.0, TAU, 48,
 		reload_ring_background, reload_ring_width, true)
-	# Começa no topo e enche no sentido horário.
+	# Starts at the top and fills clockwise.
 	var end_angle := -PI / 2.0 + TAU * clampf(_reload_progress, 0.0, 1.0)
 	reload_ring.draw_arc(Vector2.ZERO, reload_ring_radius, -PI / 2.0, end_angle, 48,
 		reload_ring_color, reload_ring_width, true)
 
 
 func _notification(what: int) -> void:
-	# Fora do foco o sistema mostra o próprio cursor; evita uma mira "parada" na tela.
+	# Out of focus the OS shows its own cursor; avoids a "frozen" crosshair on screen.
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
 		visible = false
 	elif what == NOTIFICATION_APPLICATION_FOCUS_IN:

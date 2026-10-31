@@ -1,6 +1,6 @@
 shader_type canvas_item;
 render_mode unshaded;
-// Vinheta de tela + grão leve, para dar mais peso à ambientação.
+// Screen vignette + light film grain, to add weight to the atmosphere.
 
 uniform vec4 tint : source_color = vec4(0.02, 0.02, 0.04, 1.0);
 uniform float strength : hint_range(0.0, 1.0) = 0.55;

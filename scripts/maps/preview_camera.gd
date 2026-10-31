@@ -1,7 +1,7 @@
 extends Camera2D
-## Câmera livre só para inspecionar o mapa (não é a câmera do jogador).
-## WASD / setas: mover   |   Roda do mouse ou Q/E: zoom   |   Shift: mais rápido
-## Botão do meio do mouse: arrastar
+## Free camera only for inspecting the map (not the player camera).
+## WASD / arrows: move   |   Mouse wheel or Q/E: zoom   |   Shift: faster
+## Middle mouse button: drag
 
 @export var pan_speed: float = 900.0
 @export var min_zoom: float = 0.25
@@ -11,7 +11,7 @@ var _dragging := false
 
 
 func _ready() -> void:
-	# Usa os limites definidos no próprio mapa, se existirem.
+	# Uses the limits defined in the map itself, if any.
 	var tl := get_node_or_null(^"../City/Markers/CameraLimitTopLeft") as Node2D
 	var br := get_node_or_null(^"../City/Markers/CameraLimitBottomRight") as Node2D
 	if tl and br:

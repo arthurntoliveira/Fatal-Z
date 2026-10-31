@@ -1,13 +1,13 @@
 extends Node
-## Relâmpagos distantes: de tempos em tempos clareia a cena por um instante
-## (um ou dois flashes rápidos). Só visual, não afeta gameplay.
+## Distant lightning: every now and then the scene lights up for an instant
+## (one or two quick flashes). Visual only, does not affect gameplay.
 
-## CanvasModulate da cena (a "cor da noite").
+## The scene CanvasModulate (the "night color").
 @export var night_tint_path: NodePath = ^"../NightTint"
-## Intervalo aleatório entre relâmpagos, em segundos.
+## Random interval between lightning strikes, in seconds.
 @export var min_interval: float = 14.0
 @export var max_interval: float = 38.0
-## Cor do flash (aplicada no CanvasModulate).
+## Flash color (applied to the CanvasModulate).
 @export var flash_color: Color = Color(0.95, 0.98, 1.15)
 
 var _tint: CanvasModulate
