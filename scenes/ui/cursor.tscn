@@ -1,0 +1,11 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/cursor.gd" id="1_cursor"]
+
+[node name="Cursor" type="CanvasLayer"]
+layer = 128
+script = ExtResource("1_cursor")
+
+[node name="ReloadRing" type="Node2D" parent="."]
+
+[node name="Sprite" type="AnimatedSprite2D" parent="."]

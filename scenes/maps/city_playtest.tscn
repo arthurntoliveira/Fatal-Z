@@ -1,0 +1,13 @@
+[gd_scene format=3 uid="uid://qwsbmvsty4gf"]
+
+[ext_resource type="PackedScene" path="res://scenes/maps/city.tscn" id="1_city"]
+[ext_resource type="PackedScene" path="res://scenes/player/player.tscn" id="2_player"]
+[ext_resource type="Script" uid="uid://2uroigc2rpf8" path="res://scripts/maps/city_playtest.gd" id="3_script"]
+
+[node name="CityPlaytest" type="Node2D" unique_id=2107482116]
+script = ExtResource("3_script")
+
+[node name="City" parent="." unique_id=1585542914 instance=ExtResource("1_city")]
+
+[node name="Player" parent="." unique_id=1501254275 instance=ExtResource("2_player")]
+position = Vector2(2856, 1709)
