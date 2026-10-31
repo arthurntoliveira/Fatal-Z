@@ -1,0 +1,45 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/maps/perk_spot.gd" id="1_mu52q"]
+[ext_resource type="Texture2D" path="res://assets/maps/generated/props_soda_machines.res" id="2_6g38g"]
+[ext_resource type="Texture2D" path="res://scenes/maps/fx/light_radial.tres" id="3_0egt3"]
+[ext_resource type="Script" path="res://scripts/maps/ambient_light.gd" id="4_sbsju"]
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_bimvq"]
+size = Vector2(34, 20)
+
+[node name="PerkSpot" type="Marker2D" unique_id=1468849666]
+script = ExtResource("1_mu52q")
+
+[node name="Machine" type="Sprite2D" parent="." unique_id=1697974059]
+scale = Vector2(1.5, 1.5)
+texture = ExtResource("2_6g38g")
+centered = false
+offset = Vector2(-12, -42)
+region_enabled = true
+region_rect = Rect2(100, 74, 24, 42)
+
+[node name="Body" type="StaticBody2D" parent="." unique_id=157918039]
+
+[node name="Shape" type="CollisionShape2D" parent="Body" unique_id=428170739]
+position = Vector2(0, -10)
+shape = SubResource("RectangleShape2D_bimvq")
+
+[node name="Glow" type="PointLight2D" parent="." unique_id=1496480980]
+position = Vector2(0, -32)
+color = Color(1, 0.3, 0.3, 1)
+energy = 1.5
+texture = ExtResource("3_0egt3")
+texture_scale = 0.9
+script = ExtResource("4_sbsju")
+mode = 2
+base_energy = 1.5
+amount = 0.18
+speed = 0.6
+
+[node name="FloorHalo" type="PointLight2D" parent="." unique_id=340356890]
+position = Vector2(0, 8)
+color = Color(1, 0.3, 0.3, 1)
+energy = 1.1
+texture = ExtResource("3_0egt3")
+texture_scale = 0.4875
