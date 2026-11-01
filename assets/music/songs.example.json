@@ -1,0 +1,22 @@
+{
+	"my_song.ogg": {
+		"title": "My Song",
+		"artist": "Some Band",
+		"bpm": 140,
+		"offset": 0.12,
+		"beats_per_bar": 4,
+		"preview": 42.0,
+		"sections": [
+			["intro", 0],
+			["verse", 8],
+			["build", 24],
+			["chorus", 32],
+			["verse", 48],
+			["build", 64],
+			["chorus", 72],
+			["breakdown", 88],
+			["chorus", 96, 1.15],
+			["outro", 112]
+		]
+	}
+}

@@ -47,6 +47,13 @@ func _move_mark_to_ground() -> void:
 		_mark.reparent(decals)
 
 
+## Hides the mark and its motes (runs have no Mystery Box yet).
+func hide_mark() -> void:
+	visible = false
+	if is_instance_valid(_mark):
+		_mark.visible = false
+
+
 func _exit_tree() -> void:
 	if is_instance_valid(_mark) and _mark.get_parent() != self:
 		_mark.queue_free()

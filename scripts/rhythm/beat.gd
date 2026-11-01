@@ -3,9 +3,9 @@ extends Node
 ## (crosshair beat marks, Frenzy HUD, screen pulse, on-beat bonuses) listens to
 ## this clock.
 ##
-## For now it runs on its own (fixed BPM + an optional metronome tick). When
-## the game has music, song_time should follow the music playback position
-## instead; the rest of the game does not need to change.
+## With a song playing (start_song) the clock follows the music playback
+## position, compensated for the audio output latency. Without one it runs on
+## its own at a fixed BPM with an optional metronome tick.
 ##
 ## Judging: call Beat.judge() when the player does a rhythm action (trigger
 ## press, slide). The nearest beat decides the grade. Each beat can be claimed
@@ -17,16 +17,28 @@ extends Node
 signal beat(index: int)
 signal bar(index: int)
 signal judged(grade: Grade, offset: float)
+## The song reached its end (runs end here).
+signal song_finished
 
 enum Grade { NONE, PERFECT, GOOD, MISS }
 
 @export var bpm: float = 120.0
 @export var beats_per_bar: int = 4
-## Hit windows, in seconds either side of the beat.
-@export var perfect_window: float = 0.05
-@export var good_window: float = 0.11
+## Hit windows, in seconds either side of the beat, at ELEVATED (the
+## difficulty scales them, see window_scale). The same for every song: the
+## song never changes how hard the timing is.
+@export var perfect_window: float = 0.045
+@export var good_window: float = 0.09
+## Safety cap for very fast songs only (above ~200 BPM): a window never covers
+## more than this share of the beat, so pressing nonstop cannot pass for rhythm.
+@export var perfect_share_max: float = 0.16
+@export var good_share_max: float = 0.33
 ## Input latency calibration in seconds (positive = player tends to be late).
 @export var input_offset: float = 0.0
+## Multiplier on the hit windows (set by the difficulty).
+var window_scale := 1.0
+## Weight of the action being judged (see judge()): Frenzy gains scale with it.
+var last_weight := 1.0
 
 @export_group("Metronome")
 @export var metronome: bool = true
@@ -42,6 +54,16 @@ var _claimed := -1000
 var _tick: AudioStreamPlayer
 var _tick_stream: AudioStreamWAV
 var _accent_stream: AudioStreamWAV
+var _music: AudioStreamPlayer
+var _music_tween: Tween
+var _song := {}
+var _song_offset := 0.0
+var _loops := 0
+var _last_raw := 0.0
+var _playing := false
+var _looping := false
+## Position inside the current pass of the audio (seconds, latency compensated).
+var _pass_pos := 0.0
 
 
 func _ready() -> void:
@@ -51,6 +73,16 @@ func _ready() -> void:
 	_tick = AudioStreamPlayer.new()
 	_tick.volume_db = metronome_volume_db
 	add_child(_tick)
+	_music = AudioStreamPlayer.new()
+	_music.name = "Music"
+	add_child(_music)
+
+
+## Let go of the song when the game closes (clean shutdown).
+func _exit_tree() -> void:
+	_music.stop()
+	_music.stream = null
+	_song = {}
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -59,13 +91,16 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _process(delta: float) -> void:
-	song_time += delta
+	if _playing:
+		_follow_music()
+	else:
+		song_time += delta
 	_last_tick_usec = Time.get_ticks_usec()
 	var current := floori(song_time / seconds_per_beat())
 	while beat_index < current:
 		beat_index += 1
-		var downbeat := beat_index % beats_per_bar == 0
-		if metronome:
+		var downbeat := posmod(beat_index, beats_per_bar) == 0
+		if metronome and not _playing:
 			_tick.volume_db = metronome_volume_db
 			_tick.stream = _accent_stream if downbeat else _tick_stream
 			_tick.play()
@@ -108,22 +143,125 @@ func heartbeat(at: float = now()) -> float:
 	return clampf(maxf(lub, dub), 0.0, 1.0)
 
 
-## Judges a rhythm action done at time 'at' and returns its grade. Also emits
-## the judged signal (the Frenzy meter and the crosshair react to it).
-func judge(at: float = now()) -> Grade:
+## Current PERFECT window (seconds either side of the beat).
+func perfect_now() -> float:
+	return minf(perfect_window * window_scale, seconds_per_beat() * perfect_share_max)
+
+
+## Current GOOD window (seconds either side of the beat).
+func good_now() -> float:
+	return minf(good_window * window_scale, seconds_per_beat() * good_share_max)
+
+
+## Judges a rhythm action done at time "at" and returns its grade. Also emits
+## the judged signal (the Frenzy meter and the crosshair react to it). weight:
+## how many beats the action is worth (a slow gun that fires every third beat
+## counts as three), so slow weapons fill the Frenzy meter as fast as quick ones.
+func judge(at: float = now(), weight := 1.0) -> Grade:
+	last_weight = weight
 	var t := at - input_offset
 	var spb := seconds_per_beat()
 	var nearest := roundi(t / spb)
 	var offset := t - nearest * spb
 	var grade := Grade.MISS
-	if absf(offset) <= good_window:
+	if absf(offset) <= good_now():
 		if nearest == _claimed:
 			grade = Grade.NONE
 		else:
 			_claimed = nearest
-			grade = Grade.PERFECT if absf(offset) <= perfect_window else Grade.GOOD
+			grade = Grade.PERFECT if absf(offset) <= perfect_now() else Grade.GOOD
 	judged.emit(grade, offset)
 	return grade
+
+
+# --- Music --------------------------------------------------------------------------
+
+## Plays a song (SongLibrary entry) and locks the beat clock to it. from = seconds
+## into the song (the menu previews from the chorus). A looping song never
+## finishes: the run keeps going until the boss falls.
+func start_song(song: Dictionary, from := 0.0, volume_db := 0.0, loop := false) -> void:
+	if _music_tween:
+		_music_tween.kill()
+	_song = song
+	bpm = float(song.bpm)
+	beats_per_bar = int(song.beats_per_bar)
+	_song_offset = float(song.offset)
+	var stream := SongLibrary.stream_for(song)
+	_looping = loop
+	if "loop" in stream:
+		stream.set(&"loop", loop)
+	_music.stream = stream
+	_music.volume_db = volume_db
+	_music.play(from)
+	_loops = 0
+	_last_raw = from
+	_pass_pos = from
+	_playing = true
+	song_time = from - _song_offset
+	# Restart beat counting here, without firing the beats in between.
+	beat_index = floori(song_time / seconds_per_beat()) - 1
+	_claimed = -1000
+
+
+## Stops the song (optionally fading out). The clock keeps running on its own.
+func stop_song(fade := 0.0) -> void:
+	if not _playing and not _music.playing:
+		return
+	_playing = false
+	if _music_tween:
+		_music_tween.kill()
+	if fade <= 0.0:
+		_music.stop()
+		return
+	_music_tween = create_tween()
+	_music_tween.tween_property(_music, "volume_db", -50.0, fade)
+	_music_tween.tween_callback(_music.stop)
+
+
+## Pauses / resumes the song (the pause menu).
+func pause_song(paused: bool) -> void:
+	_music.stream_paused = paused
+
+
+func is_playing_song() -> bool:
+	return _playing
+
+
+## Id of the song playing ("" when none).
+func current_song_id() -> String:
+	return String(_song.get("id", "")) if _playing else ""
+
+
+## Seconds since the start of the song (0 when no song is playing). Keeps
+## growing across loops.
+func song_position() -> float:
+	return song_time + _song_offset if _playing else 0.0
+
+
+## Position inside the current pass of the song (wraps when it loops).
+func song_position_in_loop() -> float:
+	return _pass_pos if _playing else 0.0
+
+
+func _follow_music() -> void:
+	var raw := _music.get_playback_position()
+	# A looping stream jumps back to the start: count the loops.
+	if raw < _last_raw - 0.5:
+		_loops += 1
+	_last_raw = raw
+	var length := _music.stream.get_length() if _music.stream else 0.0
+	_pass_pos = raw + AudioServer.get_time_since_last_mix() - AudioServer.get_output_latency()
+	# Songs rarely last a whole number of beats, but every pass starts on the
+	# first beat again: each loop moves the clock on by a WHOLE number of beats
+	# (rounded up), so the beat grid stays locked to the music after looping.
+	var loop_span := ceilf(length / seconds_per_beat() - 0.001) * seconds_per_beat()
+	var pos := _loops * loop_span + _pass_pos
+	# Never run backwards (the mix position advances in chunks).
+	song_time = maxf(song_time, pos - _song_offset)
+	if not _looping and (song_position() >= float(_song.get("length", INF)) or not _music.playing):
+		_playing = false
+		_music.stop()
+		song_finished.emit()
 
 
 ## Short percussive tick (a filtered "clock" click), generated so the project

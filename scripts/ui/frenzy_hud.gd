@@ -64,6 +64,8 @@ func _process(delta: float) -> void:
 		color = tint.lerp(Color(1.0, 0.95, 0.88), hb * 0.8)
 	_mult.label_settings.font_color = color.lerp(_flash_color, _flash)
 	_tier_name.label_settings.font_color = tint.lerp(BONE_DIM, 0.25)
+	# Between rounds the meter is frozen: say so.
+	_tier_name.text = "HELD" if Frenzy.hold and Frenzy.tier > 0 else Frenzy.tier_name()
 	_mult.pivot_offset = Vector2(0.0, _mult.size.y * 0.7)
 	_mult.scale = Vector2.ONE * _mult_pop * (1.0 + hb * lerpf(0.05, 0.12, Frenzy.level()))
 	_mult.position.x = roundf(sin(Time.get_ticks_msec() * 0.08) * 5.0 * _shake)
@@ -311,8 +313,10 @@ func _on_tier_changed(tier: int, previous: int) -> void:
 		var tint := Frenzy.color()
 		WeaponFX.screen_punch(0.2 + 0.07 * tier, Color(tint, 0.08))
 		get_tree().call_group(&"player_camera", &"add_zoom_punch", 0.03)
+		Sfx.play(&"frenzy_up", -2.0, 1.0 + 0.06 * tier, 0.0)
 		get_tree().call_group(&"player_camera", &"add_trauma", 0.18)
 	else:
+		Sfx.play(&"frenzy_down", -4.0)
 		# Dropped a tier: the multiplier shudders and goes grey for a moment.
 		_mult_pop = 0.8
 		_mult_tween = create_tween()

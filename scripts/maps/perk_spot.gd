@@ -1,9 +1,10 @@
 @tool
 class_name PerkSpot
 extends Marker2D
-## Marks the location of a future Perk machine.
-## For now the black soda machine is only a visual marker.
-## No gameplay: it only stores the spot data for future use.
+## A perk machine in the city (the black soda machine with a colored glow).
+## Perks are equipped before a run now (see Arsenal), so the machines are set
+## dressing: they light up the street corners. The marker keeps its id and
+## name for level design.
 
 ## Unique id of the spot (e.g. "perk_gas_station").
 @export var spot_id: StringName = &""

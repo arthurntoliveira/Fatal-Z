@@ -84,7 +84,7 @@ func _draw() -> void:
 	var to_next := spb - since
 	var tint := Frenzy.color()
 	var level := Frenzy.level()
-	var in_window := to_next <= Beat.good_window
+	var in_window := to_next <= Beat.good_now()
 	var center := shake_offset()
 
 	# Faint landing posts: where the marks hit.

@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="StageData" format=3]
+
+[ext_resource type="Script" path="res://scripts/stages/stage_data.gd" id="1_stage"]
+
+[resource]
+script = ExtResource("1_stage")
+id = "hospital"
+title = "THE HOSPITAL"
+subtitle = "Where he woke up"
+description = "The ward is empty, the city outside is not. Fight your way across the hospital grounds while the first song plays, until the Headliner comes out to close the show."
+song_id = "Angels Caught Shoplifting By Anti Vocal.mp3"
+order = 1
+unlock_after = ""
+preview_prop = "hosp_main"
+start_building = "hosp_main_01"
+start_offset = Vector2(14, 44)
+encounters = {}
+pace = 1.0
+health_ramp = 1.4
+boss_kind = "boss"
+boss_name = "THE HEADLINER"
+boss_section = -1
+boss_health = 1.6
+reward_base = 150

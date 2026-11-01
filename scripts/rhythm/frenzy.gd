@@ -20,20 +20,28 @@ const COLORS: Array[Color] = [
 ]
 const MAX_TIER := 4
 
-@export var perfect_gain: float = 0.3
-@export var good_gain: float = 0.18
+@export var perfect_gain: float = 0.2
+@export var good_gain: float = 0.11
 @export var miss_loss: float = 0.28
 ## Taking a hit drains a lot; each kill adds a little.
 @export var hurt_loss: float = 0.5
 @export var kill_gain: float = 0.07
 ## Gains shrink on higher tiers (gain × falloff^tier), so x16 must be earned.
-@export var gain_falloff: float = 0.82
+@export var gain_falloff: float = 0.78
 ## Seconds without an on-beat action before the meter starts draining.
 @export var idle_delay: float = 2.0
 @export var idle_drain: float = 0.3
+## Constant drain per tier and second, so high tiers need a steady rhythm
+## (and dense on-beat play) to hold.
+@export var tier_drain: float = 0.02
 ## Meter left after dropping a tier.
 @export var drop_refill: float = 0.6
 
+## Multiplier on idle drain and miss loss (the ENCORE perk halves it).
+var drain_scale := 1.0
+## True between rounds: the meter is frozen (no drain), so the break does not
+## cost the streak.
+var hold := false
 var tier := 0
 var meter := 0.0
 
@@ -45,9 +53,14 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	if hold:
+		_idle = 0.0
+		return
 	_idle += delta
+	if tier > 0:
+		_drain(tier_drain * tier * drain_scale * delta)
 	if _idle > idle_delay and (tier > 0 or meter > 0.0):
-		_drain(idle_drain * delta)
+		_drain(idle_drain * drain_scale * delta)
 
 
 func multiplier() -> int:
@@ -68,6 +81,7 @@ func level() -> float:
 
 
 func reset() -> void:
+	hold = false
 	var previous := tier
 	tier = 0
 	meter = 0.0
@@ -89,11 +103,11 @@ func add_kill() -> void:
 func _on_judged(grade: Beat.Grade, _offset: float) -> void:
 	match grade:
 		Beat.Grade.PERFECT:
-			_gain(perfect_gain)
+			_gain(perfect_gain * Beat.last_weight)
 		Beat.Grade.GOOD:
-			_gain(good_gain)
+			_gain(good_gain * Beat.last_weight)
 		Beat.Grade.MISS:
-			_drain(miss_loss)
+			_drain(miss_loss * drain_scale)
 
 
 func _gain(amount: float) -> void:

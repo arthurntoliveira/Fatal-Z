@@ -9,8 +9,8 @@ extends Node2D
 ## - reload: the gun tilts down and comes back with a "clack" kick.
 ## Effects (flash, light, tracers, casings, explosions) live in WeaponFX.
 ##
-## Test controls: LMB shoot, R reload, mouse wheel or Q / E switch weapon
-## (all guns in res://assets/guns/ are available).
+## Controls: LMB shoot, R reload, mouse wheel or Q / E switch between the two
+## weapons carried (see give_weapon()).
 
 signal weapon_changed(data: Dictionary)
 signal ammo_changed(ammo: int, magazine: int)
@@ -20,18 +20,22 @@ signal reload_changed(reloading: bool)
 @export var gun_scale: float = 1.0
 ## Distance from the shoulder to the hand, in world px.
 @export var hold_distance: float = 5.0
-@export var start_weapon: int = 0
 @export var swap_time: float = 0.26
 ## Hand pixel size relative to the character pixels (1 = same density).
 @export var hand_size: float = 0.8
 
 var data: Dictionary
 var index := 0
+## Weapons the player carries (catalog indices): the primary and the
+## secondary picked before the run (Unlocks loadout).
+var slots: Array[int] = []
+var slot := 0
 var reloading := false
 
 var _ammo := {}            # weapon index -> rounds in the magazine
 var _cooldown := 0.0
 var _reload_left := 0.0
+var _reload_time := 1.0
 var _kick := 0.0
 var _kick_rot := 0.0
 var _swap := 1.0
@@ -59,16 +63,20 @@ func _ready() -> void:
 	var hand_tex := _make_hand_texture()
 	_hand_support = _make_hand(hand_tex)
 	_hand_main = _make_hand(hand_tex)
-	equip(start_weapon)
+	slots.clear()
+	slots.append(Unlocks.equipped("primary"))
+	slots.append(Unlocks.equipped("secondary"))
+	slot = 0
+	equip(slots[slot])
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	if player.is_dead():
 		return
 	if event.is_action_pressed(&"next_weapon"):
-		equip(index + 1)
+		switch_slot(1)
 	elif event.is_action_pressed(&"previous_weapon"):
-		equip(index - 1)
+		switch_slot(-1)
 	elif event.is_action_pressed(&"reload"):
 		reload()
 
@@ -91,6 +99,8 @@ func _process(delta: float) -> void:
 			_semi_buffer = 0.0
 			_fire()
 		elif Input.is_action_just_pressed(&"shoot") or data.auto:
+			if Input.is_action_just_pressed(&"shoot"):
+				Sfx.play(&"empty", -4.0)
 			reload()
 	# A press that did not turn into a shot (reloading, swapping) is not judged.
 	if _semi_buffer <= 0.0:
@@ -99,6 +109,14 @@ func _process(delta: float) -> void:
 
 
 # --- Inventory ------------------------------------------------------------------------
+
+## Next / previous weapon in the loadout.
+func switch_slot(step: int) -> void:
+	if slots.size() < 2:
+		return
+	slot = posmod(slot + step, slots.size())
+	equip(slots[slot])
+
 
 func equip(i: int) -> void:
 	_cancel_reload()
@@ -137,8 +155,10 @@ func reload() -> void:
 	if reloading or _ammo[index] >= data.mag:
 		return
 	reloading = true
-	_reload_left = data.reload
+	_reload_time = data.reload * Game.perk_param("quick_hands", "reload_mult", 1.0)
+	_reload_left = _reload_time
 	reload_changed.emit(true)
+	Sfx.play(&"reload", -6.0, 0.8)
 
 
 func _cancel_reload() -> void:
@@ -152,12 +172,13 @@ func _update_reload(delta: float) -> void:
 	if not reloading:
 		return
 	_reload_left -= delta
-	Cursor.set_reload_progress(1.0 - _reload_left / data.reload)
+	Cursor.set_reload_progress(1.0 - _reload_left / _reload_time)
 	if _reload_left <= 0.0:
 		reloading = false
 		_ammo[index] = data.mag
 		Cursor.set_reload_progress(-1.0)
 		_kick = 2.5      # magazine "clack"
+		Sfx.play(&"reload", -2.0, 1.1)
 		reload_changed.emit(false)
 		ammo_changed.emit(_ammo[index], data.mag)
 
@@ -175,7 +196,8 @@ func _fire() -> void:
 	# Rhythm: only the trigger press is judged (holding an automatic gun is not).
 	var grade := Beat.Grade.NONE
 	if _press_time >= 0.0:
-		grade = Beat.judge(_press_time)
+		# Slow guns count for the beats they cannot fire on (1 to 3 beats).
+		grade = Beat.judge(_press_time, clampf(1.0 / float(data.rate) / Beat.seconds_per_beat(), 1.0, 3.0))
 		_press_time = -1.0
 	var on_beat := grade == Beat.Grade.PERFECT or grade == Beat.Grade.GOOD
 	var tracer_width: float = data.tracer * (1.4 if on_beat else 1.0)
@@ -186,18 +208,19 @@ func _fire() -> void:
 			for i in int(data.pellets):
 				var dir := base.rotated(deg_to_rad(randf_range(-0.5, 0.5) * data.spread))
 				var reach: float = data.range * (randf_range(0.8, 1.0) if data.pellets > 1 else 1.0)
-				_hitscan(from, dir, reach, data.damage * _beat_bonus(grade), grade, tracer_width, glow, exclude)
+				_hitscan(from, dir, reach, _shot_damage(grade), grade, tracer_width, glow, exclude)
 		"rocket":
-			WeaponFX.rocket(from, base, data.range, exclude)
+			WeaponFX.rocket(from, base, data.range, exclude, _shot_damage(grade))
 		"grenade":
 			var target := from + to_mouse.limit_length(data.range)
-			WeaponFX.grenade(from, target, exclude)
+			WeaponFX.grenade(from, target, exclude, _shot_damage(grade))
 
 	var big: bool = data.type in ["shotgun", "sawed_off", "sniper", "rocket", "revolver"]
 	var flash_size := gun_scale * clampf(data.scale * 1.4, 0.7, 1.1)
 	if on_beat:
 		flash_size *= 1.3 if grade == Beat.Grade.PERFECT else 1.15
 	WeaponFX.muzzle_flash(from, base.angle(), flash_size, big, muzzle)
+	Sfx.shot(String(data.type), on_beat)
 	if on_beat:
 		_on_beat_fx(grade, from, base)
 	# Recoil: gun kicks back/up; heavy guns also push the player.
@@ -248,6 +271,9 @@ func _on_beat_fx(grade: Beat.Grade, from: Vector2, dir: Vector2) -> void:
 ## losing some damage through each) and stops at the first wall.
 func _hitscan(from: Vector2, dir: Vector2, reach: float, damage: float, grade: Beat.Grade,
 		width: float, glow: Color, exclude: Array[RID]) -> void:
+	# Accuracy counts bullets (each shotgun pellet is one).
+	if not Game.stats.is_empty():
+		Game.stats.shots_fired += 1
 	var end := from + dir * reach
 	var ignore: Array[RID] = exclude.duplicate()
 	var pierced := 0
@@ -259,6 +285,8 @@ func _hitscan(from: Vector2, dir: Vector2, reach: float, damage: float, grade: B
 		if not hit.has("zombie"):
 			WeaponFX.tracer(from, hit.position, width, true, hit.normal, glow)
 			return
+		if pierced == 0 and not Game.stats.is_empty():
+			Game.stats.shots_hit += 1
 		hit.zombie.take_hit(damage, dir, hit.position, grade)
 		ignore.append(hit.rid)
 		pierced += 1
@@ -268,14 +296,10 @@ func _hitscan(from: Vector2, dir: Vector2, reach: float, damage: float, grade: B
 			return
 
 
-## Damage bonus for shooting on the beat.
-func _beat_bonus(grade: Beat.Grade) -> float:
-	match grade:
-		Beat.Grade.PERFECT:
-			return 1.5
-		Beat.Grade.GOOD:
-			return 1.25
-	return 1.0
+## Damage of one bullet / blast: the gun, its arsenal power (starters are
+## weaker) and its on-beat bonus.
+func _shot_damage(grade: Beat.Grade) -> float:
+	return float(data.damage) * Game.weapon_power(index) * Game.weapon_beat_bonus(index, grade)
 
 
 func _update_pending_shell(delta: float) -> void:
@@ -314,7 +338,7 @@ func _animate(delta: float) -> void:
 	var reload_rot := 0.0
 	var reload_off := Vector2.ZERO
 	if reloading:
-		var p: float = 1.0 - _reload_left / data.reload
+		var p: float = 1.0 - _reload_left / _reload_time
 		var s := sin(clampf(p * 1.15, 0.0, 1.0) * PI)
 		reload_rot = s * 0.75
 		reload_off = Vector2(-2.0, 3.0) * s
@@ -337,7 +361,7 @@ func _animate(delta: float) -> void:
 	# Reloading: the support hand goes down to the magazine and back.
 	var reach := 0.0
 	if reloading:
-		reach = sin(clampf((1.0 - _reload_left / data.reload) * 1.15, 0.0, 1.0) * PI)
+		reach = sin(clampf((1.0 - _reload_left / _reload_time) * 1.15, 0.0, 1.0) * PI)
 	_hand_support.position = _support_base.lerp(Vector2(_support_base.x * 0.5, 7.0), reach)
 
 
