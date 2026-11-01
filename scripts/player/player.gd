@@ -27,9 +27,9 @@ enum State { MOVE, SLIDE }
 	set(value):
 		visual_scale = value
 		_apply_scale()
-## Distance from the shoulder (AimPivot) to the gun tip (Muzzle), in original
-## drawing px (multiplied by the scale). Prototype: 12 px.
-@export var muzzle_distance: float = 13.7
+## How far the hand moves to the side when aiming up, in original drawing px
+## (multiplied by the scale), so the gun shows beside the head.
+@export var hand_side_offset: float = 10.5
 ## If true, starts at the map "PlayerSpawn" marker (group player_spawn).
 @export var use_map_spawn: bool = true
 
@@ -54,7 +54,6 @@ enum State { MOVE, SLIDE }
 @onready var shape: CollisionShape2D = $Collision
 @onready var camera: Camera2D = $Camera
 @onready var aim_pivot: Node2D = $AimPivot
-@onready var muzzle: Marker2D = $AimPivot/Muzzle
 @onready var slide_fx: Node2D = $SlideFX
 
 var state: State = State.MOVE
@@ -62,10 +61,13 @@ var state: State = State.MOVE
 var aim_direction := Vector2.LEFT
 
 var _base_shape_size := Vector2.ZERO
+var _hand_base := Vector2.ZERO ## hand position when aiming sideways
+var _hand_side := 1.0 ## shoulder used when aiming up (1 right, -1 left)
 var _slide_direction := Vector2.ZERO
 var _since_slide := INF ## time since the last slide ended
 var _squash := Vector2.ONE ## sprite squash & stretch (start/stop)
 var _squash_tween: Tween
+var _shadow: Sprite2D
 
 
 func _ready() -> void:
@@ -79,6 +81,8 @@ func _ready() -> void:
 	_setup_camera_limits()
 	camera.reset_smoothing()
 	sprite.play(&"idle")
+	_make_shadow()
+	sprite.frame_changed.connect(_on_sprite_frame_changed)
 
 
 func _physics_process(delta: float) -> void:
@@ -128,6 +132,9 @@ func _start_slide(direction: Vector2) -> void:
 	# Start: the body stretches horizontally and "sinks" a little.
 	_play_squash(Vector2(1.16, 0.86), 0.22)
 	get_tree().call_group(&"player_camera", &"add_trauma", 0.08)
+	# Camera pulls back a little while sliding (sense of speed) and kicks along.
+	camera.set(&"slide_zoom", -0.045)
+	get_tree().call_group(&"player_camera", &"add_kick", _slide_direction * 6.0)
 
 
 func _slide_state(delta: float) -> void:
@@ -144,6 +151,7 @@ func _end_slide() -> void:
 	state = State.MOVE
 	_since_slide = 0.0
 	slide_fx.stop(_slide_direction)
+	camera.set(&"slide_zoom", 0.0)
 	# Stop: the body "stands up" with a small bounce.
 	_play_squash(Vector2(0.93, 1.07), 0.2)
 
@@ -165,13 +173,57 @@ func _update_aim() -> void:
 	aim_pivot.rotation = to_mouse.angle()
 	# Aiming left, mirror so the gun is not upside down.
 	aim_pivot.scale.y = -1.0 if to_mouse.x < 0.0 else 1.0
+	# Aiming up, the hand moves out to the shoulder on the facing side, so the
+	# gun shows beside the head instead of vanishing behind the body.
+	# (Small dead zone around straight up so the side does not flicker.)
+	if absf(aim_direction.x) > 0.12:
+		_hand_side = signf(aim_direction.x)
+	var up := smoothstep(0.3, 0.95, -aim_direction.y)
+	var hand_target := _hand_base + Vector2(_hand_side * hand_side_offset * visual_scale * up, -1.5 * up)
+	# Glides between the shoulders instead of jumping when crossing straight up.
+	aim_pivot.position = aim_pivot.position.lerp(hand_target, 1.0 - exp(-18.0 * get_process_delta_time()))
 	# Aiming up, the gun goes behind the body.
-	aim_pivot.z_index = -1 if aim_direction.y < -0.5 else 0
+	# (Reordered among the siblings: a negative z_index would hide it under the map.)
+	var behind := aim_direction.y < -0.5
+	var target_index := sprite.get_index() if behind else sprite.get_index() + 1
+	if behind != (aim_pivot.get_index() < sprite.get_index()):
+		move_child(aim_pivot, target_index)
+
+
+## Soft ground shadow under the feet (props and vehicles have one too).
+func _make_shadow() -> void:
+	var w := 28
+	var h := 10
+	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
+	for y in h:
+		for x in w:
+			var d := Vector2((x + 0.5 - w / 2.0) / (w / 2.0), (y + 0.5 - h / 2.0) / (h / 2.0)).length()
+			var a := clampf(1.0 - d, 0.0, 1.0)
+			img.set_pixel(x, y, Color(1, 1, 1, sqrt(a)))
+	_shadow = Sprite2D.new()
+	_shadow.name = "Shadow"
+	_shadow.texture = ImageTexture.create_from_image(img)
+	_shadow.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	_shadow.modulate = Color(0.02, 0.02, 0.05, 0.62)
+	_shadow.position = Vector2(0, -1)
+	add_child(_shadow)
+	move_child(_shadow, 0)
+
+
+## Running: a small dust puff on each footfall.
+func _on_sprite_frame_changed() -> void:
+	if state == State.MOVE and sprite.animation == &"run" and sprite.frame in [1, 5] \
+			and velocity.length() > max_speed * 0.6:
+		WeaponFX.dust(global_position + Vector2(0, -2), -velocity.normalized(), 2, 0.3)
 
 
 func _update_animation(input: Vector2) -> void:
 	sprite.scale = Vector2.ONE * visual_scale * _squash
 	sprite.rotation = 0.0
+	if _shadow:
+		# Stretches along the slide, breathes slightly with the squash.
+		var stretch := Vector2(1.35, 0.85) if state == State.SLIDE else Vector2.ONE
+		_shadow.scale = _shadow.scale.lerp(stretch * Vector2(_squash.x, 1.0), 0.3)
 	match state:
 		State.MOVE:
 			# Always faces where it is aiming.
@@ -205,15 +257,21 @@ func is_stylish() -> bool:
 	return is_sliding() or _since_slide <= slide_bonus_grace
 
 
+## Weapon recoil push (only while running; does not disturb the slide).
+func apply_recoil(impulse: Vector2) -> void:
+	if state == State.MOVE:
+		velocity += impulse
+
+
 func _apply_scale() -> void:
 	if not is_node_ready():
 		return
 	sprite.scale = Vector2(visual_scale, visual_scale)
 	(shape.shape as RectangleShape2D).size = _base_shape_size * visual_scale
 	shape.position = Vector2(0, -_base_shape_size.y * visual_scale / 2.0)
-	# Shoulder at the center of the drawing (the sprite has a -16 px offset).
-	aim_pivot.position = Vector2(0, -16.0 * visual_scale)
-	muzzle.position = Vector2(muzzle_distance * visual_scale, 0)
+	# Hands at chest height (the drawing is mostly head; its center is the face).
+	_hand_base = Vector2(0, -9.0 * visual_scale)
+	aim_pivot.position = _hand_base
 
 
 func _setup_camera_limits() -> void:

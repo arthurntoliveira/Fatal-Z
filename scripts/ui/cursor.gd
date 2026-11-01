@@ -28,6 +28,7 @@ const FRAME_COUNTS: Array[int] = [3, 3, 6, 4, 5, 3, 4, 3, 5]
 @export var reload_ring_background: Color = Color(0.0, 0.0, 0.0, 0.5)
 
 var _reload_progress := -1.0 ## -1 = not reloading
+var _pop: Tween
 
 @onready var sprite: AnimatedSprite2D = $Sprite
 @onready var reload_ring: Node2D = $ReloadRing
@@ -56,6 +57,14 @@ func pulse() -> void:
 	# Frame 0 is the idle crosshair; start at 1 so the response is immediate.
 	sprite.play()
 	sprite.frame = 1
+	# Kick: the crosshair pops bigger with a slight twist and settles back.
+	if _pop:
+		_pop.kill()
+	sprite.scale = Vector2.ONE * cursor_scale * 1.3
+	sprite.rotation = randf_range(-0.12, 0.12)
+	_pop = create_tween().set_parallel()
+	_pop.tween_property(sprite, "scale", Vector2.ONE * cursor_scale, 0.14).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	_pop.tween_property(sprite, "rotation", 0.0, 0.14)
 
 
 ## Reload progress around the crosshair: 0..1; negative hides the ring.
