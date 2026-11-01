@@ -1,6 +1,6 @@
 [gd_scene format=3 uid="uid://c222syq0gqpvg"]
 
-[ext_resource type="PackedScene" uid="uid://vo4pmxxvj3ep" path="res://scenes/maps/city.tscn" id="1_city"]
+[ext_resource type="PackedScene" path="res://scenes/maps/city.tscn" id="1_city"]
 [ext_resource type="Script" uid="uid://bfp170yleucpa" path="res://scripts/maps/preview_camera.gd" id="2_cam"]
 
 [node name="CityPreview" type="Node2D" unique_id=152759369]
