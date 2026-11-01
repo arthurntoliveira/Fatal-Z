@@ -212,49 +212,8 @@ func _build_poi_scenes() -> void:
 	var box := Marker2D.new()
 	box.name = "MysteryBoxSpawn"
 	box.set_script(BoxSpawnScript)
-	var unshaded := CanvasItemMaterial.new()
-	unshaded.light_mode = CanvasItemMaterial.LIGHT_MODE_UNSHADED
-	var area := Polygon2D.new()
-	area.name = "Area"
-	area.polygon = PackedVector2Array([Vector2(-48, -24), Vector2(48, -24), Vector2(48, 24), Vector2(-48, 24)])
-	area.color = Color(0.3, 0.85, 1.0, 0.16)
-	area.material = unshaded
-	_own(box, area, box)
-	var frame := Line2D.new()
-	frame.name = "Frame"
-	frame.points = PackedVector2Array([Vector2(-48, -24), Vector2(48, -24), Vector2(48, 24), Vector2(-48, 24)])
-	frame.closed = true
-	frame.width = 2.0
-	frame.default_color = Color(0.45, 0.95, 1.0, 0.9)
-	frame.material = unshaded
-	_own(box, frame, box)
-	for i in 4:
-		var sx := -1.0 if i % 2 == 0 else 1.0
-		var sy := -1.0 if i < 2 else 1.0
-		var c := Line2D.new()
-		c.name = "Corner%d" % i
-		c.points = PackedVector2Array([
-			Vector2(48 * sx, 24 * sy - 10 * sy), Vector2(48 * sx, 24 * sy), Vector2(48 * sx - 14 * sx, 24 * sy)])
-		c.width = 4.0
-		c.default_color = Color(0.7, 1.0, 1.0, 1.0)
-		c.material = unshaded
-		_own(box, c, box)
-	var q := Label.new()
-	q.name = "QuestionMark"
-	q.text = "?"
-	q.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	q.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	q.size = Vector2(40, 40)
-	q.position = Vector2(-20, -20)
-	var ls := LabelSettings.new()
-	ls.font_size = 28
-	ls.font_color = Color(0.75, 1.0, 1.0, 0.95)
-	ls.outline_size = 6
-	ls.outline_color = Color(0.0, 0.15, 0.2, 0.9)
-	q.label_settings = ls
-	q.material = unshaded
-	_own(box, q, box)
-	var bglow := _make_light(Color(0.35, 0.85, 1.0), 2.4, 1.3)
+	# The ground mark itself is drawn by mystery_box_spawn.gd.
+	var bglow := _make_light(Color(0.45, 0.85, 0.8), 2.2, 0.85)
 	bglow.name = "Glow"
 	_set_light_mode(bglow, 2, 0.45, 0.8)
 	_own(box, bglow, box)

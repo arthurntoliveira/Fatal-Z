@@ -1,7 +1,8 @@
 class_name Player
 extends CharacterBody2D
 ## Player movement (top-down, 8 directions) + mouse aiming + slide.
-## No combat, health or other mechanics yet.
+## Health: zombies call take_damage(); health regenerates after a short
+## break (CoD style). At zero the player dies and "died" is emitted.
 ##
 ## Aiming (as in the prototype): the character always faces the cursor and the
 ## gun pivot (AimPivot) rotates 360° toward it. The aim line starts at the
@@ -15,7 +16,11 @@ extends CharacterBody2D
 ##
 ## Controls: WASD or arrows; mouse to aim; Space to slide.
 
-enum State { MOVE, SLIDE }
+signal health_changed(health: float, max_health: float)
+signal damaged(amount: float)
+signal died
+
+enum State { MOVE, SLIDE, DEAD }
 
 ## Max speed in px/s (1 tile = 48 px).
 @export var max_speed: float = 240.0
@@ -50,6 +55,16 @@ enum State { MOVE, SLIDE }
 ## Time after the slide during which is_stylish() stays true.
 @export var slide_bonus_grace: float = 0.3
 
+@export_group("Health")
+@export var max_health: float = 100.0
+## Seconds without damage before health starts coming back.
+@export var regen_delay: float = 3.5
+@export var regen_rate: float = 35.0
+## Invulnerable for a moment after each hit and at the start of a slide.
+@export var hit_iframes: float = 0.45
+@export var slide_iframes: float = 0.22
+@export var hit_knockback: float = 240.0
+
 @onready var sprite: AnimatedSprite2D = $Sprite
 @onready var shape: CollisionShape2D = $Collision
 @onready var camera: Camera2D = $Camera
@@ -68,9 +83,19 @@ var _since_slide := INF ## time since the last slide ended
 var _squash := Vector2.ONE ## sprite squash & stretch (start/stop)
 var _squash_tween: Tween
 var _shadow: Sprite2D
+var health := 100.0
+var _since_hurt := INF
+var _iframes := 0.0
+var _hurt_anim := 0.0
+var _slow := 1.0
+var _slow_time := 0.0
+var _ghost_color := Color.WHITE ## slide afterimage color from the scene (on-beat slides recolor it)
 
 
 func _ready() -> void:
+	add_to_group(&"player")
+	health = max_health
+	sprite.sprite_frames.set_animation_loop(&"death", false)
 	_base_shape_size = (shape.shape as RectangleShape2D).size
 	shape.shape = shape.shape.duplicate()
 	_apply_scale()
@@ -82,10 +107,16 @@ func _ready() -> void:
 	camera.reset_smoothing()
 	sprite.play(&"idle")
 	_make_shadow()
+	_ghost_color = slide_fx.get(&"ghost_color")
 	sprite.frame_changed.connect(_on_sprite_frame_changed)
 
 
 func _physics_process(delta: float) -> void:
+	_update_health(delta)
+	if state == State.DEAD:
+		velocity = velocity.move_toward(Vector2.ZERO, friction * delta)
+		move_and_slide()
+		return
 	var input := Input.get_vector(&"move_left", &"move_right", &"move_up", &"move_down")
 	var wants_slide := Input.is_action_just_pressed(&"slide") and input != Vector2.ZERO
 
@@ -110,18 +141,24 @@ func _physics_process(delta: float) -> void:
 
 func _process(_delta: float) -> void:
 	# Also updated per frame so the aim follows the mouse without lag.
-	_update_aim()
+	if state != State.DEAD:
+		_update_aim()
 
 
 func _move_state(input: Vector2, delta: float) -> void:
 	if input != Vector2.ZERO:
-		velocity = velocity.move_toward(input * max_speed, acceleration * delta)
+		velocity = velocity.move_toward(input * max_speed * _slow, acceleration * delta)
 	else:
 		velocity = velocity.move_toward(Vector2.ZERO, friction * delta)
 
 
 func _start_slide(direction: Vector2) -> void:
 	var chained := state == State.SLIDE
+	_iframes = maxf(_iframes, slide_iframes)
+	# Rhythm: a slide on the beat counts like an on-beat shot and burns hotter.
+	var grade := Beat.judge()
+	var on_beat := grade == Beat.Grade.PERFECT or grade == Beat.Grade.GOOD
+	slide_fx.set(&"ghost_color", Color(Frenzy.color().lerp(Color.WHITE, 0.15), 0.55) if on_beat else _ghost_color)
 	_slide_direction = direction
 	state = State.SLIDE
 	var start_speed := maxf(slide_speed, velocity.length())
@@ -135,6 +172,9 @@ func _start_slide(direction: Vector2) -> void:
 	# Camera pulls back a little while sliding (sense of speed) and kicks along.
 	camera.set(&"slide_zoom", -0.045)
 	get_tree().call_group(&"player_camera", &"add_kick", _slide_direction * 6.0)
+	if on_beat:
+		get_tree().call_group(&"player_camera", &"add_zoom_punch", 0.015)
+		WeaponFX.sparks(global_position + Vector2(0, -4), -_slide_direction, 8, 200.0, 0.2, Frenzy.color())
 
 
 func _slide_state(delta: float) -> void:
@@ -190,20 +230,12 @@ func _update_aim() -> void:
 		move_child(aim_pivot, target_index)
 
 
-## Soft ground shadow under the feet (props and vehicles have one too).
+## Pixel-art ground shadow under the feet.
 func _make_shadow() -> void:
-	var w := 28
-	var h := 10
-	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
-	for y in h:
-		for x in w:
-			var d := Vector2((x + 0.5 - w / 2.0) / (w / 2.0), (y + 0.5 - h / 2.0) / (h / 2.0)).length()
-			var a := clampf(1.0 - d, 0.0, 1.0)
-			img.set_pixel(x, y, Color(1, 1, 1, sqrt(a)))
 	_shadow = Sprite2D.new()
 	_shadow.name = "Shadow"
-	_shadow.texture = ImageTexture.create_from_image(img)
-	_shadow.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	_shadow.texture = PixelArt.shadow(14, 5)
+	_shadow.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	_shadow.modulate = Color(0.02, 0.02, 0.05, 0.62)
 	_shadow.position = Vector2(0, -1)
 	add_child(_shadow)
@@ -220,6 +252,8 @@ func _on_sprite_frame_changed() -> void:
 func _update_animation(input: Vector2) -> void:
 	sprite.scale = Vector2.ONE * visual_scale * _squash
 	sprite.rotation = 0.0
+	# Blink while invulnerable after a hit.
+	sprite.visible = _hurt_anim > 0.0 or _iframes <= 0.0 or state == State.SLIDE or fmod(_iframes, 0.1) < 0.06
 	if _shadow:
 		# Stretches along the slide, breathes slightly with the squash.
 		var stretch := Vector2(1.35, 0.85) if state == State.SLIDE else Vector2.ONE
@@ -228,7 +262,9 @@ func _update_animation(input: Vector2) -> void:
 		State.MOVE:
 			# Always faces where it is aiming.
 			_face(aim_direction.x)
-			if input != Vector2.ZERO or velocity.length() > 10.0:
+			if _hurt_anim > 0.0:
+				sprite.play(&"hit")
+			elif input != Vector2.ZERO or velocity.length() > 10.0:
 				sprite.play(&"run")
 			else:
 				sprite.play(&"idle")
@@ -246,6 +282,71 @@ func _face(x: float) -> float:
 	if x != 0.0:
 		sprite.flip_h = x > 0.0
 	return 1.0 if sprite.flip_h else -1.0
+
+
+func is_dead() -> bool:
+	return state == State.DEAD
+
+
+## Zombie hit. Returns false if it did not land (invulnerable or dead).
+## source "acid" is a burn: no claw marks or knockback, lighter shake.
+func take_damage(amount: float, from_dir: Vector2, source := &"melee") -> bool:
+	if state == State.DEAD or _iframes > 0.0:
+		return false
+	health = maxf(health - amount, 0.0)
+	_since_hurt = 0.0
+	_iframes = hit_iframes
+	_hurt_anim = 0.22
+	if source == &"acid":
+		get_tree().call_group(&"player_camera", &"add_trauma", 0.12)
+	else:
+		velocity += from_dir * hit_knockback
+		get_tree().call_group(&"player_camera", &"add_trauma", 0.38)
+		get_tree().call_group(&"player_camera", &"add_kick", from_dir * 10.0)
+		WeaponFX.blood(global_position + Vector2(0, -22), from_dir, Color(0.62, 0.05, 0.05), 9)
+		WeaponFX.slash(global_position + Vector2(0, -24), from_dir)
+	Frenzy.hurt(amount / 25.0)
+	health_changed.emit(health, max_health)
+	damaged.emit(amount)
+	if health <= 0.0:
+		_die()
+	return true
+
+
+## Slows the player down (acid, etc.): speed × factor for 'time' seconds.
+func apply_slow(factor: float, time: float) -> void:
+	_slow = minf(_slow, factor)
+	_slow_time = maxf(_slow_time, time)
+
+
+func _update_health(delta: float) -> void:
+	_iframes = maxf(_iframes - delta, 0.0)
+	_hurt_anim = maxf(_hurt_anim - delta, 0.0)
+	_slow_time -= delta
+	if _slow_time <= 0.0:
+		_slow = 1.0
+	if state == State.DEAD:
+		return
+	_since_hurt += delta
+	if _since_hurt > regen_delay and health < max_health:
+		health = minf(health + regen_rate * delta, max_health)
+		health_changed.emit(health, max_health)
+
+
+func _die() -> void:
+	if state == State.SLIDE:
+		slide_fx.stop(_slide_direction)
+		camera.set(&"slide_zoom", 0.0)
+	state = State.DEAD
+	sprite.visible = true
+	sprite.rotation = 0.0
+	sprite.play(&"death")
+	aim_pivot.visible = false
+	var aim_layer := get_node_or_null(^"AimLayer") as CanvasLayer
+	if aim_layer:
+		aim_layer.visible = false
+	camera.set(&"hold_center", true)
+	died.emit()
 
 
 func is_sliding() -> bool:

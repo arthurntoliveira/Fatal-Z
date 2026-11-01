@@ -5,7 +5,8 @@ extends Node2D
 ##
 ## Improvements in this version: it is drawn in SCREEN space (inside a CanvasLayer),
 ## so it stays crisp at any zoom and is not darkened by the night tint / fog.
-## The dashes also fade out near the cursor.
+## The dashes also fade out near the cursor. Dashes are drawn as pixel squares
+## on a 2 px grid (same as the crosshair pixels).
 
 @export var color: Color = Color(1.0, 1.0, 1.0, 0.6)
 ## Dash width and length, in screen pixels (1280x720 base).
@@ -44,7 +45,7 @@ func _draw() -> void:
 		var d2 := minf(d + dash_length, end_distance)
 		var t := (d - start_offset) / maxf(end_distance - start_offset, 1.0)
 		var c := Color(color, color.a * lerpf(1.0, end_fade, t))
-		draw_line(origin + direction * d, origin + direction * d2, c, width, true)
+		PixelArt.line(self, origin + direction * d, origin + direction * d2, c, width)
 		d += step
 
 

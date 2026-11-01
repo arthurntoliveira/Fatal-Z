@@ -11,6 +11,11 @@ const OVERLAY_LAYER := 1
 const SCREEN_LAYER := 3
 const MAX_CASINGS := 120
 const WORLD_MASK := 1
+## Zombie hurtboxes (Area2D, see zombie.gd).
+const ENEMY_MASK := 4
+const MAX_SPLATS := 90
+## Default tracer glow (on-beat shots use the Frenzy color instead).
+const TRACER_GLOW := Color(1.0, 0.7, 0.3)
 
 var overlay: CanvasLayer
 var _flash_textures: Array[Texture2D] = []
@@ -25,6 +30,9 @@ var _punch_rect: ColorRect
 var _flash_rect: ColorRect
 var _punch := 0.0
 var _flash_tween: Tween
+var _splats: Array = []
+var _splat_textures: Array[Texture2D] = []
+var _drop: Texture2D
 
 
 func _ready() -> void:
@@ -66,8 +74,15 @@ func _ready() -> void:
 	_light_texture.fill_to = Vector2(1.0, 0.5)
 	_light_texture.width = 128
 	_light_texture.height = 128
-	_puff = _make_blob_texture(32, 5, 11)
-	_scorch = _make_blob_texture(48, 9, 23)
+	_puff = PixelArt.puff(16, 11)
+	_scorch = PixelArt.puff(84, 23, 11)
+	# Blood splats: small, medium and large (two variants each).
+	for size in [8, 12, 16]:
+		for i in 2:
+			_splat_textures.append(_make_splat_texture(size, 101 + size * 7 + i * 17))
+	var drop := Image.create(2, 2, false, Image.FORMAT_RGBA8)
+	drop.fill(Color.WHITE)
+	_drop = ImageTexture.create_from_image(drop)
 
 
 # --- Scene layers --------------------------------------------------------------
@@ -90,6 +105,92 @@ func decals() -> Node:
 		if _decals == null:
 			_decals = scene
 	return _decals
+
+
+# --- Hits ------------------------------------------------------------------------
+
+## Ray against the world and the zombie hurtboxes. Returns the nearest hit
+## (empty if none); a zombie hit carries the zombie under "zombie".
+func cast(from: Vector2, to: Vector2, exclude: Array[RID], enemies := true) -> Dictionary:
+	var space := get_viewport().get_world_2d().direct_space_state
+	var hit := space.intersect_ray(PhysicsRayQueryParameters2D.create(from, to, WORLD_MASK, exclude))
+	if not enemies:
+		return hit
+	var q := PhysicsRayQueryParameters2D.create(from, to, ENEMY_MASK, exclude)
+	q.collide_with_areas = true
+	q.collide_with_bodies = false
+	var e := space.intersect_ray(q)
+	if e.is_empty():
+		return hit
+	if not hit.is_empty() and from.distance_squared_to(hit.position) < from.distance_squared_to(e.position):
+		return hit
+	var owner_node: Node = (e.collider as Node).get_parent() if e.collider else null
+	if owner_node and owner_node.has_method(&"take_hit"):
+		e["zombie"] = owner_node
+		return e
+	return hit
+
+
+## Blood spray: pixel droplets thrown along dir (lit by the scene, drawn
+## over the characters so it is not hidden behind the body that bleeds).
+func blood(pos: Vector2, dir: Vector2, color: Color, amount := 10, force := 1.0) -> void:
+	var p := _particles(_drop, amount, 0.45)
+	p.direction = dir if dir != Vector2.ZERO else Vector2.UP
+	p.spread = 38.0
+	p.initial_velocity_min = 50.0 * force
+	p.initial_velocity_max = 190.0 * force
+	p.damping_min = 260.0
+	p.damping_max = 420.0
+	p.gravity = Vector2(0, 140)
+	p.angle_max = 0.0
+	p.scale_amount_min = 1.0
+	p.scale_amount_max = 2.0
+	p.scale_amount_curve = null
+	var ramp := Gradient.new()
+	ramp.set_color(0, color.lightened(0.15))
+	ramp.set_color(1, Color(color.darkened(0.3), 0.0))
+	ramp.add_point(0.7, color)
+	p.color_ramp = ramp
+	p.z_index = 1
+	p.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_spawn_world(p, pos)
+
+
+## Pixel-art blood splat on the ground (fades after a while).
+func blood_splat(pos: Vector2, size: float, color: Color) -> void:
+	var d := decals()
+	if d == null:
+		return
+	var s := Sprite2D.new()
+	# Pick the texture by size and keep scale 1, so its pixels match the art.
+	var tier := 0 if size < 0.7 else (1 if size < 1.1 else 2)
+	s.texture = _splat_textures[tier * 2 + randi() % 2]
+	s.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	s.modulate = Color(color.darkened(0.15), 0.9)
+	# Quarter turns and flips only, so the pixels stay on the grid.
+	s.rotation = (randi() % 4) * PI / 2.0
+	s.scale = Vector2(1.0 if randf() < 0.5 else -1.0, 1.0)
+	d.add_child(s)
+	s.global_position = pos.round()
+	var t := s.create_tween()
+	t.tween_interval(30.0)
+	t.tween_property(s, "modulate:a", 0.0, 5.0)
+	t.tween_callback(s.queue_free)
+	_splats = _splats.filter(func(n: Variant) -> bool: return is_instance_valid(n))
+	_splats.append(s)
+	while _splats.size() > MAX_SPLATS:
+		var old: Variant = _splats.pop_front()
+		if is_instance_valid(old):
+			(old as Node).queue_free()
+
+
+## Claw swipe across a target (three quick streaks).
+func slash(pos: Vector2, dir: Vector2, color := Color(1.0, 0.85, 0.8)) -> void:
+	var s := Slash.new()
+	s.position = pos
+	s.dir = dir if dir != Vector2.ZERO else Vector2.RIGHT
+	s.color = color
+	overlay.add_child(s)
 
 
 # --- Shots ------------------------------------------------------------------------
@@ -116,6 +217,11 @@ func muzzle_flash(pos: Vector2, angle: float, size: float, big := false, follow:
 	flash_light(pos, 1.6 if big else 1.2, 2.6 if big else 1.9, Color(1.0, 0.78, 0.45), 0.09)
 
 
+## Soft radial texture used by the temporary lights.
+func light_texture() -> Texture2D:
+	return _light_texture
+
+
 ## Temporary PointLight2D in the world.
 func flash_light(pos: Vector2, energy: float, radius_scale: float, color: Color, time: float) -> void:
 	var w := world()
@@ -135,8 +241,9 @@ func flash_light(pos: Vector2, energy: float, radius_scale: float, color: Color,
 
 
 ## Fast bullet tracer from 'from' to 'to'; hit = spawn an impact at the end.
-func tracer(from: Vector2, to: Vector2, width: float, hit: bool, normal := Vector2.ZERO) -> void:
+func tracer(from: Vector2, to: Vector2, width: float, hit: bool, normal := Vector2.ZERO, glow := TRACER_GLOW) -> void:
 	var tracer_node := Tracer.new()
+	tracer_node.glow = glow
 	tracer_node.a = from
 	tracer_node.b = to
 	tracer_node.width = width
@@ -280,6 +387,7 @@ func grenade(from: Vector2, to: Vector2, exclude: Array[RID]) -> void:
 
 ## Explosion: light, fireball, smoke, shockwave, sparks, scorch mark, shake.
 func explosion(pos: Vector2, radius: float) -> void:
+	get_tree().call_group(&"zombies", &"explosion_hit", pos, radius)
 	flash_light(pos, 3.2, radius / 22.0, Color(1.0, 0.62, 0.28), 0.6)
 	get_tree().call_group(&"player_camera", &"add_trauma", 0.6)
 	get_tree().call_group(&"player_camera", &"add_zoom_punch", 0.06)
@@ -344,7 +452,7 @@ func explosion(pos: Vector2, radius: float) -> void:
 		s.texture = _scorch
 		s.modulate = Color(0.03, 0.025, 0.025, 0.7)
 		s.rotation = randf() * TAU
-		s.scale = Vector2.ONE * radius / 30.0
+		s.scale = Vector2.ONE * radius / 100.0
 		d.add_child(s)
 		s.global_position = pos
 		var t := s.create_tween()
@@ -432,23 +540,31 @@ func _make_flash_texture(rng: RandomNumberGenerator) -> Texture2D:
 	return ImageTexture.create_from_image(img)
 
 
-## Soft irregular white blob (dust / smoke / scorch).
-func _make_blob_texture(size: int, blobs_count: int, seed_value: int) -> Texture2D:
+## Pixel-art blood splat (white, tinted by the caller): a lumpy pool with
+## a few droplets around it.
+func _make_splat_texture(size: int, seed_value: int) -> Texture2D:
 	var img := Image.create(size, size, false, Image.FORMAT_RGBA8)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value
-	var blobs: Array[Vector3] = []
-	var spread := size * 0.16
-	for i in blobs_count:
-		var off := Vector2.ZERO if i == 0 else Vector2(rng.randf_range(-spread, spread), rng.randf_range(-spread, spread))
-		blobs.append(Vector3(size / 2.0 + off.x, size / 2.0 + off.y, rng.randf_range(size * 0.18, size * 0.32)))
+	var c := Vector2(size, size) / 2.0
+	var lobes: Array[Vector3] = []
+	for i in 5:
+		var off := Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(0.0, size * 0.16)
+		lobes.append(Vector3(c.x + off.x, c.y + off.y, rng.randf_range(size * 0.1, size * 0.21)))
+	for i in 4:
+		var off := Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(size * 0.3, size * 0.45)
+		lobes.append(Vector3(c.x + off.x, c.y + off.y, 0.75))
 	for y in size:
 		for x in size:
-			var a := 0.0
-			for b in blobs:
-				var d := Vector2(x + 0.5 - b.x, y + 0.5 - b.y).length() / b.z
-				a = maxf(a, clampf(1.0 - d, 0.0, 1.0))
-			img.set_pixel(x, y, Color(1, 1, 1, a * a * (3.0 - 2.0 * a)))
+			var best := 0.0
+			for l in lobes:
+				best = maxf(best, 1.0 - Vector2(x + 0.5 - l.x, y + 0.5 - l.y).length() / l.z)
+			if best <= 0.0:
+				continue
+			# Two tones: darker, thicker middle and a lighter rim.
+			var v := 0.78 if best > 0.35 else 1.0
+			img.set_pixel(x, y, Color(v, v, v, 1.0))
+	img.resize(size * 2, size * 2, Image.INTERPOLATE_NEAREST)
 	return ImageTexture.create_from_image(img)
 
 
@@ -462,6 +578,7 @@ class Tracer extends Node2D:
 	var b: Vector2
 	var width := 2.0
 	var hit := false
+	var glow := Color(1.0, 0.7, 0.3)
 	var normal := Vector2.ZERO
 	var _head := 0.0
 	var _total := 0.0
@@ -488,8 +605,10 @@ class Tracer extends Node2D:
 		var t := clampf(_head - LENGTH, 0.0, _total)
 		if h <= t:
 			return
-		draw_line(a + dir * t, a + dir * h, Color(1.0, 0.7, 0.3, 0.25), width * 3.0)
-		draw_line(a + dir * lerpf(t, h, 0.4), a + dir * h, Color(1.0, 0.93, 0.7, 0.95), width)
+		# Pixel streak: a wide faint glow and a bright core on the art pixel grid.
+		var thick := 2 if width >= 2.5 else 1
+		PixelArt.line(self, a + dir * t, a + dir * h, Color(glow, 0.22), PixelArt.FX_PIXEL, thick + 1)
+		PixelArt.line(self, a + dir * lerpf(t, h, 0.4), a + dir * h, Color(1.0, 0.93, 0.7, 0.95), PixelArt.FX_PIXEL, thick)
 
 
 ## Short-lived bright sparks.
@@ -518,7 +637,7 @@ class Sparks extends Node2D:
 			if s[2] <= 0.0:
 				continue
 			var k: float = s[2] / s[3]
-			draw_line(s[0], s[0] - s[1] * 0.025, Color(color, k), 1.5)
+			PixelArt.line(self, s[0], s[0] - s[1] * 0.025, Color(color, k))
 
 
 ## Expanding ring.
@@ -535,8 +654,9 @@ class Shockwave extends Node2D:
 	func _draw() -> void:
 		var k := clampf(_t, 0.0, 1.0)
 		var e := 1.0 - pow(1.0 - k, 3.0)
-		draw_arc(Vector2.ZERO, lerpf(8.0, radius, e), 0.0, TAU, 48,
-			Color(1.0, 0.85, 0.6, (1.0 - k) * 0.6), lerpf(6.0, 1.5, k), true)
+		var r := lerpf(8.0, radius, e)
+		PixelArt.ring(self, Vector2.ZERO, r, Color(1.0, 0.7, 0.35, (1.0 - k) * 0.35), PixelArt.FX_PIXEL, 3 if k < 0.4 else 2)
+		PixelArt.ring(self, Vector2.ZERO, r, Color(1.0, 0.9, 0.65, (1.0 - k) * 0.7))
 
 
 ## Bullet casing / shell with a fake height, bouncing and resting on the ground.
@@ -595,8 +715,7 @@ class Rocket extends Node2D:
 	func _process(delta: float) -> void:
 		velocity = velocity.move_toward(dir * 1100.0, 2400.0 * delta)
 		var step := velocity * delta
-		var q := PhysicsRayQueryParameters2D.create(position, position + step, WORLD_MASK, exclude)
-		var hit := get_world_2d().direct_space_state.intersect_ray(q)
+		var hit := WeaponFX.cast(position, position + step, exclude)
 		_travel += step.length()
 		if not hit.is_empty() or _travel >= max_range:
 			_explode(hit.position if not hit.is_empty() else position + step)
@@ -643,8 +762,7 @@ class Grenade extends Node2D:
 	func _process(delta: float) -> void:
 		_t += delta / _dur
 		var next := start.lerp(target, minf(_t, 1.0))
-		var q := PhysicsRayQueryParameters2D.create(_ground, next, WORLD_MASK, exclude)
-		var hit := get_world_2d().direct_space_state.intersect_ray(q)
+		var hit := WeaponFX.cast(_ground, next, exclude, false)
 		if not hit.is_empty():
 			WeaponFX.explosion(hit.position, 95.0)
 			queue_free()
@@ -659,12 +777,15 @@ class Grenade extends Node2D:
 
 	func _draw() -> void:
 		var h := sin(_t * PI) * 38.0
-		draw_circle(_ground, 3.0, Color(0, 0, 0, 0.35))
-		var p := _ground - Vector2(0, h)
-		draw_circle(p, 3.2, Color(0.28, 0.3, 0.22))
-		draw_circle(p + Vector2(-1, -1), 1.2, Color(0.5, 0.55, 0.4))
+		var g := PixelArt.snap(_ground)
+		draw_rect(Rect2(g - Vector2(4, 2), Vector2(8, 4)), Color(0, 0, 0, 0.35))
+		var p := PixelArt.snap(_ground - Vector2(0, h))
+		draw_rect(Rect2(p - Vector2(4, 4), Vector2(8, 8)), Color(0.08, 0.09, 0.07))
+		draw_rect(Rect2(p - Vector2(2, 4), Vector2(4, 8)), Color(0.28, 0.3, 0.22))
+		draw_rect(Rect2(p - Vector2(4, 2), Vector2(8, 4)), Color(0.28, 0.3, 0.22))
+		draw_rect(Rect2(p - Vector2(2, 2), Vector2(2, 2)), Color(0.5, 0.55, 0.4))
 		if fmod(_blink, 0.16) < 0.08:
-			draw_circle(p + Vector2(1, -1), 0.9, Color(1.0, 0.3, 0.2))
+			draw_rect(Rect2(p + Vector2(0, -4), Vector2(2, 2)), Color(1.0, 0.3, 0.2))
 
 
 ## Muzzle flash sprite that sticks to the muzzle during its short life.
@@ -676,3 +797,28 @@ class Flash extends Sprite2D:
 		if is_instance_valid(follow):
 			global_position = follow.global_position
 			rotation = follow.global_rotation + angle_offset
+
+
+## Claw swipe: three parallel streaks that cut across quickly and fade.
+class Slash extends Node2D:
+	var dir := Vector2.RIGHT
+	var color := Color(1.0, 0.85, 0.8)
+	var _t := 0.0
+
+	func _process(delta: float) -> void:
+		_t += delta / 0.2
+		if _t >= 1.0:
+			queue_free()
+		queue_redraw()
+
+	func _draw() -> void:
+		var side := dir.orthogonal()
+		var reach := minf(_t * 2.2, 1.0)
+		var a := 1.0 - maxf(_t - 0.35, 0.0) / 0.65
+		for i in 3:
+			var o := side * (i - 1) * 5.0
+			var from := -dir * 12.0 + side * 10.0 + o
+			var to := dir * 12.0 - side * 10.0 + o
+			var end := from.lerp(to, reach)
+			PixelArt.line(self, from, end, Color(0.45, 0.02, 0.02, a * 0.85), PixelArt.FX_PIXEL, 2)
+			PixelArt.line(self, from, end, Color(color, a))
