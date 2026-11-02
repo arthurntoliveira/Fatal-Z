@@ -30,10 +30,25 @@ extends Camera2D
 ## frame; here continuous noise gives the same jolt without hard jumps.
 @export var shake_frequency: float = 28.0
 
+@export_group("Punch")
+## How fast the directional kick springs back (higher = snappier).
+@export var kick_return: float = 14.0
+## Max directional kick, in world px.
+@export var max_kick: float = 16.0
+## How fast a zoom punch settles.
+@export var zoom_return: float = 9.0
+
 ## When true, the camera returns to the player center (e.g. on death).
 var hold_center := false
+## Extra zoom while sliding (negative = zooms out for a sense of speed).
+var slide_zoom := 0.0
 
 var _trauma := 0.0
+var _kick := Vector2.ZERO
+var _zoom_punch := 0.0
+var _slide_zoom_now := 0.0
+var _base_zoom := Vector2.ONE
+var _shake := Vector2.ZERO
 var _noise := FastNoiseLite.new()
 var _noise_t := 0.0
 
@@ -44,11 +59,13 @@ func _ready() -> void:
 	_noise.seed = randi()
 	_noise.frequency = 1.0
 	_noise.fractal_type = FastNoiseLite.FRACTAL_NONE
+	_base_zoom = zoom
 
 
 func _process(delta: float) -> void:
 	_update_look_ahead(delta)
 	_update_shake(delta)
+	_update_punch(delta)
 
 
 func _update_look_ahead(delta: float) -> void:
@@ -62,14 +79,13 @@ func _update_look_ahead(delta: float) -> void:
 
 func _update_shake(delta: float) -> void:
 	if _trauma <= 0.0:
-		if offset != Vector2.ZERO:
-			offset = Vector2.ZERO
+		_shake = Vector2.ZERO
 		return
 	_trauma = maxf(_trauma - shake_decay * delta, 0.0)
 	_noise_t += delta * shake_frequency
 	# trauma² keeps small shakes subtle and big ones strong.
 	var strength := _trauma * _trauma * max_shake_offset
-	offset = Vector2(_noise.get_noise_2d(_noise_t, 0.0), _noise.get_noise_2d(0.0, _noise_t + 100.0)) \
+	_shake = Vector2(_noise.get_noise_2d(_noise_t, 0.0), _noise.get_noise_2d(0.0, _noise_t + 100.0)) \
 		* strength
 
 
@@ -77,3 +93,21 @@ func _update_shake(delta: float) -> void:
 ## explosion 0.6.
 func add_trauma(amount: float) -> void:
 	_trauma = minf(_trauma + amount, 1.0)
+
+
+## Directional kick (world px), e.g. opposite to a shot. Springs back.
+func add_kick(v: Vector2) -> void:
+	_kick = (_kick + v).limit_length(max_kick)
+
+
+## Quick zoom-in punch (0.03 = 3%) that settles back.
+func add_zoom_punch(amount: float) -> void:
+	_zoom_punch = minf(_zoom_punch + amount, 0.12)
+
+
+func _update_punch(delta: float) -> void:
+	_kick *= exp(-kick_return * delta)
+	_zoom_punch *= exp(-zoom_return * delta)
+	_slide_zoom_now = lerpf(_slide_zoom_now, slide_zoom, 1.0 - exp(-8.0 * delta))
+	offset = _shake + _kick
+	zoom = _base_zoom * (1.0 + _zoom_punch + _slide_zoom_now)

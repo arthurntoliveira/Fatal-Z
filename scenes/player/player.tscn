@@ -9,6 +9,8 @@
 [ext_resource type="Script" path="res://scripts/player/player_camera.gd" id="7_cam"]
 [ext_resource type="Script" path="res://scripts/player/aim_line.gd" id="8_aim"]
 [ext_resource type="Script" path="res://scripts/player/slide_fx.gd" id="9_slide"]
+[ext_resource type="Script" path="res://scripts/weapons/weapon_holder.gd" id="10_weapon"]
+[ext_resource type="Script" path="res://scripts/ui/weapon_hud.gd" id="11_hud"]
 
 [sub_resource type="AtlasTexture" id="AtlasTexture_fm80t"]
 atlas = ExtResource("2_0owmy")
@@ -275,7 +277,10 @@ offset = Vector2(0, -16)
 shape = SubResource("RectangleShape2D_ttakn")
 
 [node name="AimPivot" type="Node2D" parent="."]
-position = Vector2(0, -28)
+script = ExtResource("10_weapon")
+position = Vector2(0, -15.75)
+
+[node name="Gun" type="Sprite2D" parent="AimPivot"]
 
 [node name="Muzzle" type="Marker2D" parent="AimPivot"]
 position = Vector2(24, 0)
@@ -290,3 +295,7 @@ muzzle = NodePath("../../AimPivot/Muzzle")
 [node name="Camera" type="Camera2D" parent="." unique_id=1765689592]
 zoom = Vector2(1.55, 1.55)
 script = ExtResource("7_cam")
+
+[node name="WeaponHUD" type="CanvasLayer" parent="."]
+layer = 10
+script = ExtResource("11_hud")

@@ -1,0 +1,678 @@
+extends Node
+## Weapon visual effects, registered as the "WeaponFX" autoload.
+##
+## Bright effects (muzzle flash, tracers, sparks, fire) are drawn on an
+## overlay CanvasLayer that follows the camera, so the night tint does not dim
+## them. Physical effects (dust, smoke, casings, scorch marks) live in the map
+## and are lit by the scene. Real PointLight2D flashes light up the
+## surroundings on every shot and explosion.
+
+const OVERLAY_LAYER := 1
+const SCREEN_LAYER := 3
+const MAX_CASINGS := 120
+const WORLD_MASK := 1
+
+var overlay: CanvasLayer
+var _flash_textures: Array[Texture2D] = []
+var _light_texture: GradientTexture2D
+var _puff: Texture2D
+var _scorch: Texture2D
+var _additive := CanvasItemMaterial.new()
+var _casings: Array = []
+var _world: Node
+var _decals: Node
+var _punch_rect: ColorRect
+var _flash_rect: ColorRect
+var _punch := 0.0
+var _flash_tween: Tween
+
+
+func _ready() -> void:
+	overlay = CanvasLayer.new()
+	overlay.layer = OVERLAY_LAYER
+	overlay.follow_viewport_enabled = true
+	add_child(overlay)
+	# Screen-space layer for the impact punch (above the world, below the
+	# vignette, aim line, HUD and crosshair, which stay crisp).
+	var screen := CanvasLayer.new()
+	screen.layer = SCREEN_LAYER
+	add_child(screen)
+	_punch_rect = ColorRect.new()
+	_punch_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_punch_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://assets/shaders/screen_punch.gdshader")
+	_punch_rect.material = mat
+	_punch_rect.visible = false
+	screen.add_child(_punch_rect)
+	_flash_rect = ColorRect.new()
+	_flash_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_flash_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_flash_rect.color = Color(1, 1, 1, 0)
+	_flash_rect.material = _additive
+	screen.add_child(_flash_rect)
+	_additive.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	for i in 3:
+		_flash_textures.append(_make_flash_texture(rng))
+	_light_texture = GradientTexture2D.new()
+	var g := Gradient.new()
+	g.set_color(0, Color(1, 1, 1, 1))
+	g.set_color(1, Color(1, 1, 1, 0))
+	_light_texture.gradient = g
+	_light_texture.fill = GradientTexture2D.FILL_RADIAL
+	_light_texture.fill_from = Vector2(0.5, 0.5)
+	_light_texture.fill_to = Vector2(1.0, 0.5)
+	_light_texture.width = 128
+	_light_texture.height = 128
+	_puff = _make_blob_texture(32, 5, 11)
+	_scorch = _make_blob_texture(48, 9, 23)
+
+
+# --- Scene layers --------------------------------------------------------------
+
+## Y-sorted world node of the map (casings), or the current scene.
+func world() -> Node:
+	if not is_instance_valid(_world):
+		var scene := get_tree().current_scene
+		_world = scene.find_child("World", true, false) if scene else null
+		if _world == null:
+			_world = scene
+	return _world
+
+
+## Ground decal layer of the map (scorch marks), or the current scene.
+func decals() -> Node:
+	if not is_instance_valid(_decals):
+		var scene := get_tree().current_scene
+		_decals = scene.find_child("Decals", true, false) if scene else null
+		if _decals == null:
+			_decals = scene
+	return _decals
+
+
+# --- Shots ------------------------------------------------------------------------
+
+## Muzzle flash sprite + a short burst of real light. follow = the muzzle
+## node, so the flash stays on the barrel while the gun recoils.
+func muzzle_flash(pos: Vector2, angle: float, size: float, big := false, follow: Node2D = null) -> void:
+	var s := Flash.new()
+	s.follow = follow
+	s.angle_offset = angle - (follow.global_rotation if follow else 0.0)
+	s.texture = _flash_textures.pick_random()
+	s.centered = false
+	s.offset = Vector2(0, -s.texture.get_height() / 2.0)
+	s.material = _additive
+	s.position = pos
+	s.rotation = angle
+	var k := size * randf_range(0.85, 1.2) * (1.5 if big else 1.0)
+	s.scale = Vector2(k, k * (1.0 if randf() < 0.5 else -1.0))
+	overlay.add_child(s)
+	var t := s.create_tween()
+	t.tween_interval(0.035)
+	t.tween_property(s, "modulate:a", 0.0, 0.03)
+	t.tween_callback(s.queue_free)
+	flash_light(pos, 1.6 if big else 1.2, 2.6 if big else 1.9, Color(1.0, 0.78, 0.45), 0.09)
+
+
+## Temporary PointLight2D in the world.
+func flash_light(pos: Vector2, energy: float, radius_scale: float, color: Color, time: float) -> void:
+	var w := world()
+	if w == null:
+		return
+	var l := PointLight2D.new()
+	l.texture = _light_texture
+	l.texture_scale = radius_scale
+	l.color = color
+	l.energy = energy
+	l.global_position = pos
+	w.add_child(l)
+	l.global_position = pos
+	var t := l.create_tween()
+	t.tween_property(l, "energy", 0.0, time).set_ease(Tween.EASE_OUT)
+	t.tween_callback(l.queue_free)
+
+
+## Fast bullet tracer from 'from' to 'to'; hit = spawn an impact at the end.
+func tracer(from: Vector2, to: Vector2, width: float, hit: bool, normal := Vector2.ZERO) -> void:
+	var tracer_node := Tracer.new()
+	tracer_node.a = from
+	tracer_node.b = to
+	tracer_node.width = width
+	tracer_node.hit = hit
+	tracer_node.normal = normal
+	tracer_node.material = _additive
+	overlay.add_child(tracer_node)
+
+
+## Bullet impact: sparks bouncing off the surface + a small dust puff.
+func impact(pos: Vector2, normal: Vector2) -> void:
+	sparks(pos, normal, 7, 160.0, 0.18)
+	dust(pos, normal, 6, 0.4)
+
+
+func sparks(pos: Vector2, dir: Vector2, amount: int, speed: float, life: float, color := Color(1.0, 0.8, 0.4)) -> void:
+	var sp := Sparks.new()
+	sp.position = pos
+	sp.material = _additive
+	sp.color = color
+	for i in amount:
+		var d := dir.rotated(randf_range(-1.1, 1.1)) if dir != Vector2.ZERO else Vector2.from_angle(randf() * TAU)
+		sp.add(d * speed * randf_range(0.4, 1.0), life * randf_range(0.6, 1.0))
+	overlay.add_child(sp)
+
+
+## Screen punch: chromatic aberration burst (0..1) + optional additive flash.
+func screen_punch(amount: float, flash := Color(0, 0, 0, 0)) -> void:
+	_punch = maxf(_punch, amount)
+	if flash.a > 0.0:
+		if _flash_tween:
+			_flash_tween.kill()
+		_flash_rect.color = flash
+		_flash_tween = create_tween()
+		_flash_tween.tween_property(_flash_rect, "color:a", 0.0, 0.22).set_ease(Tween.EASE_OUT)
+
+
+func _process(delta: float) -> void:
+	if _punch <= 0.0:
+		return
+	_punch = maxf(_punch - delta * 3.2, 0.0)
+	_punch_rect.visible = _punch > 0.0
+	(_punch_rect.material as ShaderMaterial).set_shader_parameter(&"amount", _punch * _punch)
+
+
+## Lit gun smoke drifting up from the muzzle after a shot.
+func muzzle_smoke(pos: Vector2, dir: Vector2, amount: int) -> void:
+	var p := _particles(_puff, amount, 0.9)
+	p.direction = dir
+	p.spread = 25.0
+	p.initial_velocity_min = 10.0
+	p.initial_velocity_max = 35.0
+	p.damping_min = 20.0
+	p.damping_max = 40.0
+	p.gravity = Vector2(0, -22)
+	p.scale_amount_min = 0.25
+	p.scale_amount_max = 0.5
+	p.color_ramp = _fade(Color(0.78, 0.76, 0.72, 0.35))
+	_spawn_world(p, pos)
+
+
+## Lit dust puff in the world.
+func dust(pos: Vector2, dir: Vector2, amount: int, alpha: float) -> void:
+	var p := _particles(_puff, amount, 0.5)
+	p.direction = dir if dir != Vector2.ZERO else Vector2.UP
+	p.spread = 60.0
+	p.initial_velocity_min = 15.0
+	p.initial_velocity_max = 55.0
+	p.scale_amount_min = 0.25
+	p.scale_amount_max = 0.6
+	p.color_ramp = _fade(Color(0.72, 0.68, 0.62, alpha))
+	_spawn_world(p, pos)
+
+
+## Ejected casing (brass) or shotgun shell, bouncing on the ground.
+func casing(pos: Vector2, dir: Vector2, shell := false) -> void:
+	var w := world()
+	if w == null:
+		return
+	var c := Casing.new()
+	c.shell = shell
+	c.velocity = dir * randf_range(60.0, 110.0)
+	c.z_velocity = randf_range(70.0, 120.0)
+	c.spin = randf_range(-22.0, 22.0)
+	w.add_child(c)
+	c.global_position = pos + Vector2(0, 14)
+	c.height = 14.0
+	# Casings free themselves after resting; drop those before trimming the list
+	# (a freed instance cannot be assigned to a typed variable).
+	_casings = _casings.filter(func(n: Variant) -> bool: return is_instance_valid(n))
+	_casings.append(c)
+	while _casings.size() > MAX_CASINGS:
+		var old: Variant = _casings.pop_front()
+		if is_instance_valid(old):
+			(old as Node).queue_free()
+
+
+# --- Explosives -----------------------------------------------------------------
+
+func rocket(from: Vector2, dir: Vector2, max_range: float, exclude: Array[RID]) -> void:
+	var r := Rocket.new()
+	r.position = from
+	r.velocity = dir * 260.0
+	r.dir = dir
+	r.max_range = max_range
+	r.exclude = exclude
+	overlay.add_child(r)
+	# Smoke trail lives in the world (lit by the scene).
+	var smoke := _particles(_puff, 60, 0.9)
+	smoke.one_shot = false
+	smoke.explosiveness = 0.0
+	smoke.emitting = true
+	smoke.spread = 25.0
+	smoke.initial_velocity_min = 5.0
+	smoke.initial_velocity_max = 20.0
+	smoke.scale_amount_min = 0.35
+	smoke.scale_amount_max = 0.7
+	smoke.color_ramp = _fade(Color(0.72, 0.7, 0.66, 0.6))
+	_spawn_world(smoke, from, false)
+	r.smoke = smoke
+	# Exhaust light: lights the smoke trail and the ground as it flies.
+	var w := world()
+	if w:
+		var l := PointLight2D.new()
+		l.texture = _light_texture
+		l.texture_scale = 1.4
+		l.color = Color(1.0, 0.65, 0.3)
+		l.energy = 1.4
+		w.add_child(l)
+		l.global_position = from
+		r.light = l
+
+
+func grenade(from: Vector2, to: Vector2, exclude: Array[RID]) -> void:
+	var g := Grenade.new()
+	g.start = from
+	g.target = to
+	g.exclude = exclude
+	overlay.add_child(g)
+
+
+## Explosion: light, fireball, smoke, shockwave, sparks, scorch mark, shake.
+func explosion(pos: Vector2, radius: float) -> void:
+	flash_light(pos, 3.2, radius / 22.0, Color(1.0, 0.62, 0.28), 0.6)
+	get_tree().call_group(&"player_camera", &"add_trauma", 0.6)
+	get_tree().call_group(&"player_camera", &"add_zoom_punch", 0.06)
+	screen_punch(0.7, Color(1.0, 0.7, 0.4, 0.2))
+	# Fireball (bright, overlay).
+	# Normal blending keeps the fire colors readable over brightly lit ground.
+	var fire := _particles(_puff, 48, 0.6)
+	fire.spread = 180.0
+	fire.initial_velocity_min = radius * 0.6
+	fire.initial_velocity_max = radius * 2.0
+	fire.damping_min = radius * 2.5
+	fire.damping_max = radius * 4.0
+	fire.scale_amount_min = 1.2
+	fire.scale_amount_max = 2.8
+	var ramp := Gradient.new()
+	# Saturated from the start: the filmic tonemap turns pure white into gray.
+	ramp.set_color(0, Color(1.0, 0.8, 0.3, 1.0))
+	ramp.add_point(0.15, Color(1.0, 0.56, 0.12, 1.0))
+	ramp.add_point(0.4, Color(0.92, 0.32, 0.06, 0.95))
+	ramp.add_point(0.7, Color(0.42, 0.12, 0.05, 0.7))
+	ramp.set_color(ramp.get_point_count() - 1, Color(0.12, 0.09, 0.08, 0.0))
+	fire.color_ramp = ramp
+	overlay.add_child(fire)
+	fire.global_position = pos
+	_auto_free(fire)
+	# Short additive glow on top of the fireball.
+	var glow := _particles(_puff, 16, 0.28)
+	glow.material = _additive
+	glow.spread = 180.0
+	glow.initial_velocity_min = radius * 0.3
+	glow.initial_velocity_max = radius * 1.2
+	glow.scale_amount_min = 1.5
+	glow.scale_amount_max = 3.0
+	glow.color_ramp = _fade(Color(1.0, 0.8, 0.45, 0.85))
+	overlay.add_child(glow)
+	glow.global_position = pos
+	_auto_free(glow)
+	# Smoke (lit, world).
+	var smoke := _particles(_puff, 26, 1.8)
+	smoke.spread = 180.0
+	smoke.initial_velocity_min = 20.0
+	smoke.initial_velocity_max = radius * 0.9
+	smoke.damping_min = 30.0
+	smoke.damping_max = 60.0
+	smoke.gravity = Vector2(0, -14)
+	smoke.scale_amount_min = 1.0
+	smoke.scale_amount_max = 2.4
+	smoke.color_ramp = _fade(Color(0.22, 0.2, 0.2, 0.75))
+	# Starts after the flash, so the smoke is not lit up by it.
+	get_tree().create_timer(0.16, false).timeout.connect(_spawn_world.bind(smoke, pos))
+	# Shockwave ring.
+	var ring := Shockwave.new()
+	ring.position = pos
+	ring.radius = radius * 1.15
+	ring.material = _additive
+	overlay.add_child(ring)
+	sparks(pos, Vector2.ZERO, 18, radius * 3.0, 0.35)
+	# Scorch mark on the ground.
+	var d := decals()
+	if d:
+		var s := Sprite2D.new()
+		s.texture = _scorch
+		s.modulate = Color(0.03, 0.025, 0.025, 0.7)
+		s.rotation = randf() * TAU
+		s.scale = Vector2.ONE * radius / 30.0
+		d.add_child(s)
+		s.global_position = pos
+		var t := s.create_tween()
+		t.tween_interval(25.0)
+		t.tween_property(s, "modulate:a", 0.0, 4.0)
+		t.tween_callback(s.queue_free)
+
+
+# --- Helpers ----------------------------------------------------------------------
+
+func _particles(tex: Texture2D, amount: int, life: float) -> CPUParticles2D:
+	var p := CPUParticles2D.new()
+	p.texture = tex
+	p.amount = amount
+	p.lifetime = life
+	p.one_shot = true
+	p.explosiveness = 0.95
+	p.local_coords = false
+	p.angle_min = 0.0
+	p.angle_max = 360.0
+	p.damping_min = 60.0
+	p.damping_max = 120.0
+	var grow := Curve.new()
+	grow.add_point(Vector2(0.0, 0.6))
+	grow.add_point(Vector2(1.0, 1.4))
+	p.scale_amount_curve = grow
+	return p
+
+
+func _spawn_world(p: CPUParticles2D, pos: Vector2, auto_free := true) -> void:
+	var w := world()
+	if w == null:
+		return
+	w.add_child(p)
+	p.global_position = pos
+	p.emitting = true
+	if auto_free:
+		_auto_free(p)
+
+
+func _auto_free(p: CPUParticles2D) -> void:
+	p.emitting = true
+	get_tree().create_timer(p.lifetime + 0.2, false).timeout.connect(p.queue_free)
+
+
+func _fade(c: Color) -> Gradient:
+	var g := Gradient.new()
+	g.set_color(0, c)
+	g.add_point(0.2, c)
+	g.set_color(g.get_point_count() - 1, Color(c, 0.0))
+	return g
+
+
+## Pixel-art muzzle flash pointing right (origin at the left middle).
+func _make_flash_texture(rng: RandomNumberGenerator) -> Texture2D:
+	var w := 14
+	var h := 9
+	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
+	var cy := (h - 1) / 2.0
+	var spikes := [rng.randf_range(-0.9, -0.4), rng.randf_range(0.4, 0.9)]
+	for y in h:
+		for x in w:
+			var dx := float(x) / w
+			var dy := absf(y - cy) / (h / 2.0)
+			# Core bulb near the muzzle + tapering forward cone.
+			var cone := (1.0 - dx) * 0.9
+			var v := 0.0
+			if dy < cone * (0.65 + 0.35 * sin(dx * 9.0 + rng.randf() * 0.6)):
+				v = 1.0 - dx * 0.9 - dy * 0.5
+			# Diagonal spikes.
+			for s in spikes:
+				var sy: float = cy + s * x * 0.55
+				if absf(y - sy) < 0.6 and x < w * 0.65:
+					v = maxf(v, 0.75 - dx)
+			if v <= 0.05:
+				continue
+			var c: Color
+			if v > 0.7:
+				c = Color(1.0, 1.0, 0.9)
+			elif v > 0.45:
+				c = Color(1.0, 0.86, 0.4)
+			else:
+				c = Color(1.0, 0.52, 0.15)
+			img.set_pixel(x, y, Color(c, clampf(v * 1.6, 0.0, 1.0)))
+	return ImageTexture.create_from_image(img)
+
+
+## Soft irregular white blob (dust / smoke / scorch).
+func _make_blob_texture(size: int, blobs_count: int, seed_value: int) -> Texture2D:
+	var img := Image.create(size, size, false, Image.FORMAT_RGBA8)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value
+	var blobs: Array[Vector3] = []
+	var spread := size * 0.16
+	for i in blobs_count:
+		var off := Vector2.ZERO if i == 0 else Vector2(rng.randf_range(-spread, spread), rng.randf_range(-spread, spread))
+		blobs.append(Vector3(size / 2.0 + off.x, size / 2.0 + off.y, rng.randf_range(size * 0.18, size * 0.32)))
+	for y in size:
+		for x in size:
+			var a := 0.0
+			for b in blobs:
+				var d := Vector2(x + 0.5 - b.x, y + 0.5 - b.y).length() / b.z
+				a = maxf(a, clampf(1.0 - d, 0.0, 1.0))
+			img.set_pixel(x, y, Color(1, 1, 1, a * a * (3.0 - 2.0 * a)))
+	return ImageTexture.create_from_image(img)
+
+
+# --- Effect nodes ------------------------------------------------------------------
+
+## Bright streak that travels from a to b.
+class Tracer extends Node2D:
+	const SPEED := 3400.0
+	const LENGTH := 70.0
+	var a: Vector2
+	var b: Vector2
+	var width := 2.0
+	var hit := false
+	var normal := Vector2.ZERO
+	var _head := 0.0
+	var _total := 0.0
+	var _impacted := false
+
+	func _ready() -> void:
+		_total = a.distance_to(b)
+
+	func _process(delta: float) -> void:
+		_head += SPEED * delta
+		if _head >= _total and not _impacted:
+			_impacted = true
+			if hit:
+				WeaponFX.impact(b, normal)
+		if _head - LENGTH >= _total:
+			queue_free()
+		queue_redraw()
+
+	func _draw() -> void:
+		if _total <= 0.0:
+			return
+		var dir := (b - a) / _total
+		var h := minf(_head, _total)
+		var t := clampf(_head - LENGTH, 0.0, _total)
+		if h <= t:
+			return
+		draw_line(a + dir * t, a + dir * h, Color(1.0, 0.7, 0.3, 0.25), width * 3.0)
+		draw_line(a + dir * lerpf(t, h, 0.4), a + dir * h, Color(1.0, 0.93, 0.7, 0.95), width)
+
+
+## Short-lived bright sparks.
+class Sparks extends Node2D:
+	var color := Color(1.0, 0.8, 0.4)
+	var _p: Array = []   # [pos, vel, life, max_life]
+
+	func add(vel: Vector2, life: float) -> void:
+		_p.append([Vector2.ZERO, vel, life, life])
+
+	func _process(delta: float) -> void:
+		var alive := false
+		for s in _p:
+			if s[2] <= 0.0:
+				continue
+			s[2] -= delta
+			s[0] += s[1] * delta
+			s[1] *= exp(-6.0 * delta)
+			alive = true
+		if not alive:
+			queue_free()
+		queue_redraw()
+
+	func _draw() -> void:
+		for s in _p:
+			if s[2] <= 0.0:
+				continue
+			var k: float = s[2] / s[3]
+			draw_line(s[0], s[0] - s[1] * 0.025, Color(color, k), 1.5)
+
+
+## Expanding ring.
+class Shockwave extends Node2D:
+	var radius := 100.0
+	var _t := 0.0
+
+	func _process(delta: float) -> void:
+		_t += delta / 0.28
+		if _t >= 1.0:
+			queue_free()
+		queue_redraw()
+
+	func _draw() -> void:
+		var k := clampf(_t, 0.0, 1.0)
+		var e := 1.0 - pow(1.0 - k, 3.0)
+		draw_arc(Vector2.ZERO, lerpf(8.0, radius, e), 0.0, TAU, 48,
+			Color(1.0, 0.85, 0.6, (1.0 - k) * 0.6), lerpf(6.0, 1.5, k), true)
+
+
+## Bullet casing / shell with a fake height, bouncing and resting on the ground.
+class Casing extends Node2D:
+	var shell := false
+	var velocity := Vector2.ZERO
+	var z_velocity := 0.0
+	var height := 0.0
+	var spin := 0.0
+	var _angle := randf() * TAU
+	var _rest := 0.0
+	var _resting := false
+
+	func _process(delta: float) -> void:
+		if not _resting:
+			z_velocity -= 520.0 * delta
+			height += z_velocity * delta
+			position += velocity * delta
+			_angle += spin * delta
+			if height <= 0.0:
+				height = 0.0
+				if absf(z_velocity) < 45.0:
+					_resting = true
+				z_velocity = -z_velocity * 0.38
+				velocity *= 0.55
+				spin *= 0.6
+			queue_redraw()
+		else:
+			_rest += delta
+			if _rest > 8.0:
+				modulate.a = 1.0 - (_rest - 8.0) / 2.0
+				if _rest > 10.0:
+					queue_free()
+
+	func _draw() -> void:
+		var size := Vector2(4.0, 2.0) if not shell else Vector2(5.0, 2.6)
+		draw_set_transform(Vector2(0, -height), _angle, Vector2.ONE)
+		if shell:
+			draw_rect(Rect2(-size / 2.0, size), Color(0.62, 0.12, 0.1))
+			draw_rect(Rect2(Vector2(-size.x / 2.0, -size.y / 2.0), Vector2(1.6, size.y)), Color(0.85, 0.68, 0.3))
+		else:
+			draw_rect(Rect2(-size / 2.0, size), Color(0.92, 0.74, 0.32))
+			draw_rect(Rect2(Vector2(-size.x / 2.0, -size.y / 2.0), Vector2(size.x, 0.8)), Color(1.0, 0.9, 0.55))
+
+
+## Rocket: accelerates, leaves a smoke trail and explodes on contact / at range.
+class Rocket extends Node2D:
+	var velocity := Vector2.ZERO
+	var dir := Vector2.RIGHT
+	var max_range := 1400.0
+	var exclude: Array[RID] = []
+	var smoke: CPUParticles2D
+	var light: PointLight2D
+	var _travel := 0.0
+
+	func _process(delta: float) -> void:
+		velocity = velocity.move_toward(dir * 1100.0, 2400.0 * delta)
+		var step := velocity * delta
+		var q := PhysicsRayQueryParameters2D.create(position, position + step, WORLD_MASK, exclude)
+		var hit := get_world_2d().direct_space_state.intersect_ray(q)
+		_travel += step.length()
+		if not hit.is_empty() or _travel >= max_range:
+			_explode(hit.position if not hit.is_empty() else position + step)
+			return
+		position += step
+		rotation = dir.angle()
+		if is_instance_valid(smoke):
+			smoke.global_position = position - dir * 8.0
+		if is_instance_valid(light):
+			light.global_position = position - dir * 6.0
+		queue_redraw()
+
+	func _explode(at: Vector2) -> void:
+		if is_instance_valid(light):
+			light.queue_free()
+		if is_instance_valid(smoke):
+			smoke.emitting = false
+			smoke.get_tree().create_timer(smoke.lifetime + 0.2, false).timeout.connect(smoke.queue_free)
+		WeaponFX.explosion(at, 110.0)
+		queue_free()
+
+	func _draw() -> void:
+		draw_rect(Rect2(-6, -1.5, 9, 3), Color(0.35, 0.36, 0.3))
+		draw_rect(Rect2(3, -1.5, 2, 3), Color(0.6, 0.15, 0.1))
+		var f := randf_range(5.0, 11.0)
+		draw_line(Vector2(-6, 0), Vector2(-6 - f, 0), Color(1.0, 0.75, 0.3, 0.9), 3.0)
+		draw_line(Vector2(-6, 0), Vector2(-6 - f * 0.5, 0), Color(1.0, 1.0, 0.85), 1.5)
+
+
+## Lobbed grenade: arcs to the target, explodes there (or on a wall).
+class Grenade extends Node2D:
+	var start: Vector2
+	var target: Vector2
+	var exclude: Array[RID] = []
+	var _t := 0.0
+	var _dur := 0.5
+	var _ground := Vector2.ZERO
+	var _blink := 0.0
+
+	func _ready() -> void:
+		_dur = clampf(start.distance_to(target) / 650.0, 0.25, 0.85)
+		_ground = start
+
+	func _process(delta: float) -> void:
+		_t += delta / _dur
+		var next := start.lerp(target, minf(_t, 1.0))
+		var q := PhysicsRayQueryParameters2D.create(_ground, next, WORLD_MASK, exclude)
+		var hit := get_world_2d().direct_space_state.intersect_ray(q)
+		if not hit.is_empty():
+			WeaponFX.explosion(hit.position, 95.0)
+			queue_free()
+			return
+		_ground = next
+		_blink += delta
+		if _t >= 1.0:
+			WeaponFX.explosion(_ground, 95.0)
+			queue_free()
+			return
+		queue_redraw()
+
+	func _draw() -> void:
+		var h := sin(_t * PI) * 38.0
+		draw_circle(_ground, 3.0, Color(0, 0, 0, 0.35))
+		var p := _ground - Vector2(0, h)
+		draw_circle(p, 3.2, Color(0.28, 0.3, 0.22))
+		draw_circle(p + Vector2(-1, -1), 1.2, Color(0.5, 0.55, 0.4))
+		if fmod(_blink, 0.16) < 0.08:
+			draw_circle(p + Vector2(1, -1), 0.9, Color(1.0, 0.3, 0.2))
+
+
+## Muzzle flash sprite that sticks to the muzzle during its short life.
+class Flash extends Sprite2D:
+	var follow: Node2D
+	var angle_offset := 0.0
+
+	func _process(_delta: float) -> void:
+		if is_instance_valid(follow):
+			global_position = follow.global_position
+			rotation = follow.global_rotation + angle_offset
