@@ -11,21 +11,43 @@ Open the project in Godot and press F5. The main scene is `scenes/maps/city_play
 | Action | Input |
 |---|---|
 | Move | WASD / arrows / left stick |
-| Aim | Mouse |
+| Aim | Mouse (hold right button to zoom in) |
 | Slide | Space / pad A |
 | Shoot | Left mouse button |
 | Reload | R |
 | Switch weapon | Mouse wheel / Q / E |
+| Toggle metronome | M |
+| Restart (after dying) | R / Enter |
+| Debug: spawn walker / tank / leaper / spitter | F1 / F2 / F3 / F4 |
+
+## Zombies
+
+Rounds work like CoD Zombies: each round sends more, tougher and faster zombies, and the next one starts after a short break. Zombies come out of the dark doorways around the player (a pair of eyes lights up first), or from the street ends and manholes when no door is in range.
+
+| Type | Art | Behavior |
+|---|---|---|
+| Walker | `Zombie1` | The common one: shambles in and claws. |
+| Leaper | `Zombie4` | Fast and fragile; crouches and pounces. Shoot it in the air to knock it down. From round 2. |
+| Spitter | `Zombie3` | Keeps its distance and spits goo that leaves a burning, slowing acid pool. From round 3. |
+| Tank | `Zombie2` | Big and tough; winds up and charges. Hitting a wall stuns it. From round 4. |
+
+On-beat shots deal more damage (PERFECT ×1.5, GOOD ×1.25) and a PERFECT knocks walkers, leapers and spitters down. Points (10 per hit, more per kill) are multiplied by the Frenzy tier. Health regenerates after a few seconds without damage.
+
+## Rhythm
+
+A beat clock (`Beat`, 120 BPM for now) drives the rhythm. Pressing the trigger or sliding on the beat is judged PERFECT or GOOD and fills the Frenzy meter (×1 STEADY → ×2 RUSH → ×4 FRENZY → ×8 MAYHEM → ×16 FATAL). Off-beat presses (EARLY / LATE) and idling drain it. Visuals: beat marks that land on the crosshair, a heartbeat bump, a heart monitor trace and meter in the HUD, edge pulses on higher tiers and stronger shots on the beat.
 
 ## Project structure
 
 ```
 assets/
+  fonts/           Jersey 10 pixel font (OFL, license in OFL.txt), the game font
   guns/            weapon sprites (one static image per gun, facing right)
   maps/            tile and prop sheets for the city
     generated/     textures produced by the city generator (do not edit)
   player/          player animation sheets
-  shaders/         canvas shaders (fog, edge fog, vignette, screen punch)
+  zombies/         zombie animation sheets (one folder per type)
+  shaders/         canvas shaders (fog, edge fog, vignette, screen punch, beat pulse)
   ui/cursor/       crosshair sheet
 scenes/
   maps/            city map, playtest and preview scenes
@@ -34,16 +56,29 @@ scenes/
   player/          player scene
   ui/              UI scenes (crosshair)
 scripts/
-  maps/            city generator, prop catalog and map helpers
+  maps/            city generator, prop catalog, map helpers, falling ash and the playtest setup
+  fx/              pixel-art texture generators shared by all effects
   player/          movement, slide, camera and aim line
+  rhythm/          beat clock and Frenzy meter
+  zombies/         zombie types, behavior, spit, doors and the round director
   weapons/         weapon catalog, weapon handling and weapon effects
-  ui/              crosshair and weapon HUD
+  ui/              crosshair, beat marks, weapon HUD, Frenzy HUD and game HUD
 ```
+
+### Visual style
+
+Everything follows the pixel art: one art pixel is about 2 world px (3 screen px at the default zoom). Effects use flat tones, hard edges and ordered dithering instead of smooth gradients (`scripts/fx/pixel_art.gd`, and the fog, vignette and pulse shaders). Text uses the Jersey 10 pixel font (project default font) at multiples of 10 px so it stays crisp.
 
 ### Autoloads
 
-- `Cursor` (`scenes/ui/cursor.tscn`): animated crosshair and reload ring.
+- `Beat` (`scripts/rhythm/beat.gd`): beat clock, metronome and on-beat judging.
+- `Frenzy` (`scripts/rhythm/frenzy.gd`): Frenzy meter, tiers and multiplier.
+- `Cursor` (`scenes/ui/cursor.tscn`): animated crosshair, beat marks and reload ring.
 - `WeaponFX` (`scripts/weapons/weapon_fx.gd`): muzzle flashes, tracers, casings, explosions and screen punch.
+
+### Zombie doors
+
+The doorways zombies use are listed per building in `scripts/zombies/zombie_doors.gd` (measured on the building art), so they follow the buildings when the map is regenerated. A new building with a dark door needs an entry there.
 
 ### Regenerating the city
 

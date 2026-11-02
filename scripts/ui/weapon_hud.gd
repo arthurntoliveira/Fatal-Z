@@ -29,6 +29,7 @@ func _ready() -> void:
 		holder.reload_changed.connect(_on_reload_changed)
 		if holder.data:
 			_on_weapon_changed(holder.data)
+			_on_ammo_changed(holder.current_ammo(), holder.data.mag)
 
 
 func _process(delta: float) -> void:
@@ -56,21 +57,21 @@ func _build() -> void:
 
 	_icon = TextureRect.new()
 	_icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_icon.stretch_mode = TextureRect.STRETCH_SCALE
 	_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_icon.custom_minimum_size = Vector2(192, 64)
 	_icon.size_flags_horizontal = Control.SIZE_SHRINK_END
 	_icon.pivot_offset = Vector2(96, 32)
 	_box.add_child(_icon)
 
-	_name = _label(20, BONE)
+	_name = _label(30, BONE)
 	_box.add_child(_name)
-	_ammo = _label(34, Color.WHITE)
+	_ammo = _label(40, Color.WHITE)
 	_box.add_child(_ammo)
-	_index = _label(12, BONE_DIM)
+	_index = _label(20, BONE_DIM)
 	_box.add_child(_index)
-	var hint := _label(12, BONE_DIM)
-	hint.text = "LMB shoot  ·  R reload  ·  Wheel / Q / E switch"
+	var hint := _label(20, BONE_DIM)
+	hint.text = "LMB shoot  ·  RMB aim  ·  R reload  ·  Wheel / Q / E switch  ·  M metronome"
 	_box.add_child(hint)
 
 
@@ -81,6 +82,7 @@ func _label(size: int, color: Color) -> Label:
 	ls.font_size = size
 	ls.font_color = color
 	ls.outline_size = maxi(4, roundi(size / 5.0))
+	ls.shadow_size = 0
 	ls.outline_color = Color(0.02, 0.02, 0.04, 0.9)
 	ls.shadow_size = 0
 	l.label_settings = ls
@@ -94,6 +96,12 @@ func _on_weapon_changed(data: Dictionary) -> void:
 	atlas.atlas = data.texture
 	atlas.region = Rect2(data.used)
 	_icon.texture = atlas
+	# Whole-number zoom, so every art pixel is the same size on screen.
+	var used: Vector2 = Rect2(data.used).size
+	var zoom := maxf(1.0, minf(floorf(192.0 / used.x), floorf(64.0 / used.y)))
+	_icon.custom_minimum_size = used * zoom
+	_icon.size = used * zoom
+	_icon.pivot_offset = used * zoom / 2.0
 	_name.text = String(data.name).to_upper()
 	_index.text = "%s  ·  %d / %d" % [String(data.type).replace("_", "-").to_upper(), data.index + 1, WeaponCatalog.count()]
 	if _pop:

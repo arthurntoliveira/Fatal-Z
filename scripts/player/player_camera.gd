@@ -5,6 +5,7 @@ extends Camera2D
 ## - Leans toward the aim (look-ahead): a fraction of the distance from the
 ##   screen center to the cursor, capped at a maximum, with exponential easing.
 ##   Uses the mouse position ON SCREEN (not in the world) to avoid feedback.
+## - Aim (right mouse button): zooms in and leans further toward the cursor.
 ## - "Trauma" screen shake: add_trauma(0..1); strength = trauma²,
 ##   trauma decays by itself over time.
 ##
@@ -20,6 +21,17 @@ extends Camera2D
 @export var look_ahead_max: float = 72.0
 ## How fast the camera reaches the target (higher = faster).
 @export var look_ahead_speed: float = 6.0
+
+@export_group("Aim")
+## Holding the aim button (right mouse button) zooms in and pushes the camera
+## further toward the cursor, so distant targets are easier to hit.
+## Extra zoom while aiming (0.2 = 20% closer).
+@export var aim_zoom: float = 0.2
+## Look-ahead fraction and max lead (world px) while aiming.
+@export var aim_look_ahead: float = 0.45
+@export var aim_look_ahead_max: float = 170.0
+## How fast the camera eases in and out of aiming.
+@export var aim_speed: float = 9.0
 
 @export_group("Shake")
 ## Maximum offset, in world pixels, at trauma = 1.
@@ -47,6 +59,7 @@ var _trauma := 0.0
 var _kick := Vector2.ZERO
 var _zoom_punch := 0.0
 var _slide_zoom_now := 0.0
+var _aim := 0.0 ## 0 = normal, 1 = fully aiming (eased)
 var _base_zoom := Vector2.ONE
 var _shake := Vector2.ZERO
 var _noise := FastNoiseLite.new()
@@ -71,7 +84,11 @@ func _process(delta: float) -> void:
 func _update_look_ahead(delta: float) -> void:
 	var viewport := get_viewport()
 	var from_center := viewport.get_mouse_position() - viewport.get_visible_rect().size / 2.0
-	var target := (from_center / zoom * look_ahead).limit_length(look_ahead_max)
+	var aiming := Input.is_action_pressed(&"aim") and not hold_center
+	_aim = lerpf(_aim, 1.0 if aiming else 0.0, 1.0 - exp(-aim_speed * delta))
+	var fraction := lerpf(look_ahead, aim_look_ahead, _aim)
+	var lead := lerpf(look_ahead_max, aim_look_ahead_max, _aim)
+	var target := (from_center / zoom * fraction).limit_length(lead)
 	if hold_center:
 		target = Vector2.ZERO
 	position = position.lerp(target, 1.0 - exp(-look_ahead_speed * delta))
@@ -110,4 +127,4 @@ func _update_punch(delta: float) -> void:
 	_zoom_punch *= exp(-zoom_return * delta)
 	_slide_zoom_now = lerpf(_slide_zoom_now, slide_zoom, 1.0 - exp(-8.0 * delta))
 	offset = _shake + _kick
-	zoom = _base_zoom * (1.0 + _zoom_punch + _slide_zoom_now)
+	zoom = _base_zoom * (1.0 + _zoom_punch + _slide_zoom_now + aim_zoom * _aim)

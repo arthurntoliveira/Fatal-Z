@@ -129,7 +129,7 @@ func _start_skid(at: Vector2) -> void:
 	_skid.begin_cap_mode = Line2D.LINE_CAP_ROUND
 	_skid.end_cap_mode = Line2D.LINE_CAP_ROUND
 	_skid.joint_mode = Line2D.LINE_JOINT_ROUND
-	_skid.antialiased = true
+	_skid.antialiased = false
 	# Starts thin, gets thicker and thins out again at the end.
 	var curve := Curve.new()
 	curve.add_point(Vector2(0.0, 0.2))
@@ -192,21 +192,6 @@ func _make_particles(texture: Texture2D) -> CPUParticles2D:
 	return p
 
 
-## Dust puff texture: soft, slightly irregular circle.
+## Dust puff texture (pixel art, see PixelArt).
 func _make_puff_texture() -> Texture2D:
-	var size := 32
-	var img := Image.create(size, size, false, Image.FORMAT_RGBA8)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 11
-	var blobs: Array[Vector3] = []
-	for i in 5:
-		var off := Vector2.ZERO if i == 0 else Vector2(rng.randf_range(-5, 5), rng.randf_range(-5, 5))
-		blobs.append(Vector3(size / 2.0 + off.x, size / 2.0 + off.y, rng.randf_range(6.0, 10.0)))
-	for y in size:
-		for x in size:
-			var a := 0.0
-			for b in blobs:
-				var d := Vector2(x + 0.5 - b.x, y + 0.5 - b.y).length() / b.z
-				a = maxf(a, clampf(1.0 - d, 0.0, 1.0))
-			img.set_pixel(x, y, Color(1, 1, 1, a * a * (3.0 - 2.0 * a)))
-	return ImageTexture.create_from_image(img)
+	return PixelArt.puff(16, 11)

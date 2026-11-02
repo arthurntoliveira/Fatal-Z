@@ -16,37 +16,39 @@ const DIR := "res://assets/guns/"
 ##   shake     camera trauma per shot    push     player knockback (px/s)
 ##   range     hitscan range (px)        fire     "hitscan" / "rocket" / "grenade"
 ##   casing    "brass" / "shell" / ""    tracer   tracer width (px)
+##   damage    damage per bullet / pellet (explosives damage by radius)
+##   pierce    zombies one bullet can go through
 ##   length    on-screen gun length in world px (the player is ~45 px tall);
 ##             each gun is scaled so its sprite matches this length
 const TYPES := {
-	"pistol": {"length": 15.0, "rate": 5.0, "auto": false, "mag": 12, "reload": 1.0, "spread": 2.5, "pellets": 1,
+	"pistol": {"length": 15.0, "damage": 40.0, "pierce": 1, "rate": 5.0, "auto": false, "mag": 12, "reload": 1.0, "spread": 2.5, "pellets": 1,
 		"kick": 5.0, "kick_rot": 0.16, "shake": 0.07, "push": 0.0, "range": 900.0,
 		"fire": "hitscan", "casing": "brass", "tracer": 2.0},
-	"revolver": {"length": 19.0, "rate": 2.4, "auto": false, "mag": 6, "reload": 1.6, "spread": 1.0, "pellets": 1,
+	"revolver": {"length": 19.0, "damage": 110.0, "pierce": 2, "rate": 2.4, "auto": false, "mag": 6, "reload": 1.6, "spread": 1.0, "pellets": 1,
 		"kick": 9.0, "kick_rot": 0.32, "shake": 0.16, "push": 40.0, "range": 1100.0,
 		"fire": "hitscan", "casing": "", "tracer": 2.5},
-	"smg": {"length": 23.0, "rate": 13.0, "auto": true, "mag": 30, "reload": 1.4, "spread": 7.0, "pellets": 1,
+	"smg": {"length": 23.0, "damage": 24.0, "pierce": 1, "rate": 13.0, "auto": true, "mag": 30, "reload": 1.4, "spread": 7.0, "pellets": 1,
 		"kick": 3.5, "kick_rot": 0.07, "shake": 0.05, "push": 0.0, "range": 850.0,
 		"fire": "hitscan", "casing": "brass", "tracer": 1.6},
-	"rifle": {"length": 32.0, "rate": 9.0, "auto": true, "mag": 30, "reload": 1.8, "spread": 3.0, "pellets": 1,
+	"rifle": {"length": 32.0, "damage": 38.0, "pierce": 1, "rate": 9.0, "auto": true, "mag": 30, "reload": 1.8, "spread": 3.0, "pellets": 1,
 		"kick": 5.0, "kick_rot": 0.08, "shake": 0.08, "push": 0.0, "range": 1200.0,
 		"fire": "hitscan", "casing": "brass", "tracer": 2.0},
-	"shotgun": {"length": 32.0, "rate": 1.4, "auto": false, "mag": 6, "reload": 2.0, "spread": 18.0, "pellets": 8,
+	"shotgun": {"length": 32.0, "damage": 24.0, "pierce": 1, "rate": 1.4, "auto": false, "mag": 6, "reload": 2.0, "spread": 18.0, "pellets": 8,
 		"kick": 11.0, "kick_rot": 0.34, "shake": 0.28, "push": 110.0, "range": 520.0,
 		"fire": "hitscan", "casing": "shell", "tracer": 1.4},
-	"sawed_off": {"length": 21.0, "rate": 3.0, "auto": false, "mag": 2, "reload": 1.5, "spread": 28.0, "pellets": 10,
+	"sawed_off": {"length": 21.0, "damage": 22.0, "pierce": 1, "rate": 3.0, "auto": false, "mag": 2, "reload": 1.5, "spread": 28.0, "pellets": 10,
 		"kick": 12.0, "kick_rot": 0.42, "shake": 0.32, "push": 140.0, "range": 380.0,
 		"fire": "hitscan", "casing": "shell", "tracer": 1.4},
-	"lmg": {"length": 36.0, "rate": 11.0, "auto": true, "mag": 100, "reload": 3.2, "spread": 5.0, "pellets": 1,
+	"lmg": {"length": 36.0, "damage": 40.0, "pierce": 2, "rate": 11.0, "auto": true, "mag": 100, "reload": 3.2, "spread": 5.0, "pellets": 1,
 		"kick": 5.0, "kick_rot": 0.06, "shake": 0.09, "push": 0.0, "range": 1100.0,
 		"fire": "hitscan", "casing": "brass", "tracer": 2.0},
-	"sniper": {"length": 40.0, "rate": 1.0, "auto": false, "mag": 5, "reload": 2.4, "spread": 0.0, "pellets": 1,
+	"sniper": {"length": 40.0, "damage": 260.0, "pierce": 4, "rate": 1.0, "auto": false, "mag": 5, "reload": 2.4, "spread": 0.0, "pellets": 1,
 		"kick": 14.0, "kick_rot": 0.3, "shake": 0.34, "push": 70.0, "range": 2200.0,
 		"fire": "hitscan", "casing": "brass", "tracer": 3.2},
-	"rocket": {"length": 36.0, "rate": 0.8, "auto": false, "mag": 1, "reload": 2.2, "spread": 0.0, "pellets": 1,
+	"rocket": {"length": 36.0, "damage": 0.0, "pierce": 1, "rate": 0.8, "auto": false, "mag": 1, "reload": 2.2, "spread": 0.0, "pellets": 1,
 		"kick": 12.0, "kick_rot": 0.18, "shake": 0.25, "push": 90.0, "range": 1400.0,
 		"fire": "rocket", "casing": "", "tracer": 0.0},
-	"grenade": {"length": 27.0, "rate": 1.6, "auto": false, "mag": 6, "reload": 2.6, "spread": 0.0, "pellets": 1,
+	"grenade": {"length": 27.0, "damage": 0.0, "pierce": 1, "rate": 1.6, "auto": false, "mag": 6, "reload": 2.6, "spread": 0.0, "pellets": 1,
 		"kick": 9.0, "kick_rot": 0.22, "shake": 0.16, "push": 40.0, "range": 560.0,
 		"fire": "grenade", "casing": "", "tracer": 0.0},
 }

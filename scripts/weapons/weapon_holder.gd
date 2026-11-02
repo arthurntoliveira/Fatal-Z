@@ -39,6 +39,7 @@ var _t := 0.0
 var _bob := 0.0
 var _semi_buffer := 0.0
 var _pending_shell := -1.0
+var _press_time := -1.0      # Beat time of a trigger press still waiting to be judged
 var _shots_fired := 0
 var _hand_main: Sprite2D
 var _hand_support: Sprite2D
@@ -62,6 +63,8 @@ func _ready() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if player.is_dead():
+		return
 	if event.is_action_pressed(&"next_weapon"):
 		equip(index + 1)
 	elif event.is_action_pressed(&"previous_weapon"):
@@ -72,10 +75,13 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _process(delta: float) -> void:
 	_t += delta
+	if player.is_dead():
+		return
 	_cooldown = maxf(_cooldown - delta, 0.0)
 	_semi_buffer = maxf(_semi_buffer - delta, 0.0)
 	if Input.is_action_just_pressed(&"shoot"):
 		_semi_buffer = 0.15
+		_press_time = Beat.now()
 	_update_reload(delta)
 	_update_pending_shell(delta)
 
@@ -86,6 +92,9 @@ func _process(delta: float) -> void:
 			_fire()
 		elif Input.is_action_just_pressed(&"shoot") or data.auto:
 			reload()
+	# A press that did not turn into a shot (reloading, swapping) is not judged.
+	if _semi_buffer <= 0.0:
+		_press_time = -1.0
 	_animate(delta)
 
 
@@ -98,6 +107,13 @@ func equip(i: int) -> void:
 	if not _ammo.has(index):
 		_ammo[index] = data.mag
 	gun.texture = data.texture
+	# Close to its native size the gun stays crisp like the rest of the pixel art;
+	# long guns are drawn much smaller than their art, so they need mipmaps
+	# (otherwise they shimmer while rotating).
+	if data.scale * gun_scale >= 0.8:
+		gun.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	else:
+		gun.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	gun.offset = -data.grip
 	# One-handed guns: both hands on the grip. Long guns: support hand under the
 	# front part of the gun.
@@ -110,6 +126,11 @@ func equip(i: int) -> void:
 	_pending_shell = -1.0
 	weapon_changed.emit(data)
 	ammo_changed.emit(_ammo[index], data.mag)
+
+
+## Rounds left in the current magazine.
+func current_ammo() -> int:
+	return int(_ammo.get(index, 0))
 
 
 func reload() -> void:
@@ -151,19 +172,21 @@ func _fire() -> void:
 	# Bullets go where the aim line points (unless the cursor is on the gun).
 	var base := to_mouse.normalized() if to_mouse.length() > 40.0 else Vector2.from_angle(global_rotation)
 	var exclude: Array[RID] = [player.get_rid()]
+	# Rhythm: only the trigger press is judged (holding an automatic gun is not).
+	var grade := Beat.Grade.NONE
+	if _press_time >= 0.0:
+		grade = Beat.judge(_press_time)
+		_press_time = -1.0
+	var on_beat := grade == Beat.Grade.PERFECT or grade == Beat.Grade.GOOD
+	var tracer_width: float = data.tracer * (1.4 if on_beat else 1.0)
+	var glow := Frenzy.color().lerp(Color(1.0, 0.95, 0.85), 0.25) if on_beat else WeaponFX.TRACER_GLOW
 
 	match String(data.fire):
 		"hitscan":
-			var space := get_world_2d().direct_space_state
 			for i in int(data.pellets):
 				var dir := base.rotated(deg_to_rad(randf_range(-0.5, 0.5) * data.spread))
 				var reach: float = data.range * (randf_range(0.8, 1.0) if data.pellets > 1 else 1.0)
-				var q := PhysicsRayQueryParameters2D.create(from, from + dir * reach, WeaponFX.WORLD_MASK, exclude)
-				var hit := space.intersect_ray(q)
-				if hit.is_empty():
-					WeaponFX.tracer(from, from + dir * reach, data.tracer, false)
-				else:
-					WeaponFX.tracer(from, hit.position, data.tracer, true, hit.normal)
+				_hitscan(from, dir, reach, data.damage * _beat_bonus(grade), grade, tracer_width, glow, exclude)
 		"rocket":
 			WeaponFX.rocket(from, base, data.range, exclude)
 		"grenade":
@@ -171,7 +194,12 @@ func _fire() -> void:
 			WeaponFX.grenade(from, target, exclude)
 
 	var big: bool = data.type in ["shotgun", "sawed_off", "sniper", "rocket", "revolver"]
-	WeaponFX.muzzle_flash(from, base.angle(), gun_scale * clampf(data.scale * 1.4, 0.7, 1.1), big, muzzle)
+	var flash_size := gun_scale * clampf(data.scale * 1.4, 0.7, 1.1)
+	if on_beat:
+		flash_size *= 1.3 if grade == Beat.Grade.PERFECT else 1.15
+	WeaponFX.muzzle_flash(from, base.angle(), flash_size, big, muzzle)
+	if on_beat:
+		_on_beat_fx(grade, from, base)
 	# Recoil: gun kicks back/up; heavy guns also push the player.
 	_kick = minf(_kick + data.kick, data.kick * 1.8)
 	_kick_rot = minf(_kick_rot + data.kick_rot * randf_range(0.8, 1.2), data.kick_rot * 2.0)
@@ -202,6 +230,52 @@ func _fire() -> void:
 		get_tree().create_timer(0.25, false).timeout.connect(func() -> void:
 			if _ammo.get(index, 1) == 0:
 				reload())
+
+
+## Extra punch for a shot on the beat: sparks and light in the Frenzy color,
+## a small zoom punch, and a screen punch on a PERFECT at high tiers.
+func _on_beat_fx(grade: Beat.Grade, from: Vector2, dir: Vector2) -> void:
+	var perfect := grade == Beat.Grade.PERFECT
+	var tint := Frenzy.color()
+	WeaponFX.sparks(from, dir, 10 if perfect else 6, 280.0, 0.16, tint.lerp(Color.WHITE, 0.3))
+	WeaponFX.flash_light(from, 1.0, 2.2, tint, 0.12)
+	get_tree().call_group(&"player_camera", &"add_zoom_punch", 0.02 if perfect else 0.01)
+	if perfect and Frenzy.tier >= 3:
+		WeaponFX.screen_punch(0.12 + 0.04 * Frenzy.tier)
+
+
+## One bullet: hurts the zombies on its way (up to the gun's pierce count,
+## losing some damage through each) and stops at the first wall.
+func _hitscan(from: Vector2, dir: Vector2, reach: float, damage: float, grade: Beat.Grade,
+		width: float, glow: Color, exclude: Array[RID]) -> void:
+	var end := from + dir * reach
+	var ignore: Array[RID] = exclude.duplicate()
+	var pierced := 0
+	while true:
+		var hit := WeaponFX.cast(from, end, ignore)
+		if hit.is_empty():
+			WeaponFX.tracer(from, end, width, false, Vector2.ZERO, glow)
+			return
+		if not hit.has("zombie"):
+			WeaponFX.tracer(from, hit.position, width, true, hit.normal, glow)
+			return
+		hit.zombie.take_hit(damage, dir, hit.position, grade)
+		ignore.append(hit.rid)
+		pierced += 1
+		damage *= 0.7
+		if pierced >= int(data.pierce):
+			WeaponFX.tracer(from, hit.position, width, false, Vector2.ZERO, glow)
+			return
+
+
+## Damage bonus for shooting on the beat.
+func _beat_bonus(grade: Beat.Grade) -> float:
+	match grade:
+		Beat.Grade.PERFECT:
+			return 1.5
+		Beat.Grade.GOOD:
+			return 1.25
+	return 1.0
 
 
 func _update_pending_shell(delta: float) -> void:
