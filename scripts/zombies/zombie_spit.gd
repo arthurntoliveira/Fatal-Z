@@ -9,7 +9,7 @@ extends Node2D
 const GOO := Color(0.64, 0.68, 0.2)
 const GOO_DARK := Color(0.2, 0.25, 0.06)
 const GOO_LIGHT := Color(0.86, 0.9, 0.46)
-const DIRECT_DAMAGE := 15.0
+const DIRECT_DAMAGE := 12.0
 
 var start := Vector2.ZERO
 var target := Vector2.ZERO
@@ -92,9 +92,9 @@ func _draw() -> void:
 ## Acid pool on the ground: a lumpy dark-rimmed puddle with popping bubbles and
 ## a faint green glow. Hurts and slows the player inside it.
 class AcidPool extends Node2D:
-	const LIFE := 5.0
-	const RADIUS := 30.0
-	const TICK_DAMAGE := 7.0
+	const LIFE := 4.0
+	const RADIUS := 26.0
+	const TICK_DAMAGE := 4.0
 
 	var size := 1.0
 	var _t := 0.0
@@ -141,7 +141,7 @@ class AcidPool extends Node2D:
 		var d := player.global_position - global_position
 		var r := RADIUS * size * 0.85
 		if (d.x * d.x) / (r * r) + (d.y * d.y) / (r * r * 0.3) <= 1.0:
-			player.apply_slow(0.55, 0.25)
+			player.apply_slow(0.72, 0.25)
 			player.take_damage(TICK_DAMAGE, Vector2.ZERO, &"acid")
 
 	func _draw() -> void:

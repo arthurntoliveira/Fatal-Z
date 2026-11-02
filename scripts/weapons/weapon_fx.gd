@@ -30,6 +30,7 @@ var _punch_rect: ColorRect
 var _flash_rect: ColorRect
 var _punch := 0.0
 var _flash_tween: Tween
+var _numbers: DamageNumbers
 var _splats: Array = []
 var _splat_textures: Array[Texture2D] = []
 var _drop: Texture2D
@@ -59,6 +60,12 @@ func _ready() -> void:
 	_flash_rect.color = Color(1, 1, 1, 0)
 	_flash_rect.material = _additive
 	screen.add_child(_flash_rect)
+	# Damage numbers: their own screen layer above the vignette, under the HUD.
+	var numbers_layer := CanvasLayer.new()
+	numbers_layer.layer = 7
+	add_child(numbers_layer)
+	_numbers = DamageNumbers.new()
+	numbers_layer.add_child(_numbers)
 	_additive.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 5
@@ -270,6 +277,21 @@ func sparks(pos: Vector2, dir: Vector2, amount: int, speed: float, life: float, 
 	overlay.add_child(sp)
 
 
+## Expanding pixel ring (slams, shoves).
+func shockwave(pos: Vector2, radius: float) -> void:
+	var ring := Shockwave.new()
+	ring.position = pos
+	ring.radius = radius
+	ring.material = _additive
+	overlay.add_child(ring)
+
+
+## Floating damage number over a target (world position). Hits on the same
+## target within a moment add up (a shotgun blast shows one number).
+func damage_number(pos: Vector2, amount: float, perfect: bool, key: int) -> void:
+	_numbers.add(pos, amount, perfect, key)
+
+
 ## Screen punch: chromatic aberration burst (0..1) + optional additive flash.
 func screen_punch(amount: float, flash := Color(0, 0, 0, 0)) -> void:
 	_punch = maxf(_punch, amount)
@@ -343,8 +365,9 @@ func casing(pos: Vector2, dir: Vector2, shell := false) -> void:
 
 # --- Explosives -----------------------------------------------------------------
 
-func rocket(from: Vector2, dir: Vector2, max_range: float, exclude: Array[RID]) -> void:
+func rocket(from: Vector2, dir: Vector2, max_range: float, exclude: Array[RID], damage := 320.0) -> void:
 	var r := Rocket.new()
+	r.damage = damage
 	r.position = from
 	r.velocity = dir * 260.0
 	r.dir = dir
@@ -377,8 +400,9 @@ func rocket(from: Vector2, dir: Vector2, max_range: float, exclude: Array[RID]) 
 		r.light = l
 
 
-func grenade(from: Vector2, to: Vector2, exclude: Array[RID]) -> void:
+func grenade(from: Vector2, to: Vector2, exclude: Array[RID], damage := 150.0) -> void:
 	var g := Grenade.new()
+	g.damage = damage
 	g.start = from
 	g.target = to
 	g.exclude = exclude
@@ -386,8 +410,10 @@ func grenade(from: Vector2, to: Vector2, exclude: Array[RID]) -> void:
 
 
 ## Explosion: light, fireball, smoke, shockwave, sparks, scorch mark, shake.
-func explosion(pos: Vector2, radius: float) -> void:
-	get_tree().call_group(&"zombies", &"explosion_hit", pos, radius)
+## damage: at the center of the blast (falls off toward the edge).
+func explosion(pos: Vector2, radius: float, damage := 250.0) -> void:
+	Sfx.play(&"explosion", 2.0)
+	get_tree().call_group(&"zombies", &"explosion_hit", pos, radius, damage)
 	flash_light(pos, 3.2, radius / 22.0, Color(1.0, 0.62, 0.28), 0.6)
 	get_tree().call_group(&"player_camera", &"add_trauma", 0.6)
 	get_tree().call_group(&"player_camera", &"add_zoom_punch", 0.06)
@@ -708,6 +734,7 @@ class Rocket extends Node2D:
 	var dir := Vector2.RIGHT
 	var max_range := 1400.0
 	var exclude: Array[RID] = []
+	var damage := 320.0
 	var smoke: CPUParticles2D
 	var light: PointLight2D
 	var _travel := 0.0
@@ -734,7 +761,7 @@ class Rocket extends Node2D:
 		if is_instance_valid(smoke):
 			smoke.emitting = false
 			smoke.get_tree().create_timer(smoke.lifetime + 0.2, false).timeout.connect(smoke.queue_free)
-		WeaponFX.explosion(at, 110.0)
+		WeaponFX.explosion(at, 110.0, damage)
 		queue_free()
 
 	func _draw() -> void:
@@ -750,6 +777,7 @@ class Grenade extends Node2D:
 	var start: Vector2
 	var target: Vector2
 	var exclude: Array[RID] = []
+	var damage := 150.0
 	var _t := 0.0
 	var _dur := 0.5
 	var _ground := Vector2.ZERO
@@ -764,13 +792,13 @@ class Grenade extends Node2D:
 		var next := start.lerp(target, minf(_t, 1.0))
 		var hit := WeaponFX.cast(_ground, next, exclude, false)
 		if not hit.is_empty():
-			WeaponFX.explosion(hit.position, 95.0)
+			WeaponFX.explosion(hit.position, 95.0, damage)
 			queue_free()
 			return
 		_ground = next
 		_blink += delta
 		if _t >= 1.0:
-			WeaponFX.explosion(_ground, 95.0)
+			WeaponFX.explosion(_ground, 95.0, damage)
 			queue_free()
 			return
 		queue_redraw()
@@ -822,3 +850,49 @@ class Slash extends Node2D:
 			var end := from.lerp(to, reach)
 			PixelArt.line(self, from, end, Color(0.45, 0.02, 0.02, a * 0.85), PixelArt.FX_PIXEL, 2)
 			PixelArt.line(self, from, end, Color(color, a))
+
+
+## Damage numbers drawn in screen space (crisp pixel font at any zoom): they
+## pop, rise and fade; PERFECT hits are gold and bigger.
+class DamageNumbers extends Node2D:
+	const LIFE := 0.65
+	const MERGE := 0.12
+	var _items: Array = []   # [world pos, amount, perfect, key, age]
+	var _font: Font
+
+	func _ready() -> void:
+		_font = load("res://assets/fonts/Jersey10-Regular.ttf")
+
+	func add(pos: Vector2, amount: float, perfect: bool, key: int) -> void:
+		for it in _items:
+			if it[3] == key and it[4] < MERGE:
+				it[1] += amount
+				it[2] = it[2] or perfect
+				it[4] = 0.0
+				return
+		_items.append([pos + Vector2(randf_range(-6.0, 6.0), 0.0), amount, perfect, key, 0.0])
+		if _items.size() > 40:
+			_items.pop_front()
+
+	func _process(delta: float) -> void:
+		for it in _items:
+			it[4] += delta
+		_items = _items.filter(func(it: Array) -> bool: return it[4] < LIFE)
+		queue_redraw()
+
+	func _draw() -> void:
+		var xf := get_viewport().get_canvas_transform()
+		for it in _items:
+			var k: float = it[4] / LIFE
+			var perfect: bool = it[2]
+			var size := 30 if perfect else 20
+			var pop := 1.0 + 0.5 * maxf(0.0, 1.0 - it[4] / 0.08)
+			var text := str(roundi(it[1]))
+			var screen: Vector2 = xf * (it[0] as Vector2) - Vector2(0, 26.0 * k)
+			var fs := roundi(size * pop / 10.0) * 10
+			var w := _font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+			var p := (screen - Vector2(w / 2.0, 0)).round()
+			var a := 1.0 - maxf(k - 0.6, 0.0) / 0.4
+			var col := Color(1.0, 0.82, 0.35, a) if perfect else Color(0.95, 0.92, 0.85, a)
+			draw_string_outline(_font, p, text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 5, Color(0.02, 0.02, 0.04, a))
+			draw_string(_font, p, text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col)

@@ -13,6 +13,10 @@ extends CharacterBody2D
 ## - leaper:  fast and fragile; crouches and POUNCES on the player. Shooting
 ##            it in the air knocks it down.
 ## - spitter: keeps its distance and SPITS goo that leaves an acid pool.
+## - boss:    THE HEADLINER (last arena). Charges like a tank, and on the bar
+##            downbeats raises its fists and SLAMS the ground: a red ring warns
+##            two beats ahead, the hit lands on the beat. Enraged below half
+##            health (faster, slams every bar).
 ##
 ## Rhythm: every zombie bobs with the beat, and a PERFECT on-beat hit knocks
 ## walkers, leapers and spitters down for a moment.
@@ -23,7 +27,9 @@ extends CharacterBody2D
 signal hurt(zombie: Zombie, damage: float, grade: Beat.Grade)
 signal died(zombie: Zombie)
 
-enum State { EMERGE, CHASE, WINDUP, RECOVER, CROUCH, LEAP, SPIT, CHARGE_WINDUP, CHARGE, STUN, DEAD }
+enum State { EMERGE, CHASE, WINDUP, RECOVER, CROUCH, LEAP, SPIT, CHARGE_WINDUP, CHARGE, SLAM, STUN, DEAD }
+
+const SLAM_RADIUS := 150.0
 
 const WORLD_MASK := 1
 const ENEMY_LAYER := 4
@@ -41,6 +47,15 @@ var health := 100.0
 var speed := 64.0
 var damage := 25.0
 var state := State.EMERGE
+## Mini-boss (breakdown): bigger, twice the health, worth more points.
+var boss := false
+## Cooldown multiplier from the difficulty (lower = more aggressive).
+var aggression := 1.0
+## Last zombies of a round: they run straight at the player.
+var _hurried := false
+var _hurry_best := INF
+var _hurry_t := 0.0
+var _enraged := false
 
 var _player: Player
 var _sprite: AnimatedSprite2D
@@ -72,10 +87,14 @@ var _pose_squash := Vector2.ONE
 var _lunge := Vector2.ZERO
 var _squash := Vector2.ONE
 var _tint := Color.WHITE
+var _flash := 0.0
+var _flash_mat: ShaderMaterial
+static var _flash_shader: Shader = preload("res://assets/shaders/hit_flash.gdshader")
 
 
 ## Call before adding to the tree. door = a ZombieDoors entry (or {}).
-func setup(kind_name: String, hp_mult := 1.0, speed_mult := 1.0, door := {}) -> void:
+func setup(kind_name: String, hp_mult := 1.0, speed_mult := 1.0, door := {}, is_boss := false) -> void:
+	boss = is_boss
 	kind = kind_name
 	stats = ZombieCatalog.get_type(kind)
 	max_health = stats.hp * hp_mult
@@ -84,6 +103,10 @@ func setup(kind_name: String, hp_mult := 1.0, speed_mult := 1.0, door := {}) -> 
 	damage = stats.damage
 	_scale = stats.scale
 	_door = door
+	if boss:
+		max_health *= 2.0
+		health = max_health
+		_scale *= 1.2
 
 
 func _ready() -> void:
@@ -116,6 +139,9 @@ func _ready() -> void:
 	_sprite.scale = Vector2.ONE * _scale
 	_sprite.play(&"run")
 	_sprite.frame = randi() % 8
+	_flash_mat = ShaderMaterial.new()
+	_flash_mat.shader = _flash_shader
+	_sprite.material = _flash_mat
 	add_child(_sprite)
 
 	_hurtbox = Area2D.new()
@@ -139,6 +165,8 @@ func _ready() -> void:
 	_player = get_tree().get_first_node_in_group(&"player") as Player
 	_death_anim = StringName("death_%d" % (randi() % ZombieCatalog.death_count(kind)))
 	_special_cd = randf_range(1.2, 2.6)
+	if stats.special == "boss":
+		Beat.bar.connect(_on_bar)
 	if _door.is_empty():
 		_door = {"foot": global_position, "exit": global_position + Vector2(0, 12), "up": 0.0}
 	global_position = _door.foot
@@ -147,8 +175,9 @@ func _ready() -> void:
 
 func _physics_process(delta: float) -> void:
 	_state_t += delta
-	_attack_cd -= delta
-	_special_cd -= delta
+	# Aggression (difficulty) speeds up the attack and special cooldowns.
+	_attack_cd -= delta / aggression
+	_special_cd -= delta / aggression
 	_hit_anim -= delta
 	_bar = maxf(_bar - delta, 0.0)
 	_pose_lunge = Vector2.ZERO
@@ -164,6 +193,7 @@ func _physics_process(delta: float) -> void:
 		State.LEAP: _leap_state(delta)
 		State.SPIT: _spit_state()
 		State.CHARGE_WINDUP: _charge_windup_state()
+		State.SLAM: _slam_state()
 		State.CHARGE: _charge_state()
 		State.DEAD: _dead_state(delta)
 	_knock *= exp(-7.0 * delta)
@@ -198,6 +228,14 @@ func _chase_state(delta: float) -> void:
 		return
 	var to_p := _player.global_position - global_position
 	var dist := to_p.length()
+	if _hurried:
+		# Not getting any closer (stuck on a corner): come out somewhere else.
+		_hurry_t += delta
+		if dist < _hurry_best - 40.0:
+			_hurry_best = dist
+			_hurry_t = 0.0
+		elif _hurry_t > 4.0:
+			_pop_up_near_player()
 	_update_los(delta)
 	if _special_cd <= 0.0 and _los:
 		match String(stats.special):
@@ -209,8 +247,8 @@ func _chase_state(delta: float) -> void:
 				if dist > 90.0 and dist < 330.0:
 					_set_state(State.SPIT, 0.6)
 					return
-			"charge":
-				if dist > 90.0 and dist < 280.0:
+			"charge", "boss":
+				if dist > 120.0 and dist < 300.0:
 					_set_state(State.CHARGE_WINDUP, 0.8)
 					return
 	if dist < float(stats.reach) + 6.0 and _attack_cd <= 0.0:
@@ -443,12 +481,23 @@ func take_hit(amount: float, dir: Vector2, point: Vector2, grade: Beat.Grade = B
 	_hit_anim = 0.14
 	_knock += dir * clampf(amount / 50.0, 0.4, 2.2) * 80.0 / float(stats.mass)
 	var blood: Color = stats.blood
+	# Hit flash and a damage number (gold on a PERFECT).
+	_flash = 1.0
+	_flash_mat.set_shader_parameter(&"flash_color", Color(1.0, 0.86, 0.45) if grade == Beat.Grade.PERFECT else Color(1.0, 0.96, 0.9))
+	if amount < 50000.0:
+		WeaponFX.damage_number(global_position + Vector2(0, -34.0 * _scale / 1.75 - _height), amount,
+			grade == Beat.Grade.PERFECT, get_instance_id())
 	WeaponFX.blood(point, dir, blood, 5 + int(amount / 25.0))
 	if randf() < 0.3:
 		WeaponFX.blood_splat(global_position + dir * randf_range(8.0, 26.0), 0.55, blood)
 	if kind == "tank":
 		_bar = 3.0
+	if stats.special == "boss" and not _enraged and health < max_health * 0.5:
+		_enraged = true
+		speed *= 1.3
+		_camera_thump(0.5)
 	hurt.emit(self, amount, grade)
+	Sfx.play(&"hit_perfect" if grade == Beat.Grade.PERFECT else &"hit", -3.0 if grade == Beat.Grade.PERFECT else -6.0)
 	if health <= 0.0:
 		_die(dir, amount)
 		return
@@ -458,12 +507,12 @@ func take_hit(amount: float, dir: Vector2, point: Vector2, grade: Beat.Grade = B
 		_stun(0.6)
 	elif state == State.EMERGE:
 		pass
-	elif grade == Beat.Grade.PERFECT and kind != "tank":
+	elif grade == Beat.Grade.PERFECT and float(stats.mass) < 4.0:
 		_stun(0.55)
 
 
 ## Explosions hurt and stagger every zombie in range (tanks too).
-func explosion_hit(pos: Vector2, radius: float) -> void:
+func explosion_hit(pos: Vector2, radius: float, damage_amount := 250.0) -> void:
 	if state == State.DEAD:
 		return
 	var reach := radius * 1.35
@@ -473,9 +522,81 @@ func explosion_hit(pos: Vector2, radius: float) -> void:
 	var f := 1.0 - d / reach
 	var dir := (global_position - pos).normalized() if d > 1.0 else Vector2.from_angle(randf() * TAU)
 	_knock += dir * 380.0 * f / sqrt(float(stats.mass))
-	take_hit(radius * 3.4 * (0.35 + 0.65 * f), dir, global_position + Vector2(0, -18), Beat.Grade.NONE)
-	if state != State.DEAD and state != State.EMERGE:
+	take_hit(damage_amount * (0.35 + 0.65 * f), dir, global_position + Vector2(0, -18), Beat.Grade.NONE)
+	if state != State.DEAD and state != State.EMERGE and stats.special != "boss":
 		_stun(0.3 + 0.8 * f)
+
+
+## End of a round: run at the player, and pop up closer if very far away.
+func hurry() -> void:
+	if _hurried or state == State.DEAD or stats.special == "boss":
+		return
+	_hurried = true
+	speed *= 1.8
+	if _player_alive() and global_position.distance_to(_player.global_position) > 1100.0:
+		_pop_up_near_player()
+
+
+## Crawls out of the ground near the player (a stuck or far straggler).
+func _pop_up_near_player() -> void:
+	var spawner := get_tree().get_first_node_in_group(&"spawn_service")
+	if spawner == null or not _player_alive():
+		return
+	WeaponFX.dust(global_position, Vector2.UP, 6, 0.4)
+	global_position = spawner.call(&"on_navmesh", _player.global_position + Vector2.from_angle(randf() * TAU) * 420.0)
+	WeaponFX.dust(global_position, Vector2.UP, 8, 0.45)
+	_hurry_best = INF
+	_hurry_t = 0.0
+
+
+## STAGE DIVE perk: an on-beat slide shoves the zombies around the player.
+func shove(pos: Vector2, radius: float, damage_amount: float) -> void:
+	if state == State.DEAD or state == State.EMERGE:
+		return
+	var d := global_position.distance_to(pos)
+	if d > radius:
+		return
+	var dir := (global_position - pos).normalized() if d > 1.0 else Vector2.from_angle(randf() * TAU)
+	_knock += dir * 420.0 / sqrt(float(stats.mass))
+	take_hit(damage_amount, dir, global_position + Vector2(0, -18), Beat.Grade.NONE)
+	if state != State.DEAD and float(stats.mass) < 4.0:
+		_stun(0.5)
+
+
+## Boss: on the downbeat of every other bar (every bar when enraged) it winds
+## up a slam that lands two beats later, on the beat.
+func _on_bar(index: int) -> void:
+	if state != State.CHASE or not _player_alive():
+		return
+	if not _enraged and index % 2 == 1:
+		return
+	if global_position.distance_to(_player.global_position) > SLAM_RADIUS * 2.0:
+		return
+	_set_state(State.SLAM, Beat.seconds_per_beat() * 2.0)
+
+
+func _slam_state() -> void:
+	_move_vel = Vector2.ZERO
+	_face_player()
+	var k := clampf(_state_t / _state_len, 0.0, 1.0)
+	# Rises up, then comes down hard.
+	_height = sin(minf(k * 1.15, 1.0) * PI * 0.5) * 26.0 if k < 0.9 else 0.0
+	_pose_squash = Vector2(0.9, 1.12) if k < 0.85 else Vector2(1.3, 0.75)
+	_tint = Color.WHITE.lerp(Color(1.0, 0.45, 0.4), k * 0.7)
+	_move()
+	queue_redraw()
+	if _state_t >= _state_len:
+		_height = 0.0
+		_squash = Vector2(1.4, 0.7)
+		WeaponFX.dust(global_position, Vector2.UP, 16, 0.6)
+		WeaponFX.shockwave(global_position, SLAM_RADIUS)
+		Sfx.play(&"slam", 2.0)
+		_camera_thump(0.55)
+		if _player_alive() and global_position.distance_to(_player.global_position) < SLAM_RADIUS:
+			var away := (_player.global_position - global_position).normalized()
+			if _player.take_damage(damage, away):
+				_player.velocity += away * 380.0
+		_set_state(State.RECOVER, 0.45)
 
 
 func _stun(time: float) -> void:
@@ -487,6 +608,7 @@ func _stun(time: float) -> void:
 
 func _die(dir: Vector2, amount: float) -> void:
 	_set_state(State.DEAD)
+	Sfx.play(&"kill", 0.0 if float(stats.mass) < 4.0 else 3.0, 1.0 if float(stats.mass) < 4.0 else 0.7)
 	remove_from_group(&"zombies")
 	_hurtbox.set_deferred(&"monitorable", false)
 	_hurtbox.get_child(0).set_deferred(&"disabled", true)
@@ -530,6 +652,9 @@ func _camera_thump(amount: float) -> void:
 # --- Visuals -------------------------------------------------------------------------
 
 func _update_visual(delta: float) -> void:
+	_flash = maxf(_flash - delta * 9.0, 0.0)
+	if _flash_mat:
+		_flash_mat.set_shader_parameter(&"flash", _flash * 0.85 if state != State.DEAD else 0.0)
 	_lunge = _lunge.lerp(_pose_lunge, 1.0 - exp(-14.0 * delta))
 	_squash = _squash.lerp(_pose_squash, 1.0 - exp(-12.0 * delta))
 	if absf(_dir.x) > 0.15:
@@ -555,7 +680,7 @@ func _update_visual(delta: float) -> void:
 	_shadow.scale = Vector2.ONE * (_scale / 1.75) * lerpf(1.0, 0.6, air)
 	_shadow.modulate.a = lerpf(0.6, 0.3, air) * (0.0 if state == State.EMERGE and _state_t < 0.2 else 1.0)
 	_update_animation()
-	if _bar > 0.0 or state == State.DEAD:
+	if _bar > 0.0 or state == State.DEAD or state == State.RECOVER:
 		queue_redraw()
 
 
@@ -569,7 +694,7 @@ func _update_animation() -> void:
 			_play(&"run")
 			_sprite.pause()
 			_sprite.frame = 3
-		State.WINDUP, State.CROUCH, State.SPIT, State.CHARGE_WINDUP, State.RECOVER:
+		State.WINDUP, State.CROUCH, State.SPIT, State.CHARGE_WINDUP, State.RECOVER, State.SLAM:
 			_play(&"hit" if _hit_anim > 0.0 else &"idle")
 		_:
 			if _hit_anim > 0.0:
@@ -589,8 +714,14 @@ func _play(anim: StringName) -> void:
 		_sprite.play()
 
 
-## Tank health bar (only after it has been hurt recently).
+## Tank health bar (only after it has been hurt recently) and the boss slam
+## warning ring.
 func _draw() -> void:
+	if state == State.SLAM:
+		var k := clampf(_state_t / _state_len, 0.0, 1.0)
+		var col := Color(1.0, 0.18, 0.12, 0.35 + 0.5 * k)
+		PixelArt.ring(self, Vector2.ZERO, SLAM_RADIUS, col, PixelArt.FX_PIXEL, 2)
+		PixelArt.ring(self, Vector2.ZERO, SLAM_RADIUS * k, Color(col, 0.5))
 	if _bar <= 0.0 or state == State.DEAD:
 		return
 	var a := clampf(_bar, 0.0, 1.0)

@@ -1,0 +1,203 @@
+class_name SpawnService
+extends Node
+## Brings zombies into the city (used by the Stage Director): where they come
+## from, the warning before they step out, and the navigation mesh they walk on.
+##
+## - A dark doorway around the player (ZombieDoors), not too close, not too
+##   far, not used a moment ago; street ends and manholes count less. When no
+##   door is free, a spot on the ground where one crawls out.
+## - A pair of glowing eyes in the doorway first, then the zombie steps out.
+## - The navigation mesh is baked from the map collisions in the background.
+## - Zombies left far behind are told to hurry (they run, and pop up closer if
+##   very far), so the action never thins out.
+##
+## In group "spawn_service" (zombies ask it for points on the navmesh).
+
+signal spawned(zombie: Zombie)
+
+## Doors closer or farther than this (from the player) are not used.
+@export var spawn_near: float = 260.0
+@export var spawn_far: float = 820.0
+## Seconds the eyes glow in the doorway before the zombie steps out.
+@export var telegraph_time: float = 0.6
+## Zombies farther than this from the player get hurried along.
+@export var straggler_distance: float = 1000.0
+
+var pending := 0
+var nav_ready := false
+
+var _doors: Array[Dictionary] = []
+var _door_last_used := {}
+var _player: Player
+var _straggler_t := 0.0
+
+
+func _ready() -> void:
+	add_to_group(&"spawn_service")
+
+
+func setup(city: Node, player: Player) -> void:
+	_player = player
+	if city == null:
+		return
+	_doors = ZombieDoors.collect(city.get_node_or_null(^"World/Buildings"))
+	for m in get_tree().get_nodes_in_group(&"zombie_spawns"):
+		var p: Vector2 = (m as Node2D).global_position
+		_doors.append({"foot": p, "exit": p + Vector2(0, 14), "up": 0.0, "width": 20.0, "manhole": true})
+	_bake_navigation(city)
+
+
+func _process(delta: float) -> void:
+	_straggler_t -= delta
+	if _straggler_t > 0.0 or not is_instance_valid(_player):
+		return
+	_straggler_t = 3.0
+	for z in get_tree().get_nodes_in_group(&"zombies"):
+		if (z as Node2D).global_position.distance_to(_player.global_position) > straggler_distance:
+			z.call(&"hurry")
+
+
+## Starts a spawn (eyes in a doorway, then the zombie). setup: Callable that
+## receives the new Zombie before it enters the tree (Zombie.setup()).
+## False if there was nowhere to spawn.
+func spawn(kind: String, setup_zombie: Callable, mini_boss := false) -> bool:
+	if not is_instance_valid(_player) or _player.is_dead():
+		return false
+	var door := _pick_door()
+	if door.is_empty():
+		return false
+	pending += 1
+	var eyes := DoorEyes.new()
+	eyes.position = door.foot - Vector2(0, float(door.up) + 33.0 * float(ZombieCatalog.get_type(kind).scale) / 1.75)
+	eyes.duration = telegraph_time
+	eyes.big = kind == "tank" or mini_boss
+	if mini_boss:
+		eyes.position.y -= 7.0
+	WeaponFX.overlay.add_child(eyes)
+	Sfx.play(&"spawn", -16.0 if kind != "tank" else -9.0, 1.0 if kind != "tank" else 0.7)
+	if door.has("ground"):
+		WeaponFX.dust(door.foot, Vector2.UP, 5, 0.4)
+	get_tree().create_timer(telegraph_time, false).timeout.connect(_spawn_now.bind(kind, door, setup_zombie))
+	return true
+
+
+## The boss crawls out of the ground at a distance from the player, with a long
+## warning.
+func spawn_boss(kind: String, setup_zombie: Callable, warning := 1.6) -> void:
+	if not is_instance_valid(_player):
+		return
+	var p := on_navmesh(_player.global_position + Vector2.from_angle(randf() * TAU) * 300.0)
+	var eyes := DoorEyes.new()
+	eyes.position = p - Vector2(0, 68)
+	eyes.duration = warning
+	eyes.big = true
+	WeaponFX.overlay.add_child(eyes)
+	get_tree().call_group(&"player_camera", &"add_trauma", 0.4)
+	pending += 1
+	var door := {"foot": p, "exit": p + Vector2(0, 10), "up": 0.0, "ground": true}
+	get_tree().create_timer(warning, false).timeout.connect(_spawn_now.bind(kind, door, setup_zombie))
+
+
+func _spawn_now(kind: String, door: Dictionary, setup_zombie: Callable) -> void:
+	pending -= 1
+	var world := WeaponFX.world()
+	if world == null or not is_instance_valid(_player) or _player.is_dead():
+		return
+	var z := Zombie.new()
+	z.kind = kind
+	setup_zombie.call(z, door)
+	world.add_child(z)
+	spawned.emit(z)
+
+
+func _pick_door() -> Dictionary:
+	var now := Time.get_ticks_msec() / 1000.0
+	var p := _player.global_position
+	var options: Array[Dictionary] = []
+	var weights: Array[float] = []
+	for i in _doors.size():
+		var d: Dictionary = _doors[i]
+		var dist := p.distance_to(d.exit)
+		if dist < spawn_near or dist > spawn_far:
+			continue
+		if now - float(_door_last_used.get(i, -10.0)) < 1.0:
+			continue
+		d["index"] = i
+		options.append(d)
+		weights.append((1.0 if dist < 650.0 else 0.5) * (0.35 if d.has("manhole") else 1.0))
+	if not options.is_empty():
+		var total := 0.0
+		for w in weights:
+			total += w
+		var r := randf() * total
+		for k in options.size():
+			r -= weights[k]
+			if r <= 0.0:
+				_door_last_used[options[k].index] = now
+				return options[k]
+		return options[-1]
+	for attempt in 8:
+		var q := on_navmesh(p + Vector2.from_angle(randf() * TAU) * randf_range(spawn_near, spawn_near * 1.8))
+		if q.distance_to(p) > 200.0:
+			return {"foot": q, "exit": q + Vector2(0, 6), "up": 0.0, "ground": true}
+	return {}
+
+
+## Closest walkable point (the point itself until the navmesh is ready).
+func on_navmesh(q: Vector2) -> Vector2:
+	if not nav_ready:
+		return q
+	return NavigationServer2D.map_get_closest_point(get_viewport().get_world_2d().navigation_map, q)
+
+
+# --- Navigation ----------------------------------------------------------------------
+
+## Builds the walkable area from the map collisions (in the background, so the
+## game does not freeze). Until it is ready zombies walk straight at the player.
+func _bake_navigation(city: Node) -> void:
+	var poly := NavigationPolygon.new()
+	# Clearance for the feet of the bigger zombies (and the player) at corners.
+	poly.agent_radius = 16.0
+	poly.parsed_geometry_type = NavigationPolygon.PARSED_GEOMETRY_STATIC_COLLIDERS
+	poly.parsed_collision_mask = 1
+	# Playable area (inside the barricades / edge fog), in world px.
+	poly.add_outline(PackedVector2Array([
+		Vector2(96, 288), Vector2(5664, 288), Vector2(5664, 4128), Vector2(96, 4128)]))
+	var source := NavigationMeshSourceGeometryData2D.new()
+	NavigationServer2D.parse_source_geometry_data(poly, source, city)
+	NavigationServer2D.bake_from_source_geometry_data_async(poly, source,
+		_on_navigation_baked.bind(poly, city))
+
+
+func _on_navigation_baked(poly: NavigationPolygon, city: Node) -> void:
+	var region := NavigationRegion2D.new()
+	region.name = "ZombieNavigation"
+	region.navigation_polygon = poly
+	city.add_child.call_deferred(region)
+	nav_ready = true
+
+
+## Two glowing eyes in a doorway: the warning before a zombie steps out.
+class DoorEyes extends Node2D:
+	var duration := 0.8
+	var big := false
+	var _t := 0.0
+
+	func _process(delta: float) -> void:
+		_t += delta
+		if _t >= duration + 0.1:
+			queue_free()
+		queue_redraw()
+
+	func _draw() -> void:
+		var k := _t / duration
+		# Fade in, a blink in the middle, then a quick flare as it steps out.
+		var a := smoothstep(0.0, 0.35, k) * (0.15 if absf(k - 0.6) < 0.05 else 1.0)
+		if k > 1.0:
+			a = 1.0 - (k - 1.0) * 10.0
+		var gap := 7.0 if big else 5.0
+		var s := 2.0
+		for side in [-1.0, 1.0]:
+			var p := Vector2(side * gap / 2.0 - s / 2.0, 0.0).round()
+			draw_rect(Rect2(p - Vector2(2, 2), Vector2(s + 4, s + 4)), Color(1.0, 0.1, 0.05, 0.18 * a))
+			draw_rect(Rect2(p, Vector2(s, s)), Color(1.0, 0.25, 0.15, a))

@@ -37,6 +37,8 @@ enum State { MOVE, SLIDE, DEAD }
 @export var hand_side_offset: float = 10.5
 ## If true, starts at the map "PlayerSpawn" marker (group player_spawn).
 @export var use_map_spawn: bool = true
+## False in the hospital hub: no gun, aim line or combat HUD.
+@export var armed: bool = true
 
 ## Prototype values multiplied by 1.6 (running speed here is 240 versus 150
 ## there), so the slide has the same duration and feel.
@@ -83,6 +85,8 @@ var _since_slide := INF ## time since the last slide ended
 var _squash := Vector2.ONE ## sprite squash & stretch (start/stop)
 var _squash_tween: Tween
 var _shadow: Sprite2D
+## Off while a hub menu is open (no moving or sliding).
+var controls_enabled := true
 var health := 100.0
 var _since_hurt := INF
 var _iframes := 0.0
@@ -109,6 +113,8 @@ func _ready() -> void:
 	_make_shadow()
 	_ghost_color = slide_fx.get(&"ghost_color")
 	sprite.frame_changed.connect(_on_sprite_frame_changed)
+	if not armed:
+		_disarm.call_deferred()
 
 
 func _physics_process(delta: float) -> void:
@@ -117,8 +123,10 @@ func _physics_process(delta: float) -> void:
 		velocity = velocity.move_toward(Vector2.ZERO, friction * delta)
 		move_and_slide()
 		return
-	var input := Input.get_vector(&"move_left", &"move_right", &"move_up", &"move_down")
-	var wants_slide := Input.is_action_just_pressed(&"slide") and input != Vector2.ZERO
+	var input := Vector2.ZERO
+	if controls_enabled:
+		input = Input.get_vector(&"move_left", &"move_right", &"move_up", &"move_down")
+	var wants_slide := controls_enabled and Input.is_action_just_pressed(&"slide") and input != Vector2.ZERO
 
 	match state:
 		State.MOVE:
@@ -166,6 +174,7 @@ func _start_slide(direction: Vector2) -> void:
 		start_speed += slide_chain_bonus
 	velocity = _slide_direction * minf(start_speed, slide_max_speed)
 	slide_fx.start(_slide_direction, chained)
+	Sfx.play(&"slide", -6.0, 1.15 if chained else 1.0)
 	# Start: the body stretches horizontally and "sinks" a little.
 	_play_squash(Vector2(1.16, 0.86), 0.22)
 	get_tree().call_group(&"player_camera", &"add_trauma", 0.08)
@@ -174,6 +183,10 @@ func _start_slide(direction: Vector2) -> void:
 	get_tree().call_group(&"player_camera", &"add_kick", _slide_direction * 6.0)
 	if on_beat:
 		get_tree().call_group(&"player_camera", &"add_zoom_punch", 0.015)
+		if Game.has_perk("stage_dive"):
+			var r := Game.perk_param("stage_dive", "radius", 96.0)
+			get_tree().call_group(&"zombies", &"shove", global_position, r, Game.perk_param("stage_dive", "damage", 45.0))
+			WeaponFX.shockwave(global_position + Vector2(0, -4), r)
 		WeaponFX.sparks(global_position + Vector2(0, -4), -_slide_direction, 8, 200.0, 0.2, Frenzy.color())
 
 
@@ -284,6 +297,17 @@ func _face(x: float) -> float:
 	return 1.0 if sprite.flip_h else -1.0
 
 
+## Hub mode: hides and stops the gun, the aim line and the combat HUD.
+func _disarm() -> void:
+	aim_pivot.visible = false
+	aim_pivot.process_mode = Node.PROCESS_MODE_DISABLED
+	for n in [^"AimLayer", ^"WeaponHUD", ^"FrenzyHUD"]:
+		var layer := get_node_or_null(n) as CanvasLayer
+		if layer:
+			layer.visible = false
+			layer.process_mode = Node.PROCESS_MODE_DISABLED
+
+
 func is_dead() -> bool:
 	return state == State.DEAD
 
@@ -306,11 +330,23 @@ func take_damage(amount: float, from_dir: Vector2, source := &"melee") -> bool:
 		WeaponFX.blood(global_position + Vector2(0, -22), from_dir, Color(0.62, 0.05, 0.05), 9)
 		WeaponFX.slash(global_position + Vector2(0, -24), from_dir)
 	Frenzy.hurt(amount / 25.0)
+	Sfx.play(&"hurt", -2.0 if source != &"acid" else -10.0)
 	health_changed.emit(health, max_health)
 	damaged.emit(amount)
 	if health <= 0.0:
 		_die()
 	return true
+
+
+## Health back (on-beat kills). Shows a small green flash on the body.
+func heal(amount: float) -> void:
+	if state == State.DEAD or health >= max_health:
+		return
+	health = minf(health + amount, max_health)
+	health_changed.emit(health, max_health)
+	Sfx.play(&"heal", -12.0)
+	sprite.self_modulate = Color(0.75, 1.0, 0.75)
+	create_tween().tween_property(sprite, "self_modulate", Color.WHITE, 0.25)
 
 
 ## Slows the player down (acid, etc.): speed × factor for 'time' seconds.

@@ -71,7 +71,7 @@ func _build() -> void:
 	_index = _label(20, BONE_DIM)
 	_box.add_child(_index)
 	var hint := _label(20, BONE_DIM)
-	hint.text = "LMB shoot  ·  RMB aim  ·  R reload  ·  Wheel / Q / E switch  ·  M metronome"
+	hint.text = "LMB shoot  ·  SPACE slide  ·  RMB aim  ·  R reload  ·  Q / E switch  ·  ESC pause"
 	_box.add_child(hint)
 
 
@@ -103,7 +103,10 @@ func _on_weapon_changed(data: Dictionary) -> void:
 	_icon.size = used * zoom
 	_icon.pivot_offset = used * zoom / 2.0
 	_name.text = String(data.name).to_upper()
-	_index.text = "%s  ·  %d / %d" % [String(data.type).replace("_", "-").to_upper(), data.index + 1, WeaponCatalog.count()]
+	var h := get_node_or_null(holder_path)
+	var count: int = h.slots.size() if h else 1
+	var at: int = h.slot + 1 if h else 1
+	_index.text = "%s  ·  %d / %d" % [String(data.type).replace("_", "-").to_upper(), at, count]
 	if _pop:
 		_pop.kill()
 	_icon.scale = Vector2(0.6, 0.6)

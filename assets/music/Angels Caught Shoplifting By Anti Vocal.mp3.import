@@ -1,0 +1,19 @@
+[remap]
+
+importer="mp3"
+type="AudioStreamMP3"
+uid="uid://cvwkg4satlxp7"
+path="res://.godot/imported/Angels Caught Shoplifting By Anti Vocal.mp3-cb30e98e8848c793b7bcbdeeddb024ed.mp3str"
+
+[deps]
+
+source_file="res://assets/music/Angels Caught Shoplifting By Anti Vocal.mp3"
+dest_files=["res://.godot/imported/Angels Caught Shoplifting By Anti Vocal.mp3-cb30e98e8848c793b7bcbdeeddb024ed.mp3str"]
+
+[params]
+
+loop=false
+loop_offset=0
+bpm=0
+beat_count=0
+bar_beats=4
