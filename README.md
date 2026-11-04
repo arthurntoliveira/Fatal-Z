@@ -11,7 +11,7 @@ A musician is on the way to a show when the tour bus crashes. He falls into a co
 ## How a game works
 
 1. **First launch** asks the player's name (the account name, shown in the top right corner of the menus).
-2. **Main menu:** SOLO, MULTIPLAYER (coming in a future update), CREDITS, QUIT.
+2. **Main menu:** SOLO, MULTIPLAYER, CREDITS, QUIT.
 3. **Solo:** pick the MAP and the DIFFICULTY (EASY, MEDIUM or HARD). The panel shows the map and its records at every difficulty (best round and score).
 4. **The game.** The player wakes up at the hospital with 500 points and the Service Pistol; the rest of the city is closed off by barricades. Zombies come out of the dark doorways of the buildings in rounds that get harder and harder: more zombies, more health, faster, and new kinds as the rounds go by (leapers from round 3, spitters from round 5, tanks from round 7). Every 10th round THE HEADLINER, the mini-boss, joins the horde; the round only ends when it falls, and it drops a Max Ammo. There are 10 seconds between rounds.
 5. **Points are the money:** 10 per hit and 60 to 250 per kill (by kind, 1500 for THE HEADLINER). They buy:
@@ -46,6 +46,21 @@ There is one map, **THE CITY**: the whole city, split into eight areas by barric
 | THE SCHOOL | Central plaza (1250), Survivor camp (1250) |
 | ARMY CHECKPOINT | Survivor camp (1250) |
 | GAS STATION | The school (1500), Army checkpoint (1500) |
+
+## Multiplayer
+
+Up to 4 players on the same network: a LAN, or a virtual LAN like Radmin VPN to play over the internet (everyone joins the same Radmin network first).
+
+- **MULTIPLAYER > HOST A GAME** opens a lobby on this computer. The host picks the map and the difficulty and starts the game. The lobby shows the host's addresses (the Radmin one is 26.x.x.x).
+- **Joining:** open games show up in the MULTIPLAYER list by themselves (the host broadcasts on the network every second). If one does not, **JOIN BY IP** connects to the host's address.
+- The game is the same as solo, for the whole team: zombies go after the nearest player on their feet, and there are more of them the more players there are. **Points are each player's own** (kills and hits pay the player who shot; the Nuke pays everyone). Power-ups count for everyone (Max Ammo fills every player's guns). Only the player who rolled the Mystery Box can take its gun.
+- **Down, not out:** a player who loses all health goes down: they crawl and can still shoot. A teammate holds F next to them for 3 seconds to revive them (half health). After 30 seconds they bleed out and watch a teammate until the next round, when they come back with the starting pistol. The game is over when nobody is left standing.
+- Escape opens a menu but does not stop the game (resume or leave). If the host leaves, the game ends for everyone. Games cannot be joined once started. Records are for solo games; multiplayer games count in the lifetime stats.
+- Network: ENet on UDP port 24680 (games are found on UDP 24681). The first time, Windows may ask to let Godot through the firewall: allow it on private networks.
+
+How it works: the host runs the game (the Round Director, the zombies, points, the Mystery Box, barricades, power-ups) and the other copies follow it. Each player runs their own character and gun: movement, aim and shots are local, so there is no input lag, and the hits are sent to the host. See `scripts/net/net.gd` (session, lobby, finding games) and `scripts/net/net_game.gd` (what is sent during a game).
+
+Testing on one computer: run two copies, one with `-- --mp-host --mp-autostart=2 --mp-name=A` and the other with `-- --mp-join=127.0.0.1 --mp-name=B` (the host starts by itself when both are in).
 
 To add a map, create a `.tres` in `data/maps/` with the `MapData` script (see `01_city.tres`): the play area (`bounds`, world px), where the player starts, its areas (`areas`: id, name and rectangle, the first one is the start) and the barricades between them (`barricades`: the two ends of the line, the price and the two areas it separates), the Mystery Box spots it uses (`spot_id` of the `MysteryBoxSpawn` markers of the city) and the wall weapons (weapon, building, position and height on the facade, optional size, price). No code changes needed. The round numbers (zombie count, health, speed, mix, spawn pace, mini-boss) are all in `scripts/rounds/rounds.gd`; the weapon rules (starter, box pool and weights, ammo reserves) in `scripts/game/arsenal.gd`.
 
@@ -106,6 +121,7 @@ scripts/
   maps/            city generator, prop catalog, map data and catalog, map helpers, falling ash and the game setup
   fx/              pixel-art texture generators, synthesized sound effects and the visual heartbeat (Pulse)
   game/            session (Game), save, weapon rules (Arsenal), perk effects, difficulty table, light beacon
+  net/             multiplayer: session, lobby and finding games (Net), and the game sync (NetGame)
   rounds/          Round Director, round numbers, spawn service, map areas and barricades, Mystery Box, wall weapons, power-ups, "press F" finder
   player/          movement, slide, camera and aim line
   zombies/         zombie types (and the boss), behavior, spit and doors
@@ -123,6 +139,7 @@ Feedback while playing: zombies flash on every hit, damage numbers rise from the
 
 - `Save` (`scripts/game/save_manager.gd`): permanent profile (name, last map and difficulty, records per map and difficulty, lifetime stats).
 - `Game` (`scripts/game/game.gd`): session: map and difficulty of the next game, game stats, perks held, finishing a game once (records), scene changes.
+- `Net` (`scripts/net/net.gd`): multiplayer session: hosting and joining (ENet), the players, the lobby settings, finding games on the network.
 - `Cursor` (`scenes/ui/cursor.tscn`): animated crosshair and reload ring.
 - `WeaponFX` (`scripts/weapons/weapon_fx.gd`): muzzle flashes, tracers, casings, explosions and screen punch.
 - `Sfx` (`scripts/fx/sfx.gd`): synthesized sound effects.

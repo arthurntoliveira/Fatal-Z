@@ -21,6 +21,11 @@ extends CharacterBody2D
 ##
 ## Physics: the body (feet) collides with the world only; bullets hit a
 ## separate hurtbox (Area2D on the enemy layer) that covers the whole body.
+##
+## Multiplayer (NetGame): the host runs every zombie and goes after the
+## nearest player on their feet. The other copies are puppets: they follow
+## the host's snapshots (apply_snapshot()) and play the hits, deaths and
+## effects it sends (hit_visuals(), puppet_die(), play_effect()).
 
 signal hurt(zombie: Zombie, damage: float)
 signal died(zombie: Zombie)
@@ -61,6 +66,22 @@ var _hurry_best := INF
 var _hurry_t := 0.0
 var _enraged := false
 var _slam_cd := 0.0
+## Network id (NetGame), and true on the copies that follow the host.
+var net_id := 0
+var puppet := false
+var _retarget_t := 0.0
+# Puppets: where the host says it is, and how it is moving.
+var _net_pos := Vector2.ZERO
+var _net_vel := Vector2.ZERO
+var _net_age := 0.0
+var _net_synced := false
+## Peer id of the player who hit it last (gets the points for the kill; 0 =
+## nobody yet).
+var last_hit_by := 0
+## The doorway it came out of (see setup()).
+var door: Dictionary:
+	get:
+		return _door
 
 var _player: Player
 var _sprite: AnimatedSprite2D
@@ -167,7 +188,7 @@ func _ready() -> void:
 	_agent.radius = 10.0
 	add_child(_agent)
 
-	_player = get_tree().get_first_node_in_group(&"player") as Player
+	_retarget()
 	_death_anim = StringName("death_%d" % (randi() % ZombieCatalog.death_count(kind)))
 	_special_cd = randf_range(1.2, 2.6)
 	if stats.special == "boss":
@@ -180,6 +201,13 @@ func _ready() -> void:
 
 func _physics_process(delta: float) -> void:
 	_state_t += delta
+	if puppet:
+		_puppet_step(delta)
+		return
+	# Goes after the nearest player on their feet.
+	_retarget_t -= delta
+	if _retarget_t <= 0.0 or not _player_alive():
+		_retarget()
 	# Aggression (difficulty) speeds up the attack and special cooldowns.
 	_attack_cd -= delta / aggression
 	_special_cd -= delta / aggression
@@ -282,7 +310,7 @@ func _windup_state() -> void:
 		_pose_lunge = _dir * 10.0
 		_lunge = _pose_lunge
 		if _player_alive() and global_position.distance_to(_player.global_position) <= float(stats.reach) + 14.0:
-			_player.take_damage(damage, _dir)
+			_hurt_player(damage, _dir)
 		_attack_cd = stats.cooldown
 		_set_state(State.RECOVER, 0.3)
 
@@ -314,7 +342,7 @@ func _crouch_state() -> void:
 		_struck = false
 		_dir = (_target - global_position).normalized()
 		_set_state(State.LEAP, clampf(_leap_from.distance_to(_target) / 480.0, 0.28, 0.5))
-		WeaponFX.dust(global_position, -_dir, 5, 0.4)
+		_effect(&"leap")
 
 
 func _leap_state(_delta: float) -> void:
@@ -326,18 +354,14 @@ func _leap_state(_delta: float) -> void:
 	if not _struck and k > 0.35 and _player_alive() \
 			and global_position.distance_to(_player.global_position) < 28.0:
 		_struck = true
-		_player.take_damage(damage * 1.5, _dir)
+		_hurt_player(damage * 1.5, _dir)
 	if k >= 1.0 or col:
 		_land(0.55)
 
 
 func _land(recover: float) -> void:
 	_height = 0.0
-	_squash = Vector2(1.3, 0.72)
-	WeaponFX.dust(global_position, Vector2.UP, 6, 0.45)
-	if _player:
-		var near := 1.0 - clampf(global_position.distance_to(_player.global_position) / 400.0, 0.0, 1.0)
-		get_tree().call_group(&"player_camera", &"add_trauma", 0.12 * near)
+	_effect(&"land")
 	_special_cd = randf_range(2.8, 4.0)
 	_set_state(State.RECOVER, recover)
 
@@ -355,7 +379,10 @@ func _spit_state() -> void:
 		if _player_alive():
 			var aim := _player.global_position + _player.velocity * 0.45
 			var mouth := global_position + Vector2(_dir.x * 6.0, -24.0 * _scale / 1.75)
-			ZombieSpit.launch(mouth, aim)
+			if NetGame.instance:
+				NetGame.instance.spit(mouth, aim)
+			else:
+				ZombieSpit.launch(mouth, aim)
 			_lunge = -_dir * 6.0
 		_special_cd = randf_range(3.0, 4.2)
 		_set_state(State.RECOVER, 0.4)
@@ -370,8 +397,7 @@ func _charge_windup_state() -> void:
 	_pose_squash = Vector2(1.12, 0.88) if stomp else Vector2(1.0 + 0.05 * k, 1.0 - 0.04 * k)
 	_tint = Color.WHITE.lerp(Color(1.0, 0.4, 0.35), (0.5 + 0.5 * sin(_state_t * 24.0)) * k)
 	if stomp and fmod(_state_t - get_physics_process_delta_time(), 0.4) >= 0.08:
-		WeaponFX.dust(global_position, Vector2.UP, 6, 0.45)
-		_camera_thump(0.14)
+		_effect(&"stomp")
 	_move()
 	if _state_t >= _state_len:
 		if _player_alive():
@@ -388,12 +414,11 @@ func _charge_state() -> void:
 		WeaponFX.dust(global_position, -_dir, 2, 0.4)
 	if not _struck and _player_alive() and global_position.distance_to(_player.global_position) < 38.0:
 		_struck = true
-		if _player.take_damage(damage, _dir):
-			_player.velocity += _dir * 420.0
+		if _hurt_player(damage, _dir):
+			_push_player(_dir * 420.0)
 	if _hit_wall() and _state_t > 0.08:
 		# Slammed into a wall: dazed.
-		WeaponFX.dust(global_position - _dir * 4.0, -_dir, 12, 0.55)
-		_camera_thump(0.35)
+		_effect(&"wall")
 		_move_vel = Vector2.ZERO
 		_knock = -_dir * 120.0
 		_special_cd = 5.0
@@ -425,7 +450,31 @@ func _move() -> void:
 # --- Steering ----------------------------------------------------------------------
 
 func _player_alive() -> bool:
-	return is_instance_valid(_player) and not _player.is_dead()
+	return is_instance_valid(_player) and _player.is_standing()
+
+
+## Picks the nearest player on their feet (null when nobody is standing).
+func _retarget() -> void:
+	_retarget_t = randf_range(0.4, 0.6)
+	if NetGame.instance:
+		_player = NetGame.instance.nearest_standing(global_position)
+	else:
+		_player = get_tree().get_first_node_in_group(&"player") as Player
+
+
+## Hurts the target player (on whichever copy owns it). False if it surely
+## did not land.
+func _hurt_player(amount: float, dir: Vector2) -> bool:
+	if NetGame.instance:
+		return NetGame.instance.damage_player(_player, amount, dir)
+	return _player.take_damage(amount, dir)
+
+
+func _push_player(v: Vector2) -> void:
+	if NetGame.instance:
+		NetGame.instance.push_player(_player, v)
+	else:
+		_player.velocity += v
 
 
 func _face_player() -> void:
@@ -480,17 +529,37 @@ func _separation() -> Vector2:
 
 # --- Damage ------------------------------------------------------------------------
 
-## A bullet hit (called by the weapons).
-func take_hit(amount: float, dir: Vector2, point: Vector2) -> void:
-	if state == State.DEAD:
+## A hit (bullets, explosions; on the host). by = peer id of the player who
+## shot (0 = this copy's player); they get the points.
+func take_hit(amount: float, dir: Vector2, point: Vector2, by := 0) -> void:
+	if state == State.DEAD or puppet:
 		return
+	last_hit_by = by if by != 0 else Net.local_id()
 	if insta_kill and stats.special != "boss":
 		amount = maxf(amount, health)
 	health -= amount
-	_hit_anim = 0.14
 	_knock += dir * clampf(amount / 50.0, 0.4, 2.2) * 80.0 / float(stats.mass)
+	hit_visuals(amount, dir, point)
+	if NetGame.instance:
+		NetGame.instance.zombie_hit_fx(self, amount, dir, point)
+	if stats.special == "boss" and not _enraged and health < max_health * 0.5:
+		_enraged = true
+		speed *= 1.3
+		_effect(&"enrage")
+	hurt.emit(self, amount)
+	if health <= 0.0:
+		_die(dir, amount)
+		return
+	if state == State.LEAP:
+		# Shot out of the air.
+		_land(0.0)
+		_stun(0.6)
+
+
+## What a hit looks like: flash, damage number, blood, sound (every copy).
+func hit_visuals(amount: float, dir: Vector2, point: Vector2) -> void:
+	_hit_anim = 0.14
 	var blood: Color = stats.blood
-	# Hit flash and a damage number.
 	_flash = 1.0
 	_flash_mat.set_shader_parameter(&"flash_color", Color(1.0, 0.96, 0.9))
 	if amount < 50000.0:
@@ -501,24 +570,13 @@ func take_hit(amount: float, dir: Vector2, point: Vector2) -> void:
 		WeaponFX.blood_splat(global_position + dir * randf_range(8.0, 26.0), 0.55, blood)
 	if kind == "tank":
 		_bar = 3.0
-	if stats.special == "boss" and not _enraged and health < max_health * 0.5:
-		_enraged = true
-		speed *= 1.3
-		_camera_thump(0.5)
-	hurt.emit(self, amount)
-	Sfx.play(&"hit", -6.0)
-	if health <= 0.0:
-		_die(dir, amount)
-		return
-	if state == State.LEAP:
-		# Shot out of the air.
-		_land(0.0)
-		_stun(0.6)
+	_sound(&"hit", -6.0)
 
 
 ## Explosions hurt and stagger every zombie in range (tanks too).
-func explosion_hit(pos: Vector2, radius: float, damage_amount := 250.0) -> void:
-	if state == State.DEAD:
+## by = peer id of the player whose explosive it was.
+func explosion_hit(pos: Vector2, radius: float, damage_amount := 250.0, by := 0) -> void:
+	if state == State.DEAD or puppet:
 		return
 	var reach := radius * 1.35
 	var d := global_position.distance_to(pos)
@@ -527,7 +585,7 @@ func explosion_hit(pos: Vector2, radius: float, damage_amount := 250.0) -> void:
 	var f := 1.0 - d / reach
 	var dir := (global_position - pos).normalized() if d > 1.0 else Vector2.from_angle(randf() * TAU)
 	_knock += dir * 380.0 * f / sqrt(float(stats.mass))
-	take_hit(damage_amount * (0.35 + 0.65 * f), dir, global_position + Vector2(0, -18))
+	take_hit(damage_amount * (0.35 + 0.65 * f), dir, global_position + Vector2(0, -18), by)
 	if state != State.DEAD and state != State.EMERGE and stats.special != "boss":
 		_stun(0.3 + 0.8 * f)
 
@@ -580,15 +638,15 @@ func _slam_state() -> void:
 	queue_redraw()
 	if _state_t >= _state_len:
 		_height = 0.0
-		_squash = Vector2(1.4, 0.7)
-		WeaponFX.dust(global_position, Vector2.UP, 16, 0.6)
-		WeaponFX.shockwave(global_position, SLAM_RADIUS)
-		Sfx.play(&"slam", 2.0)
-		_camera_thump(0.55)
-		if _player_alive() and global_position.distance_to(_player.global_position) < SLAM_RADIUS:
-			var away := (_player.global_position - global_position).normalized()
-			if _player.take_damage(damage, away):
-				_player.velocity += away * 380.0
+		_effect(&"slam")
+		# The slam hits every player on their feet in the ring.
+		var targets: Array = NetGame.instance.standing_players() if NetGame.instance else [_player]
+		for p in targets:
+			if is_instance_valid(p) and global_position.distance_to(p.global_position) < SLAM_RADIUS:
+				var away: Vector2 = (p.global_position - global_position).normalized()
+				_player = p
+				if _hurt_player(damage, away):
+					_push_player(away * 380.0)
 		_set_state(State.RECOVER, 0.45)
 
 
@@ -600,12 +658,28 @@ func _stun(time: float) -> void:
 
 
 func _die(dir: Vector2, amount: float) -> void:
+	collision_mask = WORLD_MASK
+	_fall(dir, amount)
+	if NetGame.instance:
+		NetGame.instance.zombie_died(self, dir, amount)
+	died.emit(self)
+
+
+## Puppet: the host says it died.
+func puppet_die(dir: Vector2, amount: float) -> void:
+	if state == State.DEAD:
+		return
+	health = minf(health, 0.0)
+	_fall(dir, amount)
+
+
+## Falls dead: death animation, blood, then a corpse that fades away.
+func _fall(dir: Vector2, amount: float) -> void:
 	_set_state(State.DEAD)
-	Sfx.play(&"kill", 0.0 if float(stats.mass) < 4.0 else 3.0, 1.0 if float(stats.mass) < 4.0 else 0.7)
+	_sound(&"kill", 0.0 if float(stats.mass) < 4.0 else 3.0, 1.0 if float(stats.mass) < 4.0 else 0.7)
 	remove_from_group(&"zombies")
 	_hurtbox.set_deferred(&"monitorable", false)
 	_hurtbox.get_child(0).set_deferred(&"disabled", true)
-	collision_mask = WORLD_MASK
 	_height = 0.0
 	_bar = 0.0
 	_move_vel = Vector2.ZERO
@@ -617,7 +691,6 @@ func _die(dir: Vector2, amount: float) -> void:
 	WeaponFX.blood_splat(global_position + dir * 6.0, 0.9 * _scale / 1.75, blood)
 	if kind == "spitter":
 		ZombieSpit.pool(global_position, 0.75)
-	died.emit(self)
 	# Corpse: lies there for a while, then fades away (oldest go first).
 	_corpses = _corpses.filter(func(n: Variant) -> bool: return is_instance_valid(n))
 	_corpses.append(self)
@@ -635,10 +708,112 @@ func _fade_out(delay: float) -> void:
 	t.tween_callback(queue_free)
 
 
+## Shakes this copy's camera, more when its player is close.
 func _camera_thump(amount: float) -> void:
-	if _player:
-		var near := 1.0 - clampf(global_position.distance_to(_player.global_position) / 450.0, 0.0, 1.0)
+	var me := _local_player()
+	if me:
+		var near := 1.0 - clampf(global_position.distance_to(me.global_position) / 450.0, 0.0, 1.0)
 		get_tree().call_group(&"player_camera", &"add_trauma", amount * near)
+
+
+func _local_player() -> Player:
+	if NetGame.instance:
+		return NetGame.instance.local_player
+	return get_tree().get_first_node_in_group(&"player") as Player
+
+
+## A sound from the zombie, quieter when it is far from this copy's player.
+func _sound(id: StringName, volume_db := 0.0, pitch := 1.0) -> void:
+	var v := volume_db
+	if NetGame.instance:
+		v = NetGame.instance.volume_at(global_position, volume_db)
+		if is_nan(v):
+			return
+	Sfx.play(id, v, pitch)
+
+
+# --- Effects and network copies --------------------------------------------------------
+
+## An effect here and on the other copies (the host decides when).
+func _effect(effect: StringName) -> void:
+	play_effect(effect)
+	if NetGame.instance and not puppet:
+		NetGame.instance.zombie_fx(self, effect)
+
+
+func play_effect(effect: StringName) -> void:
+	match effect:
+		&"leap":
+			WeaponFX.dust(global_position, -_dir, 5, 0.4)
+		&"land":
+			_squash = Vector2(1.3, 0.72)
+			WeaponFX.dust(global_position, Vector2.UP, 6, 0.45)
+			_camera_thump(0.12)
+		&"stomp":
+			WeaponFX.dust(global_position, Vector2.UP, 6, 0.45)
+			_camera_thump(0.14)
+		&"wall":
+			WeaponFX.dust(global_position - _dir * 4.0, -_dir, 12, 0.55)
+			_camera_thump(0.35)
+		&"slam":
+			_squash = Vector2(1.4, 0.7)
+			WeaponFX.dust(global_position, Vector2.UP, 16, 0.6)
+			WeaponFX.shockwave(global_position, SLAM_RADIUS)
+			_sound(&"slam", 2.0)
+			_camera_thump(0.55)
+		&"enrage":
+			_camera_thump(0.5)
+
+
+## Host: this zombie in NetGame.ZSTRIDE floats (see apply_snapshot()).
+func snapshot() -> PackedFloat32Array:
+	return PackedFloat32Array([net_id, global_position.x, global_position.y, velocity.x, velocity.y,
+		_dir.x, _dir.y, state, _state_t, _state_len, _height, _pose_lunge.x, _pose_lunge.y,
+		_pose_squash.x, _pose_squash.y, _tint.r, _tint.g, _tint.b, health, _bar])
+
+
+## Puppet: takes the host's state from a snapshot (data from index i).
+func apply_snapshot(data: PackedFloat32Array, i: int) -> void:
+	if state == State.DEAD:
+		return
+	_net_pos = Vector2(data[i + 1], data[i + 2])
+	_net_vel = Vector2(data[i + 3], data[i + 4])
+	_net_age = 0.0
+	if not _net_synced:
+		_net_synced = true
+		global_position = _net_pos
+	_dir = Vector2(data[i + 5], data[i + 6])
+	var s := int(data[i + 7]) as State
+	if s != state or absf(_state_t - data[i + 8]) > 0.15:
+		_state_t = data[i + 8]
+	state = s
+	_state_len = data[i + 9]
+	_height = data[i + 10]
+	_pose_lunge = Vector2(data[i + 11], data[i + 12])
+	_pose_squash = Vector2(data[i + 13], data[i + 14])
+	_tint = Color(data[i + 15], data[i + 16], data[i + 17])
+	health = data[i + 18]
+	_bar = maxf(_bar, data[i + 19])
+	if state == State.SLAM:
+		queue_redraw()
+
+
+## Puppet frame: glides toward where the host says it is (a little ahead,
+## by its speed), and draws itself.
+func _puppet_step(delta: float) -> void:
+	_hit_anim -= delta
+	_bar = maxf(_bar - delta, 0.0)
+	if state == State.DEAD:
+		_knock *= exp(-7.0 * delta)
+		global_position += _knock * delta
+	elif _net_synced:
+		_net_age += delta
+		var target := _net_pos + _net_vel * minf(_net_age, 0.15)
+		global_position = global_position.lerp(target, 1.0 - exp(-14.0 * delta))
+		velocity = _net_vel
+		if state == State.CHARGE and int(_state_t * 12.0) != int((_state_t - delta) * 12.0):
+			WeaponFX.dust(global_position, -_dir, 2, 0.4)
+	_update_visual(delta)
 
 
 # --- Visuals -------------------------------------------------------------------------

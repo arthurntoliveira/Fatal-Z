@@ -54,6 +54,8 @@ extends Camera2D
 var hold_center := false
 ## Extra zoom while sliding (negative = zooms out for a sense of speed).
 var slide_zoom := 0.0
+## Multiplayer, while dead: the teammate the camera watches (null = own player).
+var follow: Node2D
 
 var _trauma := 0.0
 var _kick := Vector2.ZERO
@@ -91,6 +93,11 @@ func _update_look_ahead(delta: float) -> void:
 	var target := (from_center / zoom * fraction).limit_length(lead)
 	if hold_center:
 		target = Vector2.ZERO
+	if is_instance_valid(follow):
+		# Spectating: the camera goes over to a teammate.
+		target = follow.global_position - (get_parent() as Node2D).global_position
+		position = position.lerp(target, 1.0 - exp(-4.0 * delta))
+		return
 	position = position.lerp(target, 1.0 - exp(-look_ahead_speed * delta))
 
 

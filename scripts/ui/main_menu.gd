@@ -1,13 +1,17 @@
 extends MenuScreen
-## Main menu: SOLO (map and difficulty, then the game), MULTIPLAYER (not in
-## the game yet), CREDITS, QUIT. The player name sits in the top right corner
-## (MenuScreen header); QUIT shows the lifetime stats.
+## Main menu: SOLO (map and difficulty, then the game), MULTIPLAYER (host or
+## join a game on the local network, see Net), CREDITS, QUIT. The player name
+## sits in the top right corner (MenuScreen header); QUIT shows the lifetime
+## stats.
 
 const ITEMS := ["SOLO", "MULTIPLAYER", "CREDITS", "QUIT"]
 
 
 func _setup() -> void:
 	set_header("FATAL BEAT", "EVERY BEAT IS YOUR LAST", "W / S  select      ENTER  open      ESC  quit")
+	# Command line testing (see Net): straight to the multiplayer screen.
+	if (Net.arg("mp-host") != "" or Net.arg("mp-join") != "") and not Net.has_meta(&"auto_done"):
+		Game.go.call_deferred(Game.MULTI_SCENE)
 
 
 func _row_count() -> int:
@@ -19,7 +23,7 @@ func _row_label(i: int) -> String:
 
 
 func _row_value(i: int) -> String:
-	return "SOON" if ITEMS[i] == "MULTIPLAYER" else ""
+	return "LAN" if ITEMS[i] == "MULTIPLAYER" else ""
 
 
 func _row_changeable(_i: int) -> bool:
@@ -27,7 +31,7 @@ func _row_changeable(_i: int) -> bool:
 
 
 func _row_value_color(_i: int) -> Color:
-	return LOCKED
+	return BONE_DIM
 
 
 func _on_accept(i: int) -> void:
@@ -35,7 +39,7 @@ func _on_accept(i: int) -> void:
 		"SOLO":
 			leave_to(Game.SOLO_SCENE)
 		"MULTIPLAYER":
-			notify("MULTIPLAYER IS COMING SOON", RUST)
+			leave_to(Game.MULTI_SCENE)
 		"CREDITS":
 			leave_to(Game.CREDITS_SCENE)
 		"QUIT":
@@ -59,7 +63,7 @@ func _refresh_detail() -> void:
 			detail_text.text = "Pick a map and a difficulty, then hold out against the horde for as many rounds as you can.\n\nBuy weapons off the walls, try your luck at the Mystery Box and clear the barricades to open the city: every 10 rounds, THE HEADLINER takes the stage.\n\nBEST ROUND  %d" % int(life.best_round)
 		"MULTIPLAYER":
 			detail_title.text = "MULTIPLAYER"
-			detail_text.text = "Survive the night together.\n\nNot in the game yet: coming in a future update."
+			detail_text.text = "Survive the night together: up to %d players on the same network (LAN, or Radmin VPN over the internet).\n\nHost a game or join one, then hold out side by side. Points are each player's own; hold F next to a fallen friend to revive them." % Net.MAX_PLAYERS
 		"CREDITS":
 			detail_title.text = "CREDITS"
 			detail_text.text = "The people behind Fatal Beat."

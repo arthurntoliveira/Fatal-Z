@@ -3,7 +3,8 @@ extends Node2D
 ## A power-up dropped by a zombie (CoD Zombies style): a glowing pixel icon
 ## that floats and throbs, picked up by walking over it. It blinks
 ## before it disappears (Rounds.DROP_LIFETIME). The Round Director applies the
-## effect (activate_power_up()).
+## effect (activate_power_up()). Multiplayer: every copy shows it; the host
+## sees who walks over it and tells the others it was taken (take()).
 ##
 ##   max_ammo        every carried weapon full
 ##   insta_kill      every hit kills (not the mini-boss), for a while
@@ -35,7 +36,6 @@ var kind := "max_ammo"
 
 var _t := 0.0
 var _light: PointLight2D
-var _player: Node2D
 var _taken := false
 
 
@@ -51,7 +51,6 @@ func _ready() -> void:
 	_light.energy = 0.7
 	_light.position = Vector2(0, -18)
 	add_child(_light)
-	_player = get_tree().get_first_node_in_group(&"player") as Node2D
 	Sfx.play(&"power_up_drop", -4.0, 1.0, 0.0)
 
 
@@ -65,13 +64,29 @@ func _process(delta: float) -> void:
 	visible = not blink
 	_light.energy = 0.5 + 0.4 * Pulse.heartbeat()
 	queue_redraw()
-	if not _taken and is_instance_valid(_player) and not (_player as Player).is_dead() \
-			and _player.global_position.distance_to(global_position) < PICKUP_RADIUS:
-		_taken = true
-		Sfx.play(&"power_up", 0.0, 1.0, 0.0)
-		WeaponFX.sparks(global_position + Vector2(0, -18), Vector2.UP, 14, 220.0, 0.3, COLOR)
+	if not _taken and Net.is_host() and _someone_on_it():
+		take()
 		collected.emit(kind)
-		queue_free()
+
+
+## A player on their feet is standing on it (host).
+func _someone_on_it() -> bool:
+	var players: Array = NetGame.instance.standing_players() if NetGame.instance \
+		else get_tree().get_nodes_in_group(&"player")
+	for p in players:
+		if (p as Player).is_standing() and (p as Node2D).global_position.distance_to(global_position) < PICKUP_RADIUS:
+			return true
+	return false
+
+
+## Picked up: sparks, sound, gone.
+func take() -> void:
+	if _taken:
+		return
+	_taken = true
+	Sfx.play(&"power_up", 0.0, 1.0, 0.0)
+	WeaponFX.sparks(global_position + Vector2(0, -18), Vector2.UP, 14, 220.0, 0.3, COLOR)
+	queue_free()
 
 
 func _draw() -> void:

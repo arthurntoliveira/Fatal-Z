@@ -1,13 +1,13 @@
 extends Node2D
-## Game scene of the Zombies mode: the city, the player and a map (Game.map)
-## played by the Round Director. The solo menu starts it through Game;
-## running this scene on its own uses the last map.
+## Game scene of the Zombies mode: the city, the players and a map (Game.map)
+## played by the Round Director. The solo menu and the multiplayer lobby
+## start it through Game; running this scene on its own uses the last map.
 ##
-## The player is a direct child of this scene (so it is not lost when the map
-## is regenerated). On start it is moved into City/World so it is Y-sorted
-## together with buildings and props (walking behind / in front of them), and
-## placed at the start of the map (MapData: a building and an offset, or a
-## position).
+## The players (one per player in the session; one in solo, see NetGame) are
+## created in City/World, so they are Y-sorted together with buildings and
+## props (walking behind / in front of them), around the start of the map
+## (MapData: a building and an offset, or a position). The Player in this
+## scene is only a stand-in for the editor and is removed.
 ##
 ## The map closes off its part of the city (invisible walls on MapData.bounds,
 ## with the edge fog moved onto them), its areas and the barricades between
@@ -33,11 +33,16 @@ func _ready() -> void:
 	if Game.map == null:
 		Game.map = MapCatalog.all()[0]
 	var map := Game.map
-	var player := get_node_or_null(player_path) as Node2D
+	var stand_in := get_node_or_null(player_path)
+	if stand_in:
+		remove_child(stand_in)
+		stand_in.queue_free()
 	var world := get_node_or_null(world_path)
-	if player and world:
-		player.reparent.call_deferred(world)
-		_place_at_start.call_deferred(player)
+	var hub := NetGame.new()
+	hub.name = "NetGame"
+	add_child(hub)
+	if world:
+		_spawn_players.call_deferred(hub, world)
 	_close_off(map.bounds)
 	var areas := MapAreas.new()
 	areas.name = "MapAreas"
@@ -66,17 +71,21 @@ func _ready() -> void:
 	_fade_in()
 
 
-func _place_at_start(player: Node2D) -> void:
+func _spawn_players(hub: NetGame, world: Node) -> void:
 	var map := Game.map
 	var pos := map.start_position
 	if map.start_building != "":
 		var building := find_child(map.start_building, true, false) as Node2D
 		if building:
 			pos = building.global_position + map.start_offset
-	player.global_position = pos
-	var cam := player.get_node_or_null(^"Camera") as Camera2D
-	if cam:
-		cam.reset_smoothing()
+	hub.spawn_players(world, pos)
+	var me := hub.local_player
+	if me:
+		_limit_camera(me, map.bounds)
+		var cam := me.get_node_or_null(^"Camera") as Camera2D
+		if cam:
+			cam.reset_smoothing()
+	hub.scene_ready()
 
 
 ## Invisible walls on the sides of the map that are inside the city, and the
@@ -109,9 +118,11 @@ func _close_off(bounds: Rect2) -> void:
 	if fog and fog.material is ShaderMaterial:
 		(fog.material as ShaderMaterial).set_shader_parameter(&"play_rect",
 			Vector4(bounds.position.x - FOG_ORIGIN.x, bounds.position.y - FOG_ORIGIN.y, bounds.size.x, bounds.size.y))
-	# The camera stays inside the map (a little of the fog shows at the edges).
-	var player := get_node_or_null(player_path)
-	var cam := player.get_node_or_null(^"Camera") as Camera2D if player else null
+
+
+## The camera stays inside the map (a little of the fog shows at the edges).
+func _limit_camera(player: Node, bounds: Rect2) -> void:
+	var cam := player.get_node_or_null(^"Camera") as Camera2D
 	if cam:
 		var view := bounds.grow(160.0)
 		cam.limit_left = maxi(cam.limit_left, int(view.position.x))
@@ -143,13 +154,16 @@ func _setup_box_spots(map: MapData) -> void:
 
 
 func _add_wall_buys(map: MapData) -> void:
-	for entry in map.wall_buys:
+	for k in map.wall_buys.size():
+		var entry: Dictionary = map.wall_buys[k]
 		var building := find_child(String(entry.get("building", "")), true, false) as Sprite2D
 		if building == null:
 			push_warning("Wall weapon: no building %s." % entry.get("building", ""))
 			continue
-		WallBuy.place(building, int(entry.get("weapon", 0)), float(entry.get("at", 0.5)),
+		var w := WallBuy.place(building, int(entry.get("weapon", 0)), float(entry.get("at", 0.5)),
 			int(entry.get("price", 500)), float(entry.get("up", WallBuy.HEIGHT)), float(entry.get("size", 1.0)))
+		# Same name on every copy (multiplayer: the host is asked to use it by path).
+		w.name = "WallBuy%d" % k
 
 
 ## Out of the dark into the night.

@@ -11,6 +11,8 @@ extends Node
 const NAME_SCENE := "res://scenes/ui/name_entry.tscn"
 const MENU_SCENE := "res://scenes/ui/main_menu.tscn"
 const SOLO_SCENE := "res://scenes/ui/solo_menu.tscn"
+const MULTI_SCENE := "res://scenes/ui/multiplayer_menu.tscn"
+const LOBBY_SCENE := "res://scenes/ui/lobby.tscn"
 const CREDITS_SCENE := "res://scenes/ui/credits.tscn"
 const RUN_SCENE := "res://scenes/maps/city_playtest.tscn"
 const RESULTS_SCENE := "res://scenes/ui/results.tscn"
@@ -30,8 +32,12 @@ func _ready() -> void:
 	map = MapCatalog.get_map(String(Save.data.get("last_map", "")))
 
 
+## The difficulty of the next / current game: the saved one, or in a
+## multiplayer session the one the host picked (Net.difficulty).
 var difficulty: int:
 	get:
+		if Net.in_session():
+			return clampi(Net.difficulty, 0, Difficulty.count() - 1)
 		return int(Save.data.get("difficulty", Difficulty.MEDIUM))
 	set(value):
 		Save.data.difficulty = clampi(value, 0, Difficulty.count() - 1)
@@ -93,7 +99,9 @@ func finish_game() -> Dictionary:
 	result["map"] = map.title
 	result["map_id"] = map.id
 	result["difficulty"] = difficulty_data().name
-	result["new_best"] = _record_best(result)
+	# Records are for solo games; multiplayer games count in the lifetime stats.
+	result["multiplayer"] = Net.in_session()
+	result["new_best"] = false if Net.in_session() else _record_best(result)
 	var life: Dictionary = Save.data.lifetime
 	life.games = int(life.games) + 1
 	life.kills = int(life.kills) + int(stats.kills)
@@ -130,8 +138,10 @@ func retry() -> void:
 	_go(RUN_SCENE)
 
 
+## Back to the main menu (leaving the multiplayer session, if any).
 func back_to_menu() -> void:
 	Engine.time_scale = 1.0
+	Net.leave()
 	_go(MENU_SCENE)
 
 

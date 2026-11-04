@@ -115,10 +115,14 @@ func _piece(entry: Array, rng: RandomNumberGenerator) -> Sprite2D:
 
 # --- Interactable ---------------------------------------------------------------------
 
-## The point of the line closest to the player (the line is long).
+## The point of the line closest to this copy's player (the line is long).
 func interact_point() -> Vector2:
-	var player := get_tree().get_first_node_in_group(&"player") as Node2D
-	if player == null:
+	var player := NetGame.instance.local_player if NetGame.instance else null
+	return closest_to(player)
+
+
+func closest_to(player: Node2D) -> Vector2:
+	if not is_instance_valid(player):
 		return from
 	return Geometry2D.get_closest_point_to_segment(player.global_position, from, to)
 
@@ -145,15 +149,27 @@ func interact_prompt() -> Dictionary:
 	return {"text": "CLEAR THE BARRICADE  ·  %s" % locked, "price": price}
 
 
-func interact() -> void:
+## Host: actor pays to clear it; it comes down on every copy.
+func interact(actor: Player) -> void:
 	if cleared:
 		return
+	var hub := NetGame.instance
 	var director := get_tree().get_first_node_in_group(&"round_director") as RoundDirector
-	if director == null or not director.spend(price):
-		Sfx.play(&"ui_error", 0.0, 1.0, 0.0)
+	if director == null or hub == null or not director.spend(price, actor.peer_id):
+		if hub:
+			hub.to_owner(actor, &"feedback", [&"ui_error"])
 		return
-	Sfx.play(&"ui_buy", 0.0, 1.0, 0.0)
-	clear(interact_point())
+	hub.to_owner(actor, &"feedback", [&"ui_buy"])
+	hub.to_owner(actor, &"add_stat", ["barricades", 1])
+	var at := closest_to(actor)
+	clear(at)
+	if NetGame.online():
+		_net_clear.rpc(at)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _net_clear(at: Vector2) -> void:
+	clear(at)
 
 
 ## Takes the barricade down, starting from `at`, and opens the areas.
@@ -167,7 +183,6 @@ func clear(at: Vector2, bought := true) -> void:
 	remove_child(_body)
 	_body.queue_free()
 	if bought:
-		Game.stats.barricades = int(Game.stats.get("barricades", 0)) + 1
 		get_tree().call_group(&"player_camera", &"add_trauma", 0.35)
 		Sfx.play(&"slam", -2.0, 0.8, 0.0)
 	for piece in _pieces:
