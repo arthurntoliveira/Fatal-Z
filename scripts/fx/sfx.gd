@@ -2,10 +2,10 @@ extends Node
 ## Sound effects, registered as the "Sfx" autoload. Every sound is synthesized
 ## once at startup (noise, filtered thumps, swept tones), so the project needs
 ## no audio files and they all share one gritty, lo-fi character that sits
-## under the music.
+## under everything else.
 ##
 ##   Sfx.play(&"hit", volume_db, pitch)    one-shot from a small voice pool
-##   Sfx.shot(weapon_type, on_beat)         the gun sound for a weapon type
+##   Sfx.shot(weapon_type)                  the gun sound for a weapon type
 ##
 ## The same sound is never started twice within MIN_GAP seconds (a shotgun's
 ## eight pellets make one hit sound, not eight), and pitch varies a little so
@@ -14,7 +14,7 @@ extends Node
 const RATE := 22050
 const VOICES := 16
 const MIN_GAP := 0.03
-## Overall effects level, under the music.
+## Overall effects level.
 const MASTER_DB := -7.0
 
 var _streams := {}
@@ -56,8 +56,8 @@ func play(id: StringName, volume_db := 0.0, pitch := 1.0, vary := 0.06) -> void:
 	p.play()
 
 
-## The shot of a weapon type. On the beat it is a bit louder and brighter.
-func shot(weapon_type: String, on_beat := false) -> void:
+## The shot of a weapon type.
+func shot(weapon_type: String) -> void:
 	var id := &"shot_light"
 	match weapon_type:
 		"revolver", "sniper":
@@ -66,7 +66,7 @@ func shot(weapon_type: String, on_beat := false) -> void:
 			id = &"shot_shotgun"
 		"rocket", "grenade":
 			id = &"shot_launcher"
-	play(id, 1.5 if on_beat else 0.0, 1.06 if on_beat else 1.0)
+	play(id)
 
 
 # --- Synthesis -----------------------------------------------------------------------
@@ -96,10 +96,6 @@ func _build() -> void:
 		return _shape(rumble + boom + crack, 2.2))
 	_streams[&"hit"] = _render(0.07, func(t: float, s: Dictionary) -> float:
 		return _shape(_lowpass(s, _noise(s), 0.6) * exp(-t * 70.0) + sin(TAU * 900.0 * t) * exp(-t * 90.0) * 0.4, 1.2))
-	_streams[&"hit_perfect"] = _render(0.18, func(t: float, s: Dictionary) -> float:
-		var tick := _noise(s) * exp(-t * 90.0) * 0.6
-		var ring := (sin(TAU * 1760.0 * t) + 0.5 * sin(TAU * 2640.0 * t)) * exp(-t * 24.0) * 0.35
-		return tick + ring)
 	_streams[&"kill"] = _render(0.22, func(t: float, s: Dictionary) -> float:
 		var squelch := _lowpass(s, _noise(s), 0.15 + 0.3 * exp(-t * 20.0)) * exp(-t * 14.0) * 1.4
 		var drop := sin(TAU * _sweep(t, 300.0, 80.0, 18.0)) * exp(-t * 16.0) * 0.6
@@ -121,12 +117,7 @@ func _build() -> void:
 		return _lowpass(s, _noise(s), 0.05 + 0.25 * k) * sin(PI * k) * 0.9)
 	_streams[&"heal"] = _render(0.16, func(t: float, _s: Dictionary) -> float:
 		return sin(TAU * _sweep(t, 600.0, 900.0, 20.0)) * exp(-t * 18.0) * 0.35)
-	_streams[&"frenzy_up"] = _render(0.4, func(t: float, _s: Dictionary) -> float:
-		var notes := [220.0, 330.0, 440.0, 660.0]
-		var i := mini(int(t / 0.07), 3)
-		var lt := t - i * 0.07
-		return (_square(notes[i] * t) * 0.25 + sin(TAU * notes[i] * 2.0 * t) * 0.1) * exp(-lt * 10.0))
-	_streams[&"frenzy_down"] = _render(0.35, func(t: float, _s: Dictionary) -> float:
+	_streams[&"game_over"] = _render(0.35, func(t: float, _s: Dictionary) -> float:
 		return _square(_sweep(t, 300.0, 90.0, 6.0)) * exp(-t * 7.0) * 0.25)
 	_streams[&"boss_roar"] = _render(1.4, func(t: float, s: Dictionary) -> float:
 		var growl := _lowpass(s, _noise(s), 0.06) * (0.6 + 0.4 * sin(TAU * 28.0 * t)) * 2.2
@@ -153,6 +144,39 @@ func _build() -> void:
 		return (_square(notes[i] * t) * 0.18 + sin(TAU * notes[i] * 2.0 * t) * 0.08) * exp(-(t - i * 0.08) * 9.0))
 	_streams[&"ui_error"] = _render(0.18, func(t: float, _s: Dictionary) -> float:
 		return _square(140.0 * t) * exp(-t * 14.0) * 0.25)
+	# Rounds: a low bell toll to start, a falling three-note chime to end.
+	_streams[&"round_start"] = _render(2.2, func(t: float, s: Dictionary) -> float:
+		var bell := 0.0
+		for p in [[110.0, 1.0], [220.5, 0.5], [331.0, 0.3], [552.0, 0.15]]:
+			bell += sin(TAU * p[0] * t) * p[1] * exp(-t * (1.4 + p[0] / 300.0))
+		var rumble := _lowpass(s, _noise(s), 0.02) * exp(-t * 2.0) * 1.5
+		return _shape((bell + rumble) * smoothstep(0.0, 0.01, t), 1.4))
+	_streams[&"round_end"] = _render(1.4, func(t: float, _s: Dictionary) -> float:
+		var notes := [392.0, 311.0, 233.0]
+		var i := mini(int(t / 0.22), 2)
+		var lt := t - i * 0.22
+		return (sin(TAU * notes[i] * t) * 0.5 + sin(TAU * notes[i] * 2.01 * t) * 0.15) \
+			* exp(-lt * (2.5 if i == 2 else 6.0)) * smoothstep(0.0, 0.005, lt))
+	# Mystery Box: a tick per weapon shown while it spins.
+	_streams[&"box_tick"] = _render(0.05, func(t: float, _s: Dictionary) -> float:
+		return sin(TAU * 2200.0 * t) * exp(-t * 90.0) * 0.4)
+	_streams[&"box_open"] = _render(0.5, func(t: float, s: Dictionary) -> float:
+		var creak := _square(_sweep(t, 90.0, 140.0, 4.0)) * 0.2 * exp(-t * 4.0)
+		var thud := sin(TAU * _sweep(t, 120.0, 50.0, 12.0)) * exp(-t * 14.0) * 0.8
+		return _shape(creak + thud + _lowpass(s, _noise(s), 0.1) * exp(-t * 20.0) * 0.4, 1.4))
+	# A low, wobbling "ha ha" when the box leaves.
+	_streams[&"box_laugh"] = _render(1.1, func(t: float, _s: Dictionary) -> float:
+		var k := fposmod(t, 0.27) / 0.27
+		var f := 150.0 - 30.0 * floorf(t / 0.27)
+		return _square(f * t + 0.3 * sin(TAU * 7.0 * t)) * sin(PI * k) * 0.3 * (1.0 - t / 1.1))
+	# Power-ups: a shimmer when one drops, a bright arpeggio when picked up.
+	_streams[&"power_up_drop"] = _render(0.6, func(t: float, _s: Dictionary) -> float:
+		return sin(TAU * _sweep(t, 900.0, 1500.0, 5.0)) * (0.5 + 0.5 * sin(TAU * 18.0 * t)) * exp(-t * 4.0) * 0.4)
+	_streams[&"power_up"] = _render(0.7, func(t: float, _s: Dictionary) -> float:
+		var notes := [523.0, 659.0, 784.0, 1047.0, 1319.0]
+		var i := mini(int(t / 0.06), 4)
+		var lt := t - i * 0.06
+		return (_square(notes[i] * t) * 0.15 + sin(TAU * notes[i] * t) * 0.3) * exp(-lt * (3.0 if i == 4 else 12.0)))
 
 
 ## Renders a sound: f(t, state) for every sample, into a 16-bit stream.

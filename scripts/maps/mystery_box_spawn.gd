@@ -2,9 +2,10 @@
 class_name MysteryBoxSpawn
 extends Marker2D
 ## Marks a possible Mystery Box spawn location.
-## There is no box model yet: the spot is a worn, ghostly paint mark on the
-## ground (a broken dashed frame with a "?"), slowly pulsing, with a few motes
-## drifting up out of it. No gameplay.
+## The spot is a worn, ghostly paint mark on the ground (a broken dashed
+## frame with a "?"), slowly pulsing, with a few motes drifting up out of it.
+## The Mystery Box (scripts/rounds/mystery_box.gd) sits on one of the spots
+## of the map; the marks show where else it may go.
 
 ## Unique id of the spot (e.g. "box_plaza").
 @export var spot_id: StringName = &""
@@ -47,7 +48,7 @@ func _move_mark_to_ground() -> void:
 		_mark.reparent(decals)
 
 
-## Hides the mark and its motes (runs have no Mystery Box yet).
+## Hides the mark and its motes (spots that belong to another map).
 func hide_mark() -> void:
 	visible = false
 	if is_instance_valid(_mark):

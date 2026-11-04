@@ -16,8 +16,6 @@ config/features=PackedStringArray("4.7", "Forward Plus")
 
 [autoload]
 
-Beat="*res://scripts/rhythm/beat.gd"
-Frenzy="*res://scripts/rhythm/frenzy.gd"
 Save="*res://scripts/game/save_manager.gd"
 Game="*res://scripts/game/game.gd"
 Cursor="*res://scenes/ui/cursor.tscn"

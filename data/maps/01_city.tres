@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="MapData" format=3]
+
+[ext_resource type="Script" path="res://scripts/maps/map_data.gd" id="1_map"]
+
+[resource]
+script = ExtResource("1_map")
+id = "city"
+title = "THE CITY"
+subtitle = "Where he woke up"
+description = "The whole fallen city, split by barricades. Start at the hospital and buy your way through the factory, the survivor camp, the army checkpoint, the plaza, the school, the residential block and the gas station."
+order = 1
+preview_prop = "ambulance"
+start_building = "hosp_main_01"
+start_offset = Vector2(14, 44)
+bounds = Rect2(96, 288, 5568, 3840)
+areas = [{"id": "grounds", "name": "HOSPITAL GROUNDS", "rect": Rect2(1344, 2184, 1536, 1944)}, {"id": "factory", "name": "OLD FACTORY", "rect": Rect2(96, 2184, 1248, 1944)}, {"id": "camp", "name": "SURVIVOR CAMP", "rect": Rect2(2880, 2184, 1536, 1944)}, {"id": "checkpoint", "name": "ARMY CHECKPOINT", "rect": Rect2(4416, 2184, 1248, 1944)}, {"id": "residential", "name": "RESIDENTIAL BLOCK", "rect": Rect2(96, 288, 1248, 1896)}, {"id": "plaza", "name": "CENTRAL PLAZA", "rect": Rect2(1344, 288, 2160, 1896)}, {"id": "school", "name": "THE SCHOOL", "rect": Rect2(3504, 288, 912, 1896)}, {"id": "gas", "name": "GAS STATION", "rect": Rect2(4416, 288, 1248, 1896)}]
+barricades = [{"from": Vector2(1344, 2184), "to": Vector2(1344, 4128), "price": 750, "areas": ["grounds", "factory"]}, {"from": Vector2(2880, 2184), "to": Vector2(2880, 4128), "price": 1000, "areas": ["grounds", "camp"]}, {"from": Vector2(1344, 2184), "to": Vector2(2880, 2184), "price": 1000, "areas": ["grounds", "plaza"]}, {"from": Vector2(96, 2184), "to": Vector2(1344, 2184), "price": 1000, "areas": ["factory", "residential"]}, {"from": Vector2(1344, 288), "to": Vector2(1344, 2184), "price": 1000, "areas": ["plaza", "residential"]}, {"from": Vector2(2880, 2184), "to": Vector2(3504, 2184), "price": 1000, "areas": ["plaza", "camp"]}, {"from": Vector2(4416, 2184), "to": Vector2(4416, 4128), "price": 1250, "areas": ["camp", "checkpoint"]}, {"from": Vector2(3504, 288), "to": Vector2(3504, 2184), "price": 1250, "areas": ["plaza", "school"]}, {"from": Vector2(3504, 2184), "to": Vector2(4416, 2184), "price": 1250, "areas": ["camp", "school"]}, {"from": Vector2(4416, 288), "to": Vector2(4416, 2184), "price": 1500, "areas": ["school", "gas"]}, {"from": Vector2(4416, 2184), "to": Vector2(5664, 2184), "price": 1500, "areas": ["checkpoint", "gas"]}]
+box_spots = ["box_hospital", "box_scrapyard", "box_camp", "box_military", "box_plaza", "box_playground", "box_alley"]
+wall_buys = [{"weapon": 21, "building": "hosp_main_01", "at": 0.35, "up": 30.0, "price": 500}, {"weapon": 27, "building": "hosp_wing_02", "at": 0.425, "up": 15.0, "size": 0.85, "price": 1000}, {"weapon": 20, "building": "factory_01", "at": 0.905, "up": 88.0, "price": 900}, {"weapon": 22, "building": "shack_tin_01", "at": 0.7, "up": 30.0, "size": 0.75, "price": 1200}, {"weapon": 34, "building": "bunker_01", "at": 0.5, "up": 110.0, "size": 0.8, "price": 1400}, {"weapon": 39, "building": "apt_pale2_01", "at": 0.25, "up": 59.0, "size": 0.8, "price": 500}, {"weapon": 17, "building": "school_big_01", "at": 0.333, "up": 34.0, "size": 0.55, "price": 1000}, {"weapon": 7, "building": "bld_ruin_gray_01", "at": 0.316, "up": 142.0, "size": 0.65, "price": 900}, {"weapon": 23, "building": "store_ruin_01", "at": 0.475, "up": 18.0, "size": 0.9, "price": 1200}, {"weapon": 41, "building": "house_green_01", "at": 0.21, "up": 19.0, "size": 0.55, "price": 1400}]

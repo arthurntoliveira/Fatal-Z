@@ -1,36 +1,58 @@
 extends Node2D
-## Run scene: the city, the player and a stage (Game.stage) played by the
-## Stage Director. The stage-selection / loadout menus start it through Game;
-## running this scene on its own uses the last stage and loadout.
+## Game scene of the Zombies mode: the city, the player and a map (Game.map)
+## played by the Round Director. The solo menu starts it through Game;
+## running this scene on its own uses the last map.
 ##
 ## The player is a direct child of this scene (so it is not lost when the map
 ## is regenerated). On start it is moved into City/World so it is Y-sorted
 ## together with buildings and props (walking behind / in front of them), and
-## placed at the start of the stage (StageData: a building and an offset, or a
+## placed at the start of the map (MapData: a building and an offset, or a
 ## position).
 ##
-## The Stage Director, the run HUD and the falling ash are created here.
+## The map closes off its part of the city (invisible walls on MapData.bounds,
+## with the edge fog moved onto them), its areas and the barricades between
+## them (MapAreas), its Mystery Box and its wall
+## weapons. The Round Director, the interaction finder, the HUD and the
+## falling ash are created here.
 
-const DirectorScript := preload("res://scripts/stages/stage_director.gd")
+const DirectorScript := preload("res://scripts/rounds/round_director.gd")
 const GameHudScript := preload("res://scripts/ui/game_hud.gd")
 const AshFallScript := preload("res://scripts/maps/ash_fall.gd")
 
 @export var player_path: NodePath = ^"Player"
 @export var world_path: NodePath = ^"City/World"
+@export var city_path: NodePath = ^"City"
+
+## The full playable city (inside the barricades and the edge fog), world px.
+const CITY_AREA := Rect2(96, 288, 5568, 3840)
+## Origin of the EdgeFog rectangle in the city (see build_city.gd).
+const FOG_ORIGIN := Vector2(-288, -288)
 
 
 func _ready() -> void:
-	if Game.stage == null:
-		Game.stage = StageCatalog.all()[0]
+	if Game.map == null:
+		Game.map = MapCatalog.all()[0]
+	var map := Game.map
 	var player := get_node_or_null(player_path) as Node2D
 	var world := get_node_or_null(world_path)
 	if player and world:
 		player.reparent.call_deferred(world)
 		_place_at_start.call_deferred(player)
+	_close_off(map.bounds)
+	var areas := MapAreas.new()
+	areas.name = "MapAreas"
+	add_child(areas)
+	if world:
+		areas.setup(map, world)
+	_setup_box_spots(map)
+	_add_wall_buys(map)
 	var director := Node.new()
-	director.name = "StageDirector"
+	director.name = "RoundDirector"
 	director.set_script(DirectorScript)
 	add_child(director)
+	var interactor := Interactor.new()
+	interactor.name = "Interactor"
+	add_child(interactor)
 	var hud := CanvasLayer.new()
 	hud.name = "GameHUD"
 	hud.layer = 10
@@ -41,22 +63,93 @@ func _ready() -> void:
 		ash.name = "AshFall"
 		ash.set_script(AshFallScript)
 		world.add_child(ash)
-	# The Mystery Box spawn marks belong to the old prototype: keep them hidden.
-	get_tree().call_group(&"mystery_box_spawns", &"hide_mark")
 	_fade_in()
 
 
 func _place_at_start(player: Node2D) -> void:
-	var stage := Game.stage
-	var pos := stage.start_position
-	if stage.start_building != "":
-		var building := find_child(stage.start_building, true, false) as Node2D
+	var map := Game.map
+	var pos := map.start_position
+	if map.start_building != "":
+		var building := find_child(map.start_building, true, false) as Node2D
 		if building:
-			pos = building.global_position + stage.start_offset
+			pos = building.global_position + map.start_offset
 	player.global_position = pos
 	var cam := player.get_node_or_null(^"Camera") as Camera2D
 	if cam:
 		cam.reset_smoothing()
+
+
+## Invisible walls on the sides of the map that are inside the city, and the
+## edge fog moved onto the map edges.
+func _close_off(bounds: Rect2) -> void:
+	var city := get_node_or_null(city_path)
+	if city == null:
+		return
+	var body := StaticBody2D.new()
+	body.name = "MapWalls"
+	var thick := 96.0
+	var walls := [
+		Rect2(bounds.position.x - thick, bounds.position.y - thick, bounds.size.x + thick * 2.0, thick),
+		Rect2(bounds.position.x - thick, bounds.end.y, bounds.size.x + thick * 2.0, thick),
+		Rect2(bounds.position.x - thick, bounds.position.y, thick, bounds.size.y),
+		Rect2(bounds.end.x, bounds.position.y, thick, bounds.size.y),
+	]
+	for r: Rect2 in walls:
+		# The city edges already have their own walls.
+		if not CITY_AREA.grow(-8.0).intersects(r):
+			continue
+		var cs := CollisionShape2D.new()
+		var shape := RectangleShape2D.new()
+		shape.size = r.size
+		cs.shape = shape
+		cs.position = r.get_center()
+		body.add_child(cs)
+	city.add_child(body)
+	var fog := city.get_node_or_null(^"FX/EdgeFog") as ColorRect
+	if fog and fog.material is ShaderMaterial:
+		(fog.material as ShaderMaterial).set_shader_parameter(&"play_rect",
+			Vector4(bounds.position.x - FOG_ORIGIN.x, bounds.position.y - FOG_ORIGIN.y, bounds.size.x, bounds.size.y))
+	# The camera stays inside the map (a little of the fog shows at the edges).
+	var player := get_node_or_null(player_path)
+	var cam := player.get_node_or_null(^"Camera") as Camera2D if player else null
+	if cam:
+		var view := bounds.grow(160.0)
+		cam.limit_left = maxi(cam.limit_left, int(view.position.x))
+		cam.limit_top = maxi(cam.limit_top, int(view.position.y))
+		cam.limit_right = mini(cam.limit_right, int(view.end.x))
+		cam.limit_bottom = mini(cam.limit_bottom, int(view.end.y))
+
+
+## The Mystery Box starts at the first spot of the map; spots of other maps
+## are hidden.
+func _setup_box_spots(map: MapData) -> void:
+	var spots: Array[Node2D] = []
+	for id in map.box_spots:
+		for s in get_tree().get_nodes_in_group(&"mystery_box_spawns"):
+			if String(s.get(&"spot_id")) == String(id):
+				spots.append(s as Node2D)
+	for s in get_tree().get_nodes_in_group(&"mystery_box_spawns"):
+		if not (s in spots):
+			s.call(&"hide_mark")
+	if spots.is_empty():
+		push_warning("Map %s has no Mystery Box spots." % map.id)
+		return
+	var box := MysteryBox.new()
+	box.name = "MysteryBox"
+	box.spots = spots
+	var world := get_node_or_null(world_path)
+	if world:
+		world.add_child.call_deferred(box)
+
+
+func _add_wall_buys(map: MapData) -> void:
+	for entry in map.wall_buys:
+		var building := find_child(String(entry.get("building", "")), true, false) as Sprite2D
+		if building == null:
+			push_warning("Wall weapon: no building %s." % entry.get("building", ""))
+			continue
+		WallBuy.place(building, int(entry.get("weapon", 0)), float(entry.get("at", 0.5)),
+			int(entry.get("price", 500)), float(entry.get("up", WallBuy.HEIGHT)), float(entry.get("size", 1.0)))
 
 
 ## Out of the dark into the night.

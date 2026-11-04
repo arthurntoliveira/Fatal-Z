@@ -1,3 +1,4 @@
+class_name WeaponHolder
 extends Node2D
 ## Weapon handling, attached to the player's AimPivot (which rotates toward
 ## the cursor and mirrors when aiming left).
@@ -9,11 +10,18 @@ extends Node2D
 ## - reload: the gun tilts down and comes back with a "clack" kick.
 ## Effects (flash, light, tracers, casings, explosions) live in WeaponFX.
 ##
-## Controls: LMB shoot, R reload, mouse wheel or Q / E switch between the two
-## weapons carried (see give_weapon()).
+## Inventory (Zombies mode): the game starts with the Arsenal STARTER pistol;
+## wall weapons and the Mystery Box add guns (give_weapon()), up to
+## Arsenal.MAX_CARRIED, after that the gun in the hands is replaced. Every gun
+## has a magazine and a reserve (Arsenal.reserve_for()); reloading takes from
+## the reserve, and an empty reserve means no more shots until the ammo is
+## bought again or a MAX AMMO is picked up (refill(), refill_all()).
+##
+## Controls: LMB shoot, R reload, mouse wheel or Q / E switch between the
+## weapons carried.
 
 signal weapon_changed(data: Dictionary)
-signal ammo_changed(ammo: int, magazine: int)
+signal ammo_changed(ammo: int, magazine: int, reserve: int)
 signal reload_changed(reloading: bool)
 
 ## Extra multiplier on top of each gun's own scale (see WeaponCatalog "length").
@@ -26,13 +34,13 @@ signal reload_changed(reloading: bool)
 
 var data: Dictionary
 var index := 0
-## Weapons the player carries (catalog indices): the primary and the
-## secondary picked before the run (Unlocks loadout).
+## Weapons the player carries (catalog indices).
 var slots: Array[int] = []
 var slot := 0
 var reloading := false
 
 var _ammo := {}            # weapon index -> rounds in the magazine
+var _reserve := {}         # weapon index -> spare rounds
 var _cooldown := 0.0
 var _reload_left := 0.0
 var _reload_time := 1.0
@@ -43,7 +51,6 @@ var _t := 0.0
 var _bob := 0.0
 var _semi_buffer := 0.0
 var _pending_shell := -1.0
-var _press_time := -1.0      # Beat time of a trigger press still waiting to be judged
 var _shots_fired := 0
 var _hand_main: Sprite2D
 var _hand_support: Sprite2D
@@ -64,8 +71,7 @@ func _ready() -> void:
 	_hand_support = _make_hand(hand_tex)
 	_hand_main = _make_hand(hand_tex)
 	slots.clear()
-	slots.append(Unlocks.equipped("primary"))
-	slots.append(Unlocks.equipped("secondary"))
+	slots.append(Arsenal.STARTER)
 	slot = 0
 	equip(slots[slot])
 
@@ -89,7 +95,6 @@ func _process(delta: float) -> void:
 	_semi_buffer = maxf(_semi_buffer - delta, 0.0)
 	if Input.is_action_just_pressed(&"shoot"):
 		_semi_buffer = 0.15
-		_press_time = Beat.now()
 	_update_reload(delta)
 	_update_pending_shell(delta)
 
@@ -101,10 +106,8 @@ func _process(delta: float) -> void:
 		elif Input.is_action_just_pressed(&"shoot") or data.auto:
 			if Input.is_action_just_pressed(&"shoot"):
 				Sfx.play(&"empty", -4.0)
+				_semi_buffer = 0.0
 			reload()
-	# A press that did not turn into a shot (reloading, swapping) is not judged.
-	if _semi_buffer <= 0.0:
-		_press_time = -1.0
 	_animate(delta)
 
 
@@ -118,12 +121,60 @@ func switch_slot(step: int) -> void:
 	equip(slots[slot])
 
 
+## Adds a weapon with full ammo and takes it in hand. With the hands full,
+## the gun in the hands is dropped for it. Already carried: refills it.
+func give_weapon(i: int) -> void:
+	if has_weapon(i):
+		refill(i)
+		slot = slots.find(i)
+		equip(i)
+		return
+	if slots.size() < Arsenal.MAX_CARRIED:
+		slots.append(i)
+		slot = slots.size() - 1
+	else:
+		_ammo.erase(slots[slot])
+		_reserve.erase(slots[slot])
+		slots[slot] = i
+	_ammo.erase(i)
+	_reserve.erase(i)
+	equip(i)
+
+
+func has_weapon(i: int) -> bool:
+	return i in slots
+
+
+## Full magazine and reserve for a carried weapon.
+func refill(i: int) -> void:
+	if not has_weapon(i):
+		return
+	_ammo[i] = int(WeaponCatalog.get_weapon(i).mag)
+	_reserve[i] = Arsenal.reserve_for(i)
+	if i == index:
+		_cancel_reload()
+		ammo_changed.emit(_ammo[index], data.mag, _reserve[index])
+
+
+## MAX AMMO: every carried weapon full.
+func refill_all() -> void:
+	for i in slots:
+		refill(i)
+
+
+## True when a carried weapon has no ammo missing.
+func ammo_full(i: int) -> bool:
+	return has_weapon(i) and int(_ammo.get(i, 0)) >= int(WeaponCatalog.get_weapon(i).mag) \
+		and int(_reserve.get(i, 0)) >= Arsenal.reserve_for(i)
+
+
 func equip(i: int) -> void:
 	_cancel_reload()
 	index = posmod(i, WeaponCatalog.count())
 	data = WeaponCatalog.get_weapon(index)
 	if not _ammo.has(index):
 		_ammo[index] = data.mag
+		_reserve[index] = Arsenal.reserve_for(index)
 	gun.texture = data.texture
 	# Close to its native size the gun stays crisp like the rest of the pixel art;
 	# long guns are drawn much smaller than their art, so they need mipmaps
@@ -143,7 +194,7 @@ func equip(i: int) -> void:
 	_cooldown = 0.0
 	_pending_shell = -1.0
 	weapon_changed.emit(data)
-	ammo_changed.emit(_ammo[index], data.mag)
+	ammo_changed.emit(_ammo[index], data.mag, _reserve[index])
 
 
 ## Rounds left in the current magazine.
@@ -151,8 +202,13 @@ func current_ammo() -> int:
 	return int(_ammo.get(index, 0))
 
 
+## Spare rounds of the gun in the hands.
+func current_reserve() -> int:
+	return int(_reserve.get(index, 0))
+
+
 func reload() -> void:
-	if reloading or _ammo[index] >= data.mag:
+	if reloading or _ammo[index] >= data.mag or int(_reserve.get(index, 0)) <= 0:
 		return
 	reloading = true
 	_reload_time = data.reload * Game.perk_param("quick_hands", "reload_mult", 1.0)
@@ -175,12 +231,14 @@ func _update_reload(delta: float) -> void:
 	Cursor.set_reload_progress(1.0 - _reload_left / _reload_time)
 	if _reload_left <= 0.0:
 		reloading = false
-		_ammo[index] = data.mag
+		var take := mini(int(data.mag) - int(_ammo[index]), int(_reserve[index]))
+		_ammo[index] += take
+		_reserve[index] -= take
 		Cursor.set_reload_progress(-1.0)
 		_kick = 2.5      # magazine "clack"
 		Sfx.play(&"reload", -2.0, 1.1)
 		reload_changed.emit(false)
-		ammo_changed.emit(_ammo[index], data.mag)
+		ammo_changed.emit(_ammo[index], data.mag, _reserve[index])
 
 
 # --- Firing ------------------------------------------------------------------------------
@@ -193,36 +251,25 @@ func _fire() -> void:
 	# Bullets go where the aim line points (unless the cursor is on the gun).
 	var base := to_mouse.normalized() if to_mouse.length() > 40.0 else Vector2.from_angle(global_rotation)
 	var exclude: Array[RID] = [player.get_rid()]
-	# Rhythm: only the trigger press is judged (holding an automatic gun is not).
-	var grade := Beat.Grade.NONE
-	if _press_time >= 0.0:
-		# Slow guns count for the beats they cannot fire on (1 to 3 beats).
-		grade = Beat.judge(_press_time, clampf(1.0 / float(data.rate) / Beat.seconds_per_beat(), 1.0, 3.0))
-		_press_time = -1.0
-	var on_beat := grade == Beat.Grade.PERFECT or grade == Beat.Grade.GOOD
-	var tracer_width: float = data.tracer * (1.4 if on_beat else 1.0)
-	var glow := Frenzy.color().lerp(Color(1.0, 0.95, 0.85), 0.25) if on_beat else WeaponFX.TRACER_GLOW
+	var tracer_width: float = data.tracer
+	var glow := WeaponFX.TRACER_GLOW
 
 	match String(data.fire):
 		"hitscan":
 			for i in int(data.pellets):
 				var dir := base.rotated(deg_to_rad(randf_range(-0.5, 0.5) * data.spread))
 				var reach: float = data.range * (randf_range(0.8, 1.0) if data.pellets > 1 else 1.0)
-				_hitscan(from, dir, reach, _shot_damage(grade), grade, tracer_width, glow, exclude)
+				_hitscan(from, dir, reach, float(data.damage), tracer_width, glow, exclude)
 		"rocket":
-			WeaponFX.rocket(from, base, data.range, exclude, _shot_damage(grade))
+			WeaponFX.rocket(from, base, data.range, exclude, float(data.damage))
 		"grenade":
 			var target := from + to_mouse.limit_length(data.range)
-			WeaponFX.grenade(from, target, exclude, _shot_damage(grade))
+			WeaponFX.grenade(from, target, exclude, float(data.damage))
 
 	var big: bool = data.type in ["shotgun", "sawed_off", "sniper", "rocket", "revolver"]
 	var flash_size := gun_scale * clampf(data.scale * 1.4, 0.7, 1.1)
-	if on_beat:
-		flash_size *= 1.3 if grade == Beat.Grade.PERFECT else 1.15
 	WeaponFX.muzzle_flash(from, base.angle(), flash_size, big, muzzle)
-	Sfx.shot(String(data.type), on_beat)
-	if on_beat:
-		_on_beat_fx(grade, from, base)
+	Sfx.shot(String(data.type))
 	# Recoil: gun kicks back/up; heavy guns also push the player.
 	_kick = minf(_kick + data.kick, data.kick * 1.8)
 	_kick_rot = minf(_kick_rot + data.kick_rot * randf_range(0.8, 1.2), data.kick_rot * 2.0)
@@ -248,28 +295,16 @@ func _fire() -> void:
 		if data.type == "sawed_off" and _ammo[index] == 0:
 			for k in 2:
 				WeaponFX.casing(_port_position(), _eject_direction(), true)
-	ammo_changed.emit(_ammo[index], data.mag)
+	ammo_changed.emit(_ammo[index], data.mag, _reserve[index])
 	if _ammo[index] == 0:
 		get_tree().create_timer(0.25, false).timeout.connect(func() -> void:
 			if _ammo.get(index, 1) == 0:
 				reload())
 
 
-## Extra punch for a shot on the beat: sparks and light in the Frenzy color,
-## a small zoom punch, and a screen punch on a PERFECT at high tiers.
-func _on_beat_fx(grade: Beat.Grade, from: Vector2, dir: Vector2) -> void:
-	var perfect := grade == Beat.Grade.PERFECT
-	var tint := Frenzy.color()
-	WeaponFX.sparks(from, dir, 10 if perfect else 6, 280.0, 0.16, tint.lerp(Color.WHITE, 0.3))
-	WeaponFX.flash_light(from, 1.0, 2.2, tint, 0.12)
-	get_tree().call_group(&"player_camera", &"add_zoom_punch", 0.02 if perfect else 0.01)
-	if perfect and Frenzy.tier >= 3:
-		WeaponFX.screen_punch(0.12 + 0.04 * Frenzy.tier)
-
-
 ## One bullet: hurts the zombies on its way (up to the gun's pierce count,
 ## losing some damage through each) and stops at the first wall.
-func _hitscan(from: Vector2, dir: Vector2, reach: float, damage: float, grade: Beat.Grade,
+func _hitscan(from: Vector2, dir: Vector2, reach: float, damage: float,
 		width: float, glow: Color, exclude: Array[RID]) -> void:
 	# Accuracy counts bullets (each shotgun pellet is one).
 	if not Game.stats.is_empty():
@@ -287,19 +322,13 @@ func _hitscan(from: Vector2, dir: Vector2, reach: float, damage: float, grade: B
 			return
 		if pierced == 0 and not Game.stats.is_empty():
 			Game.stats.shots_hit += 1
-		hit.zombie.take_hit(damage, dir, hit.position, grade)
+		hit.zombie.take_hit(damage, dir, hit.position)
 		ignore.append(hit.rid)
 		pierced += 1
 		damage *= 0.7
 		if pierced >= int(data.pierce):
 			WeaponFX.tracer(from, hit.position, width, false, Vector2.ZERO, glow)
 			return
-
-
-## Damage of one bullet / blast: the gun, its arsenal power (starters are
-## weaker) and its on-beat bonus.
-func _shot_damage(grade: Beat.Grade) -> float:
-	return float(data.damage) * Game.weapon_power(index) * Game.weapon_beat_bonus(index, grade)
 
 
 func _update_pending_shell(delta: float) -> void:

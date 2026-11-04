@@ -12,9 +12,9 @@ class Beacon extends Node2D:
 	func _ready() -> void:
 		_light = PointLight2D.new()
 		_light.texture = WeaponFX.light_texture()
-		_light.texture_scale = 2.0
+		_light.texture_scale = 1.1
 		_light.color = Color(0.75, 0.9, 1.0)
-		_light.energy = 1.0
+		_light.energy = 0.5
 		var w := WeaponFX.world()
 		if w:
 			w.add_child(_light)
@@ -27,12 +27,12 @@ class Beacon extends Node2D:
 	func _process(delta: float) -> void:
 		_t += delta
 		if is_instance_valid(_light):
-			_light.energy = 0.8 + 0.4 * Beat.heartbeat()
+			_light.energy = 0.45 + 0.25 * Pulse.heartbeat()
 		queue_redraw()
 
 	func _draw() -> void:
 		var cell := PixelArt.FX_PIXEL
-		var hb := Beat.heartbeat()
+		var hb := Pulse.heartbeat()
 		for k in 120:
 			var f := float(k) / 120.0
 			var w := (10.0 - f * 6.0 + hb * 2.0)

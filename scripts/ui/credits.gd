@@ -4,10 +4,9 @@ extends MenuScreen
 const CREDITS := [
 	["GAME DESIGN AND DIRECTION", "Arthur Oliveira"],
 	["DEVELOPMENT", "Arthur Oliveira, with Claude (Anthropic)"],
-	["MUSIC", "Angels Caught Shoplifting  -  Anti Vocal"],
 	["FONT", "Jersey 10 by The Soft Type Project Authors (SIL Open Font License)"],
 	["ENGINE", "Godot Engine 4.7"],
-	["THANKS", "Everyone who plays to the beat"],
+	["THANKS", "Everyone who survives one more round"],
 ]
 
 

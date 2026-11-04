@@ -93,7 +93,6 @@ var _iframes := 0.0
 var _hurt_anim := 0.0
 var _slow := 1.0
 var _slow_time := 0.0
-var _ghost_color := Color.WHITE ## slide afterimage color from the scene (on-beat slides recolor it)
 
 
 func _ready() -> void:
@@ -111,7 +110,6 @@ func _ready() -> void:
 	camera.reset_smoothing()
 	sprite.play(&"idle")
 	_make_shadow()
-	_ghost_color = slide_fx.get(&"ghost_color")
 	sprite.frame_changed.connect(_on_sprite_frame_changed)
 	if not armed:
 		_disarm.call_deferred()
@@ -163,10 +161,6 @@ func _move_state(input: Vector2, delta: float) -> void:
 func _start_slide(direction: Vector2) -> void:
 	var chained := state == State.SLIDE
 	_iframes = maxf(_iframes, slide_iframes)
-	# Rhythm: a slide on the beat counts like an on-beat shot and burns hotter.
-	var grade := Beat.judge()
-	var on_beat := grade == Beat.Grade.PERFECT or grade == Beat.Grade.GOOD
-	slide_fx.set(&"ghost_color", Color(Frenzy.color().lerp(Color.WHITE, 0.15), 0.55) if on_beat else _ghost_color)
 	_slide_direction = direction
 	state = State.SLIDE
 	var start_speed := maxf(slide_speed, velocity.length())
@@ -181,13 +175,6 @@ func _start_slide(direction: Vector2) -> void:
 	# Camera pulls back a little while sliding (sense of speed) and kicks along.
 	camera.set(&"slide_zoom", -0.045)
 	get_tree().call_group(&"player_camera", &"add_kick", _slide_direction * 6.0)
-	if on_beat:
-		get_tree().call_group(&"player_camera", &"add_zoom_punch", 0.015)
-		if Game.has_perk("stage_dive"):
-			var r := Game.perk_param("stage_dive", "radius", 96.0)
-			get_tree().call_group(&"zombies", &"shove", global_position, r, Game.perk_param("stage_dive", "damage", 45.0))
-			WeaponFX.shockwave(global_position + Vector2(0, -4), r)
-		WeaponFX.sparks(global_position + Vector2(0, -4), -_slide_direction, 8, 200.0, 0.2, Frenzy.color())
 
 
 func _slide_state(delta: float) -> void:
@@ -301,7 +288,7 @@ func _face(x: float) -> float:
 func _disarm() -> void:
 	aim_pivot.visible = false
 	aim_pivot.process_mode = Node.PROCESS_MODE_DISABLED
-	for n in [^"AimLayer", ^"WeaponHUD", ^"FrenzyHUD"]:
+	for n in [^"AimLayer", ^"WeaponHUD"]:
 		var layer := get_node_or_null(n) as CanvasLayer
 		if layer:
 			layer.visible = false
@@ -329,7 +316,6 @@ func take_damage(amount: float, from_dir: Vector2, source := &"melee") -> bool:
 		get_tree().call_group(&"player_camera", &"add_kick", from_dir * 10.0)
 		WeaponFX.blood(global_position + Vector2(0, -22), from_dir, Color(0.62, 0.05, 0.05), 9)
 		WeaponFX.slash(global_position + Vector2(0, -24), from_dir)
-	Frenzy.hurt(amount / 25.0)
 	Sfx.play(&"hurt", -2.0 if source != &"acid" else -10.0)
 	health_changed.emit(health, max_health)
 	damaged.emit(amount)
@@ -338,7 +324,7 @@ func take_damage(amount: float, from_dir: Vector2, source := &"melee") -> bool:
 	return true
 
 
-## Health back (on-beat kills). Shows a small green flash on the body.
+## Health back. Shows a small green flash on the body.
 func heal(amount: float) -> void:
 	if state == State.DEAD or health >= max_health:
 		return

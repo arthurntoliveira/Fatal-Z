@@ -1,5 +1,6 @@
 extends CanvasLayer
-## Weapon HUD (bottom right): gun icon, name, ammo and the test controls.
+## Weapon HUD (bottom right): gun icon, name, ammo (magazine / reserve) and
+## the controls.
 ## Listens to the WeaponHolder signals.
 
 const BONE := Color(0.91, 0.86, 0.74)
@@ -29,7 +30,7 @@ func _ready() -> void:
 		holder.reload_changed.connect(_on_reload_changed)
 		if holder.data:
 			_on_weapon_changed(holder.data)
-			_on_ammo_changed(holder.current_ammo(), holder.data.mag)
+			_on_ammo_changed(holder.current_ammo(), holder.data.mag, holder.current_reserve())
 
 
 func _process(delta: float) -> void:
@@ -71,7 +72,7 @@ func _build() -> void:
 	_index = _label(20, BONE_DIM)
 	_box.add_child(_index)
 	var hint := _label(20, BONE_DIM)
-	hint.text = "LMB shoot  ·  SPACE slide  ·  RMB aim  ·  R reload  ·  Q / E switch  ·  ESC pause"
+	hint.text = "LMB shoot  ·  SPACE slide  ·  RMB aim  ·  R reload  ·  Q / E switch  ·  F buy  ·  ESC pause"
 	_box.add_child(hint)
 
 
@@ -116,10 +117,10 @@ func _on_weapon_changed(data: Dictionary) -> void:
 	_pop.tween_property(_icon, "modulate:a", 1.0, 0.12)
 
 
-func _on_ammo_changed(ammo: int, magazine: int) -> void:
+func _on_ammo_changed(ammo: int, magazine: int, reserve: int) -> void:
 	if _reloading:
 		return
-	_ammo.text = "%d / %d" % [ammo, magazine]
+	_ammo.text = "%d / %d" % [ammo, reserve] if ammo > 0 or reserve > 0 else "NO AMMO"
 	_ammo.label_settings.font_color = RUST if ammo == 0 else (Color(1.0, 0.85, 0.6) if ammo <= magazine / 4.0 else Color.WHITE)
 	# Each shot punches the counter; a full magazine (reload done) flashes it.
 	if ammo < _last_ammo:

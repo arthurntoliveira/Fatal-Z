@@ -1,15 +1,12 @@
 extends CanvasLayer
 ## Game crosshair (animated cursor), adapted from the prototype. Registered as
 ## the "Cursor" autoload: call Cursor.pulse() or Cursor.set_reload_progress(...).
-## It also carries the rhythm: beat marks (beat_marks.gd), a heartbeat bump on
-## every beat and a flash when an action is judged on beat.
 ##
 ## - Hides the system cursor and confines it to the window.
 ## - The animation plays once per pulse() (in the prototype: on every shot).
 ## - Reload ring around the crosshair (set_reload_progress).
 ## To change the crosshair: open scenes/ui/cursor.tscn and pick one in "crosshair".
 
-const BeatMarks := preload("res://scripts/ui/beat_marks.gd")
 const SHEET: Texture2D = preload("res://assets/ui/cursor/crosshairs.png")
 const FRAME_SIZE := Vector2i(64, 64)
 ## Frame count of each crosshair (one crosshair per sprite sheet row).
@@ -32,10 +29,7 @@ const FRAME_COUNTS: Array[int] = [3, 3, 6, 4, 5, 3, 4, 3, 5]
 
 var _reload_progress := -1.0 ## -1 = not reloading
 var _pop: Tween
-var _pop_scale := 1.0 ## shot kick, multiplied with the heartbeat bump
-var _flash := 0.0 ## on-beat flash (0..1)
-var _flash_color := Color.WHITE
-var _beat_marks: BeatMarks
+var _pop_scale := 1.0 ## shot kick
 
 @onready var sprite: AnimatedSprite2D = $Sprite
 @onready var reload_ring: Node2D = $ReloadRing
@@ -49,29 +43,16 @@ func _ready() -> void:
 	sprite.sprite_frames = _build_frames()
 	sprite.scale = Vector2.ONE * cursor_scale
 	sprite.animation_finished.connect(sprite.stop)
-	_beat_marks = BeatMarks.new()
-	_beat_marks.name = "BeatMarks"
-	_beat_marks.pixel = cursor_scale
-	add_child(_beat_marks)
-	move_child(_beat_marks, 0)
-	Beat.judged.connect(_on_judged)
 	reload_ring.draw.connect(_draw_reload_ring)
 	set_crosshair(crosshair)
 
 
-func _process(delta: float) -> void:
+func _process(_delta: float) -> void:
 	# Rounded to the pixel so the crosshair never blurs between two pixels.
 	var mouse := get_viewport().get_mouse_position().round()
-	sprite.position = mouse + _beat_marks.shake_offset()
+	sprite.position = mouse
 	reload_ring.position = mouse
-	_beat_marks.position = mouse
-	# Heartbeat: the crosshair beats with the music, harder on higher Frenzy tiers.
-	var bump := 1.0 + Beat.heartbeat() * lerpf(0.07, 0.14, Frenzy.level())
-	sprite.scale = Vector2.ONE * cursor_scale * _pop_scale * bump
-	# White crosshair, warmed by high tiers and flashed by on-beat actions.
-	_flash = maxf(_flash - delta * 5.0, 0.0)
-	var base := Color.WHITE.lerp(Frenzy.color(), 0.12 * maxi(Frenzy.tier - 1, 0))
-	sprite.modulate = base.lerp(_flash_color, _flash)
+	sprite.scale = Vector2.ONE * cursor_scale * _pop_scale
 
 
 ## Plays the crosshair animation once (call on every shot).
@@ -126,20 +107,6 @@ func set_crosshair(index: int) -> void:
 	if is_node_ready():
 		sprite.animation = _animation_name(crosshair)
 		sprite.stop()
-		# Beat marks frame the crosshair, whatever its size.
-		_beat_marks.set_target_radius(_half_width(crosshair) * cursor_scale)
-
-
-## Half width of a crosshair (its first frame), in art px from the frame center.
-func _half_width(row: int) -> float:
-	var img := SHEET.get_image()
-	if img.is_compressed():
-		img.decompress()
-	var used := img.get_region(Rect2i(Vector2i(0, row * FRAME_SIZE.y), FRAME_SIZE)).get_used_rect()
-	if used.size == Vector2i.ZERO:
-		return FRAME_SIZE.x / 4.0
-	var center := FRAME_SIZE.x / 2.0
-	return maxf(center - used.position.x, used.end.x - center)
 
 
 func _build_frames() -> SpriteFrames:
@@ -160,16 +127,3 @@ func _build_frames() -> SpriteFrames:
 
 func _animation_name(index: int) -> StringName:
 	return StringName("crosshair_%d" % index)
-
-
-func _on_judged(grade: Beat.Grade, _offset: float) -> void:
-	match grade:
-		Beat.Grade.PERFECT:
-			_flash = 1.0
-			_flash_color = Frenzy.color().lerp(Color(1.0, 0.95, 0.8), 0.4) * 1.3
-		Beat.Grade.GOOD:
-			_flash = 0.7
-			_flash_color = Frenzy.color()
-		Beat.Grade.MISS:
-			_flash = 0.8
-			_flash_color = Color(0.45, 0.43, 0.42)

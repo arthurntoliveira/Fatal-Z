@@ -14,7 +14,7 @@ const WORLD_MASK := 1
 ## Zombie hurtboxes (Area2D, see zombie.gd).
 const ENEMY_MASK := 4
 const MAX_SPLATS := 90
-## Default tracer glow (on-beat shots use the Frenzy color instead).
+## Default tracer glow.
 const TRACER_GLOW := Color(1.0, 0.7, 0.3)
 
 var overlay: CanvasLayer
@@ -277,7 +277,7 @@ func sparks(pos: Vector2, dir: Vector2, amount: int, speed: float, life: float, 
 	overlay.add_child(sp)
 
 
-## Expanding pixel ring (slams, shoves).
+## Expanding pixel ring (slams).
 func shockwave(pos: Vector2, radius: float) -> void:
 	var ring := Shockwave.new()
 	ring.position = pos
@@ -288,8 +288,8 @@ func shockwave(pos: Vector2, radius: float) -> void:
 
 ## Floating damage number over a target (world position). Hits on the same
 ## target within a moment add up (a shotgun blast shows one number).
-func damage_number(pos: Vector2, amount: float, perfect: bool, key: int) -> void:
-	_numbers.add(pos, amount, perfect, key)
+func damage_number(pos: Vector2, amount: float, big: bool, key: int) -> void:
+	_numbers.add(pos, amount, big, key)
 
 
 ## Screen punch: chromatic aberration burst (0..1) + optional additive flash.
@@ -853,24 +853,24 @@ class Slash extends Node2D:
 
 
 ## Damage numbers drawn in screen space (crisp pixel font at any zoom): they
-## pop, rise and fade; PERFECT hits are gold and bigger.
+## pop, rise and fade; killing hits are gold and bigger.
 class DamageNumbers extends Node2D:
 	const LIFE := 0.65
 	const MERGE := 0.12
-	var _items: Array = []   # [world pos, amount, perfect, key, age]
+	var _items: Array = []   # [world pos, amount, big, key, age]
 	var _font: Font
 
 	func _ready() -> void:
 		_font = load("res://assets/fonts/Jersey10-Regular.ttf")
 
-	func add(pos: Vector2, amount: float, perfect: bool, key: int) -> void:
+	func add(pos: Vector2, amount: float, big: bool, key: int) -> void:
 		for it in _items:
 			if it[3] == key and it[4] < MERGE:
 				it[1] += amount
-				it[2] = it[2] or perfect
+				it[2] = it[2] or big
 				it[4] = 0.0
 				return
-		_items.append([pos + Vector2(randf_range(-6.0, 6.0), 0.0), amount, perfect, key, 0.0])
+		_items.append([pos + Vector2(randf_range(-6.0, 6.0), 0.0), amount, big, key, 0.0])
 		if _items.size() > 40:
 			_items.pop_front()
 
@@ -884,8 +884,8 @@ class DamageNumbers extends Node2D:
 		var xf := get_viewport().get_canvas_transform()
 		for it in _items:
 			var k: float = it[4] / LIFE
-			var perfect: bool = it[2]
-			var size := 30 if perfect else 20
+			var big: bool = it[2]
+			var size := 30 if big else 20
 			var pop := 1.0 + 0.5 * maxf(0.0, 1.0 - it[4] / 0.08)
 			var text := str(roundi(it[1]))
 			var screen: Vector2 = xf * (it[0] as Vector2) - Vector2(0, 26.0 * k)
@@ -893,6 +893,6 @@ class DamageNumbers extends Node2D:
 			var w := _font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 			var p := (screen - Vector2(w / 2.0, 0)).round()
 			var a := 1.0 - maxf(k - 0.6, 0.0) / 0.4
-			var col := Color(1.0, 0.82, 0.35, a) if perfect else Color(0.95, 0.92, 0.85, a)
+			var col := Color(1.0, 0.82, 0.35, a) if big else Color(0.95, 0.92, 0.85, a)
 			draw_string_outline(_font, p, text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 5, Color(0.02, 0.02, 0.04, a))
 			draw_string(_font, p, text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col)
