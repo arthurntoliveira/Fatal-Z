@@ -2,7 +2,7 @@
 class_name PerkSpot
 extends Marker2D
 ## A perk machine in the city (the black soda machine with a colored glow).
-## Perks are equipped before a run now (see Arsenal), so the machines are set
+## The perk machines are not in the game yet (see Perks), so for now they are set
 ## dressing: they light up the street corners. The marker keeps its id and
 ## name for level design.
 

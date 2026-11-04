@@ -2,11 +2,11 @@ class_name MenuScreen
 extends Control
 ## Base of every menu screen, so they all look and behave the same:
 ##
-## - Background: near-black, edges that pulse red with the beat (dithered
-##   shader), falling ash and a heart monitor trace whose spike lands on every
-##   beat. The music of the selected stage plays as a preview.
-## - Header: title + subtitle on the left; player name and Fragments on the
-##   right.
+## - Background: near-black, edges that pulse red with a heartbeat (dithered
+##   shader), falling ash and a heart monitor trace (Pulse: a fixed heart
+##   rate, purely visual).
+## - Header: title + subtitle on the left; the player (account) name and the
+##   best round on the right.
 ## - A list of rows (left) and a detail panel (right).
 ## - Controls: W/S or arrows choose a row, A/D or arrows change its value,
 ##   Enter / F accepts, Esc or right click goes back. Mouse: hover selects,
@@ -43,23 +43,19 @@ var _leaving := false
 
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
-	Frenzy.reset()
 	_build_background()
 	_build_layout()
 	_setup()
 	_rebuild_rows()
 	_refresh()
-	_play_music()
-	if not Beat.song_finished.is_connected(_play_music):
-		Beat.song_finished.connect(_play_music)
 	fade(1.0, 0.0, 0.5)
 
 
 func _process(_delta: float) -> void:
 	_ecg.queue_redraw()
-	_pulse_mat.set_shader_parameter(&"intensity", 0.08 + 0.2 * Beat.heartbeat())
+	_pulse_mat.set_shader_parameter(&"intensity", 0.08 + 0.2 * Pulse.heartbeat())
 	for i in _keys.size():
-		var s := 1.0 + (0.04 * Beat.heartbeat() if i == row else 0.0)
+		var s := 1.0 + (0.04 * Pulse.heartbeat() if i == row else 0.0)
 		_keys[i].scale = Vector2(s, s)
 
 
@@ -133,11 +129,6 @@ func _refresh_detail() -> void:
 	pass
 
 
-## Song preview of the screen (the selected stage by default).
-func _menu_song() -> Dictionary:
-	return Game.song()
-
-
 # --- Helpers for screens -----------------------------------------------------------
 
 func set_header(title: String, subtitle: String, hint: String) -> void:
@@ -182,7 +173,8 @@ func _rebuild_rows() -> void:
 
 
 func _refresh() -> void:
-	_profile.text = "%s\n%d  %s" % [String(Save.data.player_name).to_upper(), Currency.balance(), Currency.NAME]
+	var best := int(Save.data.lifetime.best_round)
+	_profile.text = String(Save.data.player_name).to_upper() + ("\nBEST ROUND  %d" % best if best > 0 else "")
 	for i in _keys.size():
 		var on := i == row
 		var value := _row_value(i)
@@ -394,23 +386,12 @@ func show_panel(on: bool) -> void:
 	_panel.visible = on
 
 
-func _play_music() -> void:
-	if _leaving:
-		return
-	var s := _menu_song()
-	if s.is_empty():
-		return
-	if Beat.is_playing_song() and Beat.current_song_id() == String(s.id):
-		return
-	Beat.start_song(s, clampf(float(s.preview), 0.0, maxf(float(s.length) - 5.0, 0.0)), -6.0, true)
-
-
-## Heart monitor across the bottom of the screen, its spike on every beat.
+## Heart monitor across the bottom of the screen, its spike on every heartbeat.
 func _draw_ecg() -> void:
 	var w := size.x
 	var mid := 610.0
-	var spb := Beat.seconds_per_beat()
-	var now := Beat.now()
+	var spb := Pulse.period()
+	var now := Pulse.now()
 	var cell := 4.0
 	var steps := int(w / cell)
 	var dt := spb * 6.0 / steps
@@ -427,6 +408,16 @@ func _draw_ecg() -> void:
 			_ecg.draw_line(prev, p, Color(BLOOD, a * 0.35), cell * 3.0)
 			_ecg.draw_line(prev, p, Color(BLOOD.lerp(BONE, 0.3), a), cell)
 		prev = p
-	var hb := Beat.heartbeat()
+	var hb := Pulse.heartbeat()
 	var s := cell * 2.0 + roundf(hb * 2.0) * cell
 	_ecg.draw_rect(Rect2(prev - Vector2(s, s) / 2.0, Vector2(s, s)), BONE.lerp(Color.WHITE, hb))
+
+
+## 12345 -> "12,345".
+static func thousands(n: int) -> String:
+	var s := str(absi(n))
+	var out := ""
+	while s.length() > 3:
+		out = "," + s.right(3) + out
+		s = s.left(s.length() - 3)
+	return ("-" if n < 0 else "") + s + out

@@ -1,57 +1,78 @@
 extends CanvasLayer
-## Run HUD.
+## Game HUD of the Zombies mode.
 ##
-## - Top left: the stage, the song (artist, difficulty, current section), the
-##   stage bar (progress along the song up to the boss, then the boss) and
-##   the score, which pops with "+N".
-## - Center: the title card, section / director notices and the end banner.
-## - Health: a pixel heart that beats with the music and a bar (longer with
-##   THICK SKIN) with a white trail showing the damage just taken.
-## - Edge markers for nearby zombies off screen, colored by kind.
-## - The boss health bar during the boss fight.
+## - Top left: the round (chalk tally marks for rounds 1 to 5, then the
+##   number, in blood red; it blinks between rounds), the area the player is
+##   in (or the map), difficulty and
+##   zombies left, the health bar with a beating pixel heart (Pulse), the
+##   points (the money: "+N" when earned, "-N" when spent) and the
+##   score.
+## - Bottom center: what F does right now (buy a wall weapon, roll the box,
+##   take a gun) with its price (gold when affordable, red when not), and the
+##   timed power-ups running (INSTA-KILL, DOUBLE POINTS) with their seconds.
+## - Center: the round callouts, director notices and the game over banner.
+## - Edge markers for nearby zombies off screen (colored by kind) and for the
+##   Mystery Box, plus a small arrow around the player pointing to the box.
+## - The mini-boss health bar while it is alive.
 ## - The screen edges bleed as health drops; at low health they throb with the
 ##   beat ("every beat is your last").
-## - When the run ends (boss down or death) a banner shows, then the results
-##   screen opens.
+## - When the player dies, GAME OVER shows, then the results screen opens.
+## - Pause menu (Esc): resume, restart, quit to menu.
 
 const INK := Color(0.02, 0.02, 0.04, 0.9)
 const BLOOD := Color(0.74, 0.08, 0.06)
 const BONE := Color(0.91, 0.86, 0.74)
 const BONE_DIM := Color(0.58, 0.55, 0.49)
 const RUST := Color(0.86, 0.47, 0.18)
+const GOLD := Color(1.0, 0.8, 0.4)
 const DAMAGE_LAYER := 5
-const CALLOUTS := {"chorus": "CHORUS", "drop": "DROP", "breakdown": "BREAKDOWN"}
-## Seconds (real time) between the end of the run and the results screen.
-const RESULTS_DELAY := 3.2
+## Seconds (real time) between the death and the results screen.
+const RESULTS_DELAY := 4.2
+## Arrow around the player pointing to the Mystery Box when it is off screen:
+## distance from the player (screen px) and height of the player's center
+## above their feet (world px).
+const BOX_ARROW_RADIUS := 58.0
+const BOX_ARROW_LIFT := 18.0
+const HEART := [".XX.XX.", "XXXXXXX", "XXXXXXX", ".XXXXX.", "..XXX..", "...X..."]
+const EDGE_COLORS := {"walker": Color(0.75, 0.72, 0.66), "leaper": Color(1.0, 0.74, 0.32),
+	"spitter": Color(0.7, 0.85, 0.25), "tank": Color(0.92, 0.25, 0.15), "boss": Color(0.92, 0.12, 0.1)}
 
-@export var director_path: NodePath = ^"../StageDirector"
+@export var director_path: NodePath = ^"../RoundDirector"
+@export var interactor_path: NodePath = ^"../Interactor"
 @export var bar_width: float = 280.0
 
-var _director: StageDirector
+var _director: RoundDirector
+var _interactor: Interactor
 var _player: Player
-var _stage_label: Label
-var _artist: Label
-var _bar: Control
+var _round_box: Control
+var _round_number: Label
+var _info: Label
 var _points_label: Label
 var _points_pop: Label
+var _score_label: Label
 var _callout: Label
 var _callout_sub: Label
 var _notice: Label
+var _prompt_box: HBoxContainer
+var _prompt_text: Label
+var _prompt_price: Label
+var _power_label: Label
 var _boss_box: VBoxContainer
-var _boss_name: Label
 var _boss_bar: Control
 var _boss: Zombie
 var _damage_mat: ShaderMaterial
 var _damage_rect: ColorRect
 var _shade: ColorRect
+var _flash_rect: ColorRect
 var _health_bar: Control
 var _edge: Control
 var _trail := 1.0
-const HEART := [".XX.XX.", "XXXXXXX", "XXXXXXX", ".XXXXX.", "..XXX..", "...X..."]
-const EDGE_COLORS := {"walker": Color(0.75, 0.72, 0.66), "leaper": Color(1.0, 0.74, 0.32),
-	"spitter": Color(0.7, 0.85, 0.25), "tank": Color(0.92, 0.25, 0.15), "boss": Color(0.92, 0.12, 0.1)}
 var _hit_flash := 0.0
 var _over := false
+var _round := 0
+var _between := true
+var _t := 0.0
+var _shake := 0.0
 var _pop_tween: Tween
 var _callout_tween: Tween
 var _notice_tween: Tween
@@ -62,32 +83,41 @@ func _ready() -> void:
 	_build_damage_layer()
 	# Keeps working while the game is paused (the pause menu lives here).
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	_director = get_node_or_null(director_path) as StageDirector
-	var stage := Game.stage
-	var song := stage.song()
-	_stage_label.text = stage.title
-	_artist.text = "%s  -  %s   ·   %s" % [String(song.title).to_upper(), song.artist, Game.difficulty_data().name]
-	_boss_name.text = stage.boss_name
+	_director = get_node_or_null(director_path) as RoundDirector
+	_interactor = get_node_or_null(interactor_path) as Interactor
 	if _director:
-		_director.section_started.connect(_on_section_started)
+		_director.round_started.connect(_on_round_started)
+		_director.round_ended.connect(_on_round_ended)
 		_director.points_changed.connect(_on_points_changed)
 		_director.boss_spawned.connect(_on_boss_spawned)
 		_director.notice.connect(_show_notice)
-		_director.run_finished.connect(_on_run_finished)
+		_director.power_up_started.connect(_on_power_up)
+		_director.purchase_failed.connect(func() -> void: _shake = 1.0)
+		_director.game_over.connect(_on_game_over)
 	await get_tree().process_frame
 	_player = get_tree().get_first_node_in_group(&"player") as Player
 	if _player:
 		_player.damaged.connect(func(_a: float) -> void: _hit_flash = 1.0)
-	_show_callout(stage.title, BONE, stage.subtitle.to_upper())
+	_show_callout(Game.map.title, BONE, Game.map.subtitle.to_upper())
 
 
 func _process(delta: float) -> void:
+	_t += delta
 	_hit_flash = maxf(_hit_flash - delta * 2.5, 0.0)
-	_bar.queue_redraw()
+	_shake = maxf(_shake - delta * 3.0, 0.0)
+	_flash_rect.color.a = maxf(_flash_rect.color.a - delta * 1.5, 0.0)
 	_health_bar.queue_redraw()
 	_edge.queue_redraw()
+	_round_box.queue_redraw()
+	_update_round_label()
+	_update_info()
+	_update_prompt()
+	_update_power_ups()
+	_points_label.position.x = sin(_t * 60.0) * 6.0 * _shake
+	_points_label.label_settings.font_color = BONE.lerp(BLOOD, minf(_shake * 2.0, 1.0))
 	if _player:
-		_trail = move_toward(_trail, _player.health / _player.max_health, delta * 0.35) if _trail > _player.health / _player.max_health else _player.health / _player.max_health
+		var k := _player.health / _player.max_health
+		_trail = move_toward(_trail, k, delta * 0.35) if _trail > k else k
 	_boss_box.visible = is_instance_valid(_boss) and _boss.state != Zombie.State.DEAD and not _over
 	if _boss_box.visible:
 		_boss_bar.queue_redraw()
@@ -96,7 +126,7 @@ func _process(delta: float) -> void:
 		missing = 1.0 - _player.health / _player.max_health
 	var amount := pow(missing, 0.8) * 0.7 + _hit_flash * 0.35
 	if _player and not _player.is_dead() and missing > 0.6:
-		amount += Beat.heartbeat() * 0.25
+		amount += Pulse.heartbeat() * 0.25
 	if _player and _player.is_dead():
 		amount = 0.75
 	_damage_mat.set_shader_parameter(&"intensity", clampf(amount, 0.0, 1.0))
@@ -112,19 +142,20 @@ func _build() -> void:
 	add_child(root)
 
 	var box := VBoxContainer.new()
-	box.position = Vector2(28, 16)
+	box.position = Vector2(28, 12)
 	box.add_theme_constant_override("separation", 2)
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(box)
-	_stage_label = _label(30, BONE)
-	box.add_child(_stage_label)
-	_artist = _label(20, BONE_DIM)
-	box.add_child(_artist)
-	_bar = Control.new()
-	_bar.custom_minimum_size = Vector2(bar_width, 24)
-	_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_bar.draw.connect(_draw_bar)
-	box.add_child(_bar)
+	_round_box = Control.new()
+	_round_box.custom_minimum_size = Vector2(bar_width, 72)
+	_round_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_round_box.draw.connect(_draw_round)
+	box.add_child(_round_box)
+	_round_number = _label(80, BLOOD)
+	_round_number.position = Vector2(0, -14)
+	_round_box.add_child(_round_number)
+	_info = _label(20, BONE_DIM)
+	box.add_child(_info)
 	_health_bar = Control.new()
 	_health_bar.custom_minimum_size = Vector2(bar_width, 24)
 	_health_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -134,26 +165,32 @@ func _build() -> void:
 	row.add_theme_constant_override("separation", 8)
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	box.add_child(row)
+	var holder := Control.new()
+	holder.custom_minimum_size = Vector2(130, 44)
+	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(holder)
 	_points_label = _label(40, BONE)
 	_points_label.text = "0"
-	row.add_child(_points_label)
-	_points_pop = _label(30, Color(1.0, 0.8, 0.4))
+	holder.add_child(_points_label)
+	_points_pop = _label(30, GOLD)
 	_points_pop.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_points_pop.modulate.a = 0.0
 	row.add_child(_points_pop)
+	_score_label = _label(20, BONE_DIM)
+	box.add_child(_score_label)
 
 	_boss_box = VBoxContainer.new()
-	_boss_box.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	_boss_box.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	_boss_box.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_boss_box.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	_boss_box.offset_bottom = -34
+	_boss_box.offset_top = 18
 	_boss_box.alignment = BoxContainer.ALIGNMENT_CENTER
 	_boss_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_boss_box.visible = false
 	root.add_child(_boss_box)
-	_boss_name = _label(40, BLOOD)
-	_boss_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_boss_box.add_child(_boss_name)
+	var boss_name := _label(40, BLOOD)
+	boss_name.text = "THE HEADLINER"
+	boss_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_boss_box.add_child(boss_name)
 	_boss_bar = Control.new()
 	_boss_bar.custom_minimum_size = Vector2(520, 16)
 	_boss_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -175,21 +212,46 @@ func _build() -> void:
 	_callout_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_callout_sub.modulate.a = 0.0
 	center.add_child(_callout_sub)
-	# Notices and hints sit low on the screen, away from the action in the middle.
+
+	# Bottom center: notices, the timed power-ups and the F prompt.
+	var bottom := VBoxContainer.new()
+	bottom.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	bottom.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	bottom.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	bottom.offset_bottom = -150
+	bottom.alignment = BoxContainer.ALIGNMENT_END
+	bottom.add_theme_constant_override("separation", 6)
+	bottom.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(bottom)
 	_notice = _label(30, BONE)
 	_notice.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_notice.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	_notice.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_notice.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	_notice.offset_bottom = -112
 	_notice.modulate.a = 0.0
-	root.add_child(_notice)
+	bottom.add_child(_notice)
+	_power_label = _label(30, PowerUp.COLOR)
+	_power_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	bottom.add_child(_power_label)
+	_prompt_box = HBoxContainer.new()
+	_prompt_box.alignment = BoxContainer.ALIGNMENT_CENTER
+	_prompt_box.add_theme_constant_override("separation", 14)
+	_prompt_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bottom.add_child(_prompt_box)
+	_prompt_text = _label(30, BONE)
+	_prompt_box.add_child(_prompt_text)
+	_prompt_price = _label(30, GOLD)
+	_prompt_box.add_child(_prompt_price)
 
 	_edge = Control.new()
 	_edge.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_edge.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_edge.draw.connect(_draw_edge)
 	root.add_child(_edge)
+
+	_flash_rect = ColorRect.new()
+	_flash_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_flash_rect.color = Color(1.0, 0.97, 0.9, 0.0)
+	_flash_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(_flash_rect)
+	root.move_child(_flash_rect, 0)
 
 	_shade = ColorRect.new()
 	_shade.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -200,10 +262,10 @@ func _build() -> void:
 
 
 func _build_damage_layer() -> void:
-	var layer := CanvasLayer.new()
-	layer.name = "DamageVignette"
-	layer.layer = DAMAGE_LAYER
-	add_child(layer)
+	var vignette := CanvasLayer.new()
+	vignette.name = "DamageVignette"
+	vignette.layer = DAMAGE_LAYER
+	add_child(vignette)
 	_damage_rect = ColorRect.new()
 	_damage_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_damage_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -213,7 +275,7 @@ func _build_damage_layer() -> void:
 	_damage_mat.set_shader_parameter(&"inner", 0.42)
 	_damage_rect.material = _damage_mat
 	_damage_rect.visible = false
-	layer.add_child(_damage_rect)
+	vignette.add_child(_damage_rect)
 
 
 func _label(size: int, color: Color) -> Label:
@@ -228,48 +290,89 @@ func _label(size: int, color: Color) -> Label:
 	return l
 
 
-# --- Stage bar -------------------------------------------------------------------
+# --- Round ----------------------------------------------------------------------
 
-## Pixel bar: the song sections up to the boss as ticks (mini-boss sections in
-## rust), the part already played in bone, a red skull block at the end for
-## the boss, and a playhead that beats with the music.
-func _draw_bar() -> void:
-	if _director == null:
+## Rounds 1 to 5: chalk tally marks (the fifth one slashes the other four).
+## From round 6 on: the number. Between rounds it blinks.
+func _draw_round() -> void:
+	if _round < 1 or _round > 5:
 		return
-	var w := bar_width - 20.0
-	var y := 10.0
-	var h := 6.0
-	var boss_t := maxf(_director.boss_time(), 1.0)
-	_bar.draw_rect(Rect2(-2, y - 2, w + 4, h + 4), INK)
-	_bar.draw_rect(Rect2(0, y, w, h), Color(BONE_DIM, 0.22))
-	var k := clampf(_director.progress() / 0.85, 0.0, 1.0)
-	_bar.draw_rect(Rect2(0, y, roundf(w * k / 2.0) * 2.0, h), Color(BONE, 0.85))
-	for s in _director.song.sections:
-		var x := roundf(w * float(s.start) / boss_t / 2.0) * 2.0
-		if x <= 0.0 or x >= w:
-			continue
-		var mini: bool = _director.stage.encounter(String(s.name)).get("mini_boss", false)
-		_bar.draw_rect(Rect2(x - 1, y - (3 if mini else 0), 2, h + (6 if mini else 0)), RUST if mini else INK)
-	# Boss block.
-	var boss_on := _director.phase == StageDirector.Phase.BOSS or _director.phase == StageDirector.Phase.OVER
-	_bar.draw_rect(Rect2(w + 4, y - 4, 14, h + 8), INK)
-	_bar.draw_rect(Rect2(w + 6, y - 2, 10, h + 4), BLOOD.lerp(Color.WHITE, Beat.heartbeat() * 0.4) if boss_on else Color(BLOOD, 0.5))
-	if not _over:
-		var pulse := Beat.heartbeat()
-		var s := 6.0 + roundf(pulse * 2.0) * 2.0
-		var head := Vector2(roundf(w * k / 2.0) * 2.0, y + h / 2.0)
-		_bar.draw_rect(Rect2(head - Vector2(s, s) / 2.0 - Vector2(2, 2), Vector2(s + 4, s + 4)), INK)
-		_bar.draw_rect(Rect2(head - Vector2(s, s) / 2.0, Vector2(s, s)), BONE.lerp(Color.WHITE, pulse * 0.5))
+	var col := _round_color()
+	var cell := 4.0
+	for i in mini(_round, 4):
+		var x := 6.0 + i * 22.0
+		for k in 14:
+			var wob := roundf(sin(k * 1.7 + i * 3.1) * 0.6)
+			var p := Vector2(x + wob * cell * 0.5 + k * 0.35 * cell * 0.25, 6.0 + k * cell)
+			_round_box.draw_rect(Rect2(p - Vector2(2, 2), Vector2(cell + 4, cell + 4)), INK)
+	for i in mini(_round, 4):
+		var x := 6.0 + i * 22.0
+		for k in 14:
+			var wob := roundf(sin(k * 1.7 + i * 3.1) * 0.6)
+			var p := Vector2(x + wob * cell * 0.5 + k * 0.35 * cell * 0.25, 6.0 + k * cell)
+			_round_box.draw_rect(Rect2(p, Vector2(cell, cell)), col)
+	if _round == 5:
+		for k in 24:
+			var p := Vector2(-4.0 + k * cell * 1.15, 50.0 - k * cell * 0.4).round()
+			_round_box.draw_rect(Rect2(p - Vector2(2, 2), Vector2(cell + 4, cell + 4)), INK)
+		for k in 24:
+			var p := Vector2(-4.0 + k * cell * 1.15, 50.0 - k * cell * 0.4).round()
+			_round_box.draw_rect(Rect2(p, Vector2(cell, cell)), col)
 
 
-## Pixel heart + health bar. The heart beats with the music, faster and redder
+func _round_color() -> Color:
+	if _between and _round > 0 and not _over:
+		# Blinks white between rounds, like chalk being rubbed out.
+		return BLOOD.lerp(BONE, 0.5 + 0.5 * sin(_t * 6.0))
+	return BLOOD.lerp(Color(1.0, 0.3, 0.25), Pulse.heartbeat() * 0.3)
+
+
+func _update_round_label() -> void:
+	_round_number.visible = _round > 5
+	if _round > 5:
+		_round_number.text = str(_round)
+		_round_number.label_settings.font_color = _round_color()
+
+
+func _update_info() -> void:
+	var parts := [Game.map.title, Game.difficulty_data().name]
+	var areas := get_tree().get_first_node_in_group(&"map_areas") as MapAreas
+	if areas and _player:
+		var here := areas.area_at(_player.global_position)
+		if not here.is_empty():
+			parts[0] = String(here.get("name", parts[0]))
+	if _director and _director.phase == RoundDirector.Phase.ROUND:
+		parts.append("ZOMBIES LEFT %d" % _director.remaining())
+	elif _director and _director.phase == RoundDirector.Phase.BREAK:
+		parts.append("NEXT ROUND")
+	_info.text = "   ·   ".join(parts)
+	_score_label.text = "SCORE  %s" % _thousands(int(Game.stats.get("score", 0)))
+
+
+func _on_round_started(n: int) -> void:
+	_round = n
+	_between = false
+	if Rounds.is_boss_round(n):
+		_show_callout("ROUND %d" % n, BLOOD, "THE HEADLINER IS ON TONIGHT")
+	else:
+		_show_callout("ROUND %d" % n, BLOOD, "")
+
+
+func _on_round_ended(n: int) -> void:
+	_between = true
+	_show_notice("ROUND %d SURVIVED" % n, BONE)
+
+
+# --- Health -----------------------------------------------------------------------
+
+## Pixel heart + health bar. The heart beats (Pulse), redder
 ## when health is low.
 func _draw_health() -> void:
 	if _player == null:
 		return
 	var k := clampf(_player.health / _player.max_health, 0.0, 1.0)
 	var low := k < 0.35
-	var hb := Beat.heartbeat()
+	var hb := Pulse.heartbeat()
 	var cell := 2.0 + (2.0 if hb > 0.5 and (low or hb > 0.85) else 0.0)
 	var heart_c := BLOOD.lerp(Color(1.0, 0.35, 0.3), hb * (1.0 if low else 0.4))
 	var origin := Vector2(10, 12) - Vector2(3.5, 3.0) * cell
@@ -295,7 +398,10 @@ func _draw_health() -> void:
 		_health_bar.draw_rect(Rect2(x0 + roundf(w * i * 25.0 / _player.max_health), y, 2, h), Color(INK, 0.7))
 
 
-## Markers on the screen edge for zombies close by but off screen.
+# --- Edge markers -------------------------------------------------------------------
+
+## Markers on the screen edge for zombies close by but off screen, and for
+## the Mystery Box wherever it is.
 func _draw_edge() -> void:
 	if _player == null or _over:
 		return
@@ -313,22 +419,48 @@ func _draw_edge() -> void:
 		var sp: Vector2 = xf * (zn.global_position + Vector2(0, -20))
 		if view.has_point(sp):
 			continue
+		var p := _edge_point(sp, inner, center)
 		var dir := (sp - center).normalized()
-		var t := INF
-		if dir.x != 0.0:
-			t = minf(t, ((inner.end.x if dir.x > 0.0 else inner.position.x) - center.x) / dir.x)
-		if dir.y != 0.0:
-			t = minf(t, ((inner.end.y if dir.y > 0.0 else inner.position.y) - center.y) / dir.y)
-		var p := (center + dir * t).round()
-		var big := zn.kind == "tank" or zn.kind == "boss" or zn.boss
+		var big := zn.kind == "tank" or zn.kind == "boss"
 		var s := (12.0 if big else 8.0) * (1.0 + 0.6 * (1.0 - d / 760.0))
-		var side := dir.orthogonal()
 		var col: Color = EDGE_COLORS.get(zn.kind, BONE)
 		col.a = lerpf(0.9, 0.35, d / 760.0)
-		var tri := PackedVector2Array([p + dir * s, p - dir * s * 0.5 + side * s * 0.7, p - dir * s * 0.5 - side * s * 0.7])
-		var out := PackedVector2Array([p + dir * (s + 4.0), p - dir * (s * 0.5 + 3.0) + side * (s * 0.7 + 4.0), p - dir * (s * 0.5 + 3.0) - side * (s * 0.7 + 4.0)])
-		_edge.draw_colored_polygon(out, Color(INK, col.a))
-		_edge.draw_colored_polygon(tri, col)
+		_arrow(p, dir, s, col)
+	var box := get_tree().get_first_node_in_group(&"mystery_box") as MysteryBox
+	if box and box.visible and box.state != MysteryBox.State.AWAY:
+		var sp: Vector2 = xf * (box.global_position + Vector2(0, -24))
+		if not view.has_point(sp):
+			var p := _edge_point(sp, inner, center)
+			var col := Color(MysteryBox.PAINT, 0.6 + 0.4 * Pulse.heartbeat())
+			# A small arrow circling the player points the way to the box.
+			var me: Vector2 = xf * (_player.global_position + Vector2(0, -BOX_ARROW_LIFT))
+			var to_box := (sp - me).normalized()
+			_arrow((me + to_box * BOX_ARROW_RADIUS).round(), to_box, 6.0, Color(MysteryBox.PAINT, 0.55 + 0.35 * Pulse.heartbeat()))
+			_edge.draw_rect(Rect2(p - Vector2(11, 11), Vector2(22, 22)), INK)
+			_edge.draw_rect(Rect2(p - Vector2(8, 8), Vector2(16, 16)), Color(0.05, 0.12, 0.12, 0.9))
+			var glyph := MysteryBox.GLYPH
+			for y in glyph.size():
+				for x in 5:
+					if glyph[y][x] == "#":
+						_edge.draw_rect(Rect2(p + Vector2(x * 2 - 5, y * 2 - 7), Vector2(2, 2)), col)
+
+
+func _edge_point(sp: Vector2, inner: Rect2, center: Vector2) -> Vector2:
+	var dir := (sp - center).normalized()
+	var t := INF
+	if dir.x != 0.0:
+		t = minf(t, ((inner.end.x if dir.x > 0.0 else inner.position.x) - center.x) / dir.x)
+	if dir.y != 0.0:
+		t = minf(t, ((inner.end.y if dir.y > 0.0 else inner.position.y) - center.y) / dir.y)
+	return (center + dir * t).round()
+
+
+func _arrow(p: Vector2, dir: Vector2, s: float, col: Color) -> void:
+	var side := dir.orthogonal()
+	var tri := PackedVector2Array([p + dir * s, p - dir * s * 0.5 + side * s * 0.7, p - dir * s * 0.5 - side * s * 0.7])
+	var out := PackedVector2Array([p + dir * (s + 4.0), p - dir * (s * 0.5 + 3.0) + side * (s * 0.7 + 4.0), p - dir * (s * 0.5 + 3.0) - side * (s * 0.7 + 4.0)])
+	_edge.draw_colored_polygon(out, Color(INK, col.a))
+	_edge.draw_colored_polygon(tri, col)
 
 
 func _draw_boss_bar() -> void:
@@ -338,35 +470,66 @@ func _draw_boss_bar() -> void:
 	var k := clampf(_boss.health / _boss.max_health, 0.0, 1.0)
 	_boss_bar.draw_rect(Rect2(-4, -4, w + 8, 20), INK)
 	_boss_bar.draw_rect(Rect2(0, 0, w, 12), Color(0.25, 0.03, 0.03))
-	_boss_bar.draw_rect(Rect2(0, 0, roundf(w * k / 2.0) * 2.0, 12), BLOOD.lerp(Color(1.0, 0.4, 0.3), Beat.heartbeat() * 0.4))
+	_boss_bar.draw_rect(Rect2(0, 0, roundf(w * k / 2.0) * 2.0, 12), BLOOD.lerp(Color(1.0, 0.4, 0.3), Pulse.heartbeat() * 0.4))
 	for i in range(1, 10):
 		_boss_bar.draw_rect(Rect2(roundf(w * i / 10.0), 0, 2, 12), Color(INK, 0.6))
 
 
+# --- Prompt and power-ups -----------------------------------------------------------
+
+func _update_prompt() -> void:
+	var p: Dictionary = _interactor.prompt() if _interactor and not _over else {}
+	_prompt_box.visible = not p.is_empty()
+	if p.is_empty():
+		return
+	var info := bool(p.get("info", false))
+	_prompt_text.text = String(p.text) if info else "F   %s" % String(p.text)
+	_prompt_text.label_settings.font_color = BONE_DIM if info else BONE
+	var price := int(p.get("price", 0))
+	_prompt_price.visible = price > 0
+	_prompt_price.text = _thousands(price)
+	var affordable := _director != null and _director.can_afford(price)
+	_prompt_price.label_settings.font_color = GOLD if affordable else BLOOD
+
+
+func _update_power_ups() -> void:
+	if _director == null:
+		return
+	var parts := []
+	for kind in ["insta_kill", "double_points"]:
+		var left := _director.power_up_left(kind)
+		if left > 0.0:
+			parts.append("%s  %d" % [RoundDirector.POWER_UP_NAMES[kind], ceili(left)])
+	_power_label.text = "      ".join(parts)
+	var low := false
+	for kind in ["insta_kill", "double_points"]:
+		var left := _director.power_up_left(kind)
+		low = low or (left > 0.0 and left < 5.0)
+	_power_label.modulate.a = 0.35 if low and fmod(_t, 0.4) < 0.2 else 1.0
+
+
+func _on_power_up(kind: String, _duration: float) -> void:
+	if kind == "nuke":
+		_flash_rect.color = Color(1.0, 0.97, 0.9, 0.85)
+	else:
+		_flash_rect.color = Color(PowerUp.COLOR, 0.18)
+
+
 # --- Events --------------------------------------------------------------------------
-
-func _on_section_started(section: Dictionary, index: int) -> void:
-	var song := Game.stage.song()
-	_artist.text = "%s  -  %s   ·   %s   ·   %s" % [String(song.title).to_upper(), song.artist,
-		Game.difficulty_data().name, String(section.name).to_upper()]
-	var key := String(section.name)
-	if index > 0 and CALLOUTS.has(key) and _director and _director.phase == StageDirector.Phase.STAGE:
-		_show_callout(CALLOUTS[key], BLOOD)
-
 
 func _on_boss_spawned(b: Zombie) -> void:
 	_boss = b
-	_show_callout(Game.stage.boss_name, BLOOD, "the last song of the night")
+	_show_callout("THE HEADLINER", BLOOD, "the show must go on")
 
 
-func _on_run_finished(completed: bool) -> void:
+func _on_game_over() -> void:
 	_over = true
-	_show_callout("STAGE CLEAR" if completed else "YOU DIED", BONE if completed else BLOOD, "")
-	if not completed:
-		Engine.time_scale = 0.3
-		var slow := create_tween().set_ignore_time_scale(true)
-		slow.tween_interval(0.5)
-		slow.tween_property(Engine, "time_scale", 1.0, 1.4)
+	var rounds := int(Game.last_result.get("round", _round))
+	_show_callout("GAME OVER", BLOOD, "YOU SURVIVED %d ROUND%s" % [rounds, "" if rounds == 1 else "S"])
+	Engine.time_scale = 0.3
+	var slow := create_tween().set_ignore_time_scale(true)
+	slow.tween_interval(0.5)
+	slow.tween_property(Engine, "time_scale", 1.0, 1.4)
 	var t := create_tween().set_ignore_time_scale(true)
 	t.tween_interval(RESULTS_DELAY - 0.8)
 	t.tween_property(_shade, "color:a", 1.0, 0.8)
@@ -389,7 +552,7 @@ func _show_callout(text: String, color: Color, sub := "") -> void:
 	_callout_tween.tween_property(_callout, "scale", Vector2.ONE, 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	if _over:
 		return
-	_callout_tween.chain().tween_interval(1.3)
+	_callout_tween.chain().tween_interval(1.6)
 	_callout_tween.chain().tween_property(_callout, "modulate:a", 0.0, 0.6)
 	_callout_tween.parallel().tween_property(_callout_sub, "modulate:a", 0.0, 0.6)
 
@@ -401,20 +564,21 @@ func _show_notice(text: String, color: Color) -> void:
 	if _notice_tween:
 		_notice_tween.kill()
 	_notice_tween = create_tween()
-	_notice_tween.tween_interval(1.6)
+	_notice_tween.tween_interval(1.8)
 	_notice_tween.tween_property(_notice, "modulate:a", 0.0, 0.5)
 
 
 func _on_points_changed(total: int, delta: int) -> void:
 	_points_label.text = _thousands(total)
-	if delta <= 0:
+	if delta == 0:
 		return
-	_points_pop.text = "+%d" % delta
+	_points_pop.text = ("+%d" % delta) if delta > 0 else ("-%d" % -delta)
+	_points_pop.label_settings.font_color = GOLD if delta > 0 else BLOOD
 	_points_pop.modulate.a = 1.0
 	if _pop_tween:
 		_pop_tween.kill()
 	_pop_tween = create_tween()
-	_pop_tween.tween_interval(0.35)
+	_pop_tween.tween_interval(0.35 if delta > 0 else 0.8)
 	_pop_tween.tween_property(_points_pop, "modulate:a", 0.0, 0.4)
 	_points_label.pivot_offset = Vector2(0, _points_label.size.y / 2.0)
 	_points_label.scale = Vector2.ONE * 1.12
@@ -427,7 +591,7 @@ static func _thousands(n: int) -> String:
 	while s.length() > 3:
 		out = "," + s.right(3) + out
 		s = s.left(s.length() - 3)
-	return s + out
+	return ("-" if n < 0 else "") + s + out
 
 
 # --- Pause ---------------------------------------------------------------------
@@ -460,6 +624,10 @@ func _build_pause() -> void:
 	title.text = "PAUSED"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(title)
+	var where := _label(20, BONE_DIM)
+	where.text = "%s   ·   %s   ·   ROUND %d" % [Game.map.title, Game.difficulty_data().name, maxi(_round, 1)]
+	where.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(where)
 	for item in PAUSE_ITEMS:
 		var l := _label(40, BONE_DIM)
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -488,11 +656,9 @@ func _unhandled_input(event: InputEvent) -> void:
 				_set_paused(false)
 			"RESTART":
 				get_tree().paused = false
-				Beat.stop_song()
 				Game.retry()
 			"QUIT TO MENU":
 				get_tree().paused = false
-				Beat.stop_song()
 				Game.back_to_menu()
 	else:
 		return
@@ -500,10 +666,14 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _set_paused(on: bool) -> void:
+	if _pause and on:
+		# Rebuild so the round shown is the current one.
+		_pause.queue_free()
+		_pause = null
+		_pause_labels.clear()
 	if _pause == null:
 		_build_pause()
 	get_tree().paused = on
-	Beat.pause_song(on)
 	_pause.visible = on
 	Sfx.play(&"ui_back" if not on else &"ui_select", 0.0, 1.0, 0.0)
 	if on:

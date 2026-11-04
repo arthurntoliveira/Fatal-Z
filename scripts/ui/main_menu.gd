@@ -1,8 +1,9 @@
 extends MenuScreen
-## Main menu: PLAY (stage selection), ARSENAL (weapons and perks), CREDITS,
-## QUIT. Shows the player, the Fragments and the lifetime stats.
+## Main menu: SOLO (map and difficulty, then the game), MULTIPLAYER (not in
+## the game yet), CREDITS, QUIT. The player name sits in the top right corner
+## (MenuScreen header); QUIT shows the lifetime stats.
 
-const ITEMS := ["PLAY", "ARSENAL", "CREDITS", "QUIT"]
+const ITEMS := ["SOLO", "MULTIPLAYER", "CREDITS", "QUIT"]
 
 
 func _setup() -> void:
@@ -17,12 +18,24 @@ func _row_label(i: int) -> String:
 	return ITEMS[i]
 
 
+func _row_value(i: int) -> String:
+	return "SOON" if ITEMS[i] == "MULTIPLAYER" else ""
+
+
+func _row_changeable(_i: int) -> bool:
+	return false
+
+
+func _row_value_color(_i: int) -> Color:
+	return LOCKED
+
+
 func _on_accept(i: int) -> void:
 	match ITEMS[i]:
-		"PLAY":
-			leave_to(Game.STAGES_SCENE)
-		"ARSENAL":
-			leave_to(Game.ARSENAL_SCENE)
+		"SOLO":
+			leave_to(Game.SOLO_SCENE)
+		"MULTIPLAYER":
+			notify("MULTIPLAYER IS COMING SOON", RUST)
 		"CREDITS":
 			leave_to(Game.CREDITS_SCENE)
 		"QUIT":
@@ -41,24 +54,16 @@ func _quit() -> void:
 func _refresh_detail() -> void:
 	var life: Dictionary = Save.data.lifetime
 	match ITEMS[row]:
-		"PLAY":
-			var cleared := 0
-			for s in StageCatalog.all():
-				if Unlocks.stage_completed(s.id):
-					cleared += 1
-			detail_title.text = "PLAY"
-			detail_text.text = "Pick a stage, gear up and fight to the song.\n\nSTAGES CLEARED  %d / %d" % [
-				cleared, StageCatalog.all().size()]
-		"ARSENAL":
-			detail_title.text = "ARSENAL"
-			detail_text.text = "Unlock weapons and perks with %s, and set what you take into a run.\n\nWEAPONS  %d / %d\nPERKS  %d / %d" % [
-				Currency.NAME, Save.data.unlocked_weapons.size(), Arsenal.WEAPONS.size(),
-				Save.data.unlocked_perks.size(), Arsenal.PERKS.size()]
+		"SOLO":
+			detail_title.text = "SOLO"
+			detail_text.text = "Pick a map and a difficulty, then hold out against the horde for as many rounds as you can.\n\nBuy weapons off the walls, try your luck at the Mystery Box and clear the barricades to open the city: every 10 rounds, THE HEADLINER takes the stage.\n\nBEST ROUND  %d" % int(life.best_round)
+		"MULTIPLAYER":
+			detail_title.text = "MULTIPLAYER"
+			detail_text.text = "Survive the night together.\n\nNot in the game yet: coming in a future update."
 		"CREDITS":
 			detail_title.text = "CREDITS"
 			detail_text.text = "The people behind Fatal Beat."
 		"QUIT":
 			detail_title.text = String(Save.data.player_name).to_upper()
-			detail_text.text = "RUNS  %d\nSTAGES CLEARED  %d\nZOMBIES KILLED  %d\nTIME PLAYED  %s\n%s EARNED  %d" % [
-				int(life.runs), int(life.wins), int(life.kills), clock(float(life.play_time)),
-				Currency.NAME, int(life.fragments_earned)]
+			detail_text.text = "GAMES  %d\nBEST ROUND  %d\nROUNDS SURVIVED  %d\nZOMBIES KILLED  %d\nTIME PLAYED  %s" % [
+				int(life.games), int(life.best_round), int(life.rounds), int(life.kills), clock(float(life.play_time))]

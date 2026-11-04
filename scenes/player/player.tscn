@@ -11,7 +11,6 @@
 [ext_resource type="Script" path="res://scripts/player/slide_fx.gd" id="9_slide"]
 [ext_resource type="Script" path="res://scripts/weapons/weapon_holder.gd" id="10_weapon"]
 [ext_resource type="Script" path="res://scripts/ui/weapon_hud.gd" id="11_hud"]
-[ext_resource type="Script" path="res://scripts/ui/frenzy_hud.gd" id="12_frenzy"]
 
 [sub_resource type="AtlasTexture" id="AtlasTexture_fm80t"]
 atlas = ExtResource("2_0owmy")
@@ -300,7 +299,3 @@ script = ExtResource("7_cam")
 [node name="WeaponHUD" type="CanvasLayer" parent="."]
 layer = 10
 script = ExtResource("11_hud")
-
-[node name="FrenzyHUD" type="CanvasLayer" parent="."]
-layer = 10
-script = ExtResource("12_frenzy")

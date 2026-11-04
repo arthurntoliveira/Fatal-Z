@@ -1,0 +1,98 @@
+class_name PowerUp
+extends Node2D
+## A power-up dropped by a zombie (CoD Zombies style): a glowing pixel icon
+## that floats and throbs, picked up by walking over it. It blinks
+## before it disappears (Rounds.DROP_LIFETIME). The Round Director applies the
+## effect (activate_power_up()).
+##
+##   max_ammo        every carried weapon full
+##   insta_kill      every hit kills (not the mini-boss), for a while
+##   double_points   points x2, for a while
+##   nuke            every zombie on the map dies
+
+signal collected(kind: String)
+
+const COLOR := Color(0.55, 1.0, 0.45)
+const CELL := 3.0
+const PICKUP_RADIUS := 30.0
+## 9x9 art-pixel icons ("#" = light, "+" = shade).
+const ICONS := {
+	"max_ammo": [
+		"..#...#..", ".###.###.", ".###.###.", ".###.###.", ".###.###.",
+		".+++.+++.", ".###.###.", ".###.###.", "........."],
+	"insta_kill": [
+		"..#####..", ".#######.", "##..#..##", "##..#..##", ".#######.",
+		"..##.##..", "..#####..", "..#.#.#..", "........."],
+	"double_points": [
+		"......###", ".......+#", "#...#..#.", ".#.#..#..", "..#..####",
+		".#.#.....", "#...#....", ".........", "........."],
+	"nuke": [
+		"....#....", "...#.#...", "..#####..", ".#######.", ".##+#+##.",
+		".#######.", "..#####..", "...###...", "........."],
+}
+
+var kind := "max_ammo"
+
+var _t := 0.0
+var _light: PointLight2D
+var _player: Node2D
+var _taken := false
+
+
+func _ready() -> void:
+	z_index = 5
+	var mat := CanvasItemMaterial.new()
+	mat.light_mode = CanvasItemMaterial.LIGHT_MODE_UNSHADED
+	material = mat
+	_light = PointLight2D.new()
+	_light.texture = WeaponFX.light_texture()
+	_light.texture_scale = 0.3
+	_light.color = COLOR
+	_light.energy = 0.7
+	_light.position = Vector2(0, -18)
+	add_child(_light)
+	_player = get_tree().get_first_node_in_group(&"player") as Node2D
+	Sfx.play(&"power_up_drop", -4.0, 1.0, 0.0)
+
+
+func _process(delta: float) -> void:
+	_t += delta
+	if _t >= Rounds.DROP_LIFETIME:
+		queue_free()
+		return
+	var left := Rounds.DROP_LIFETIME - _t
+	var blink := left < 6.0 and fmod(_t, 0.3 if left < 2.5 else 0.5) < 0.15
+	visible = not blink
+	_light.energy = 0.5 + 0.4 * Pulse.heartbeat()
+	queue_redraw()
+	if not _taken and is_instance_valid(_player) and not (_player as Player).is_dead() \
+			and _player.global_position.distance_to(global_position) < PICKUP_RADIUS:
+		_taken = true
+		Sfx.play(&"power_up", 0.0, 1.0, 0.0)
+		WeaponFX.sparks(global_position + Vector2(0, -18), Vector2.UP, 14, 220.0, 0.3, COLOR)
+		collected.emit(kind)
+		queue_free()
+
+
+func _draw() -> void:
+	var hb := Pulse.heartbeat()
+	var bob := roundf(sin(_t * 3.0) * 2.0 - hb * 2.0)
+	var origin := Vector2(-4.5, -9.0 - 9.0) * CELL + Vector2(0, bob)
+	# Ground glow (dithered ring).
+	for i in 12:
+		var a := TAU * i / 12.0
+		var p := (Vector2(cos(a) * 12.0, sin(a) * 5.0) / CELL).round() * CELL
+		draw_rect(Rect2(p, Vector2(CELL, CELL)), Color(COLOR, 0.35 + 0.3 * hb))
+	var rows: Array = ICONS.get(kind, ICONS["max_ammo"])
+	var glow := Color(COLOR, 0.25 + 0.2 * hb)
+	for y in rows.size():
+		for x in 9:
+			if rows[y][x] != ".":
+				draw_rect(Rect2(origin + Vector2(x - 1, y - 1) * CELL, Vector2(CELL * 3, CELL * 3)), glow)
+	for y in rows.size():
+		for x in 9:
+			var c: String = rows[y][x]
+			if c == "#":
+				draw_rect(Rect2(origin + Vector2(x, y) * CELL, Vector2(CELL, CELL)), COLOR.lerp(Color.WHITE, 0.35 + 0.3 * hb))
+			elif c == "+":
+				draw_rect(Rect2(origin + Vector2(x, y) * CELL, Vector2(CELL, CELL)), COLOR.darkened(0.45))

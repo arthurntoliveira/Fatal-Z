@@ -13,23 +13,25 @@ extends CharacterBody2D
 ## - leaper:  fast and fragile; crouches and POUNCES on the player. Shooting
 ##            it in the air knocks it down.
 ## - spitter: keeps its distance and SPITS goo that leaves an acid pool.
-## - boss:    THE HEADLINER (last arena). Charges like a tank, and on the bar
-##            downbeats raises its fists and SLAMS the ground: a red ring warns
-##            two beats ahead, the hit lands on the beat. Enraged below half
-##            health (faster, slams every bar).
+## - boss:    THE HEADLINER, the mini-boss of every 10th round. Charges like a
+##            tank, and every few seconds raises its fists and SLAMS the
+##            ground: a red ring warns a second ahead. Enraged below half
+##            health (faster, slams more often).
 ##
-## Rhythm: every zombie bobs with the beat, and a PERFECT on-beat hit knocks
-## walkers, leapers and spitters down for a moment.
 ##
 ## Physics: the body (feet) collides with the world only; bullets hit a
 ## separate hurtbox (Area2D on the enemy layer) that covers the whole body.
 
-signal hurt(zombie: Zombie, damage: float, grade: Beat.Grade)
+signal hurt(zombie: Zombie, damage: float)
 signal died(zombie: Zombie)
 
 enum State { EMERGE, CHASE, WINDUP, RECOVER, CROUCH, LEAP, SPIT, CHARGE_WINDUP, CHARGE, SLAM, STUN, DEAD }
 
 const SLAM_RADIUS := 150.0
+## Boss slam: warning time, and seconds between slams (calm / enraged).
+const SLAM_WINDUP := 1.0
+const SLAM_EVERY := 3.4
+const SLAM_EVERY_ENRAGED := 2.0
 
 const WORLD_MASK := 1
 const ENEMY_LAYER := 4
@@ -38,6 +40,8 @@ const MAX_CORPSES := 32
 const EMERGE_TIME := 0.95
 
 static var _corpses: Array = []
+## INSTA-KILL power-up: every hit kills (not the mini-boss).
+static var insta_kill := false
 static var _shadow_texture: Texture2D
 
 var kind := "walker"
@@ -47,7 +51,7 @@ var health := 100.0
 var speed := 64.0
 var damage := 25.0
 var state := State.EMERGE
-## Mini-boss (breakdown): bigger, twice the health, worth more points.
+## Bigger variant (debug / future use): twice the health, 1.2x the size.
 var boss := false
 ## Cooldown multiplier from the difficulty (lower = more aggressive).
 var aggression := 1.0
@@ -56,6 +60,7 @@ var _hurried := false
 var _hurry_best := INF
 var _hurry_t := 0.0
 var _enraged := false
+var _slam_cd := 0.0
 
 var _player: Player
 var _sprite: AnimatedSprite2D
@@ -166,7 +171,7 @@ func _ready() -> void:
 	_death_anim = StringName("death_%d" % (randi() % ZombieCatalog.death_count(kind)))
 	_special_cd = randf_range(1.2, 2.6)
 	if stats.special == "boss":
-		Beat.bar.connect(_on_bar)
+		_slam_cd = SLAM_EVERY
 	if _door.is_empty():
 		_door = {"foot": global_position, "exit": global_position + Vector2(0, 12), "up": 0.0}
 	global_position = _door.foot
@@ -180,6 +185,8 @@ func _physics_process(delta: float) -> void:
 	_special_cd -= delta / aggression
 	_hit_anim -= delta
 	_bar = maxf(_bar - delta, 0.0)
+	if stats.special == "boss":
+		_update_slam(delta)
 	_pose_lunge = Vector2.ZERO
 	_pose_squash = Vector2.ONE
 	_tint = Color.WHITE
@@ -474,19 +481,21 @@ func _separation() -> Vector2:
 # --- Damage ------------------------------------------------------------------------
 
 ## A bullet hit (called by the weapons).
-func take_hit(amount: float, dir: Vector2, point: Vector2, grade: Beat.Grade = Beat.Grade.NONE) -> void:
+func take_hit(amount: float, dir: Vector2, point: Vector2) -> void:
 	if state == State.DEAD:
 		return
+	if insta_kill and stats.special != "boss":
+		amount = maxf(amount, health)
 	health -= amount
 	_hit_anim = 0.14
 	_knock += dir * clampf(amount / 50.0, 0.4, 2.2) * 80.0 / float(stats.mass)
 	var blood: Color = stats.blood
-	# Hit flash and a damage number (gold on a PERFECT).
+	# Hit flash and a damage number.
 	_flash = 1.0
-	_flash_mat.set_shader_parameter(&"flash_color", Color(1.0, 0.86, 0.45) if grade == Beat.Grade.PERFECT else Color(1.0, 0.96, 0.9))
+	_flash_mat.set_shader_parameter(&"flash_color", Color(1.0, 0.96, 0.9))
 	if amount < 50000.0:
 		WeaponFX.damage_number(global_position + Vector2(0, -34.0 * _scale / 1.75 - _height), amount,
-			grade == Beat.Grade.PERFECT, get_instance_id())
+			health <= 0.0, get_instance_id())
 	WeaponFX.blood(point, dir, blood, 5 + int(amount / 25.0))
 	if randf() < 0.3:
 		WeaponFX.blood_splat(global_position + dir * randf_range(8.0, 26.0), 0.55, blood)
@@ -496,8 +505,8 @@ func take_hit(amount: float, dir: Vector2, point: Vector2, grade: Beat.Grade = B
 		_enraged = true
 		speed *= 1.3
 		_camera_thump(0.5)
-	hurt.emit(self, amount, grade)
-	Sfx.play(&"hit_perfect" if grade == Beat.Grade.PERFECT else &"hit", -3.0 if grade == Beat.Grade.PERFECT else -6.0)
+	hurt.emit(self, amount)
+	Sfx.play(&"hit", -6.0)
 	if health <= 0.0:
 		_die(dir, amount)
 		return
@@ -505,10 +514,6 @@ func take_hit(amount: float, dir: Vector2, point: Vector2, grade: Beat.Grade = B
 		# Shot out of the air.
 		_land(0.0)
 		_stun(0.6)
-	elif state == State.EMERGE:
-		pass
-	elif grade == Beat.Grade.PERFECT and float(stats.mass) < 4.0:
-		_stun(0.55)
 
 
 ## Explosions hurt and stagger every zombie in range (tanks too).
@@ -522,7 +527,7 @@ func explosion_hit(pos: Vector2, radius: float, damage_amount := 250.0) -> void:
 	var f := 1.0 - d / reach
 	var dir := (global_position - pos).normalized() if d > 1.0 else Vector2.from_angle(randf() * TAU)
 	_knock += dir * 380.0 * f / sqrt(float(stats.mass))
-	take_hit(damage_amount * (0.35 + 0.65 * f), dir, global_position + Vector2(0, -18), Beat.Grade.NONE)
+	take_hit(damage_amount * (0.35 + 0.65 * f), dir, global_position + Vector2(0, -18))
 	if state != State.DEAD and state != State.EMERGE and stats.special != "boss":
 		_stun(0.3 + 0.8 * f)
 
@@ -543,36 +548,24 @@ func _pop_up_near_player() -> void:
 	if spawner == null or not _player_alive():
 		return
 	WeaponFX.dust(global_position, Vector2.UP, 6, 0.4)
-	global_position = spawner.call(&"on_navmesh", _player.global_position + Vector2.from_angle(randf() * TAU) * 420.0)
+	global_position = spawner.call(&"open_point_near", _player.global_position, 420.0)
 	WeaponFX.dust(global_position, Vector2.UP, 8, 0.45)
 	_hurry_best = INF
 	_hurry_t = 0.0
 
 
-## STAGE DIVE perk: an on-beat slide shoves the zombies around the player.
-func shove(pos: Vector2, radius: float, damage_amount: float) -> void:
-	if state == State.DEAD or state == State.EMERGE:
-		return
-	var d := global_position.distance_to(pos)
-	if d > radius:
-		return
-	var dir := (global_position - pos).normalized() if d > 1.0 else Vector2.from_angle(randf() * TAU)
-	_knock += dir * 420.0 / sqrt(float(stats.mass))
-	take_hit(damage_amount, dir, global_position + Vector2(0, -18), Beat.Grade.NONE)
-	if state != State.DEAD and float(stats.mass) < 4.0:
-		_stun(0.5)
 
 
-## Boss: on the downbeat of every other bar (every bar when enraged) it winds
-## up a slam that lands two beats later, on the beat.
-func _on_bar(index: int) -> void:
-	if state != State.CHASE or not _player_alive():
-		return
-	if not _enraged and index % 2 == 1:
+## Boss: every few seconds (more often when enraged), when the player is near,
+## it winds up a slam that lands SLAM_WINDUP seconds later.
+func _update_slam(delta: float) -> void:
+	_slam_cd -= delta / aggression
+	if _slam_cd > 0.0 or state != State.CHASE or not _player_alive():
 		return
 	if global_position.distance_to(_player.global_position) > SLAM_RADIUS * 2.0:
 		return
-	_set_state(State.SLAM, Beat.seconds_per_beat() * 2.0)
+	_slam_cd = SLAM_EVERY_ENRAGED if _enraged else SLAM_EVERY
+	_set_state(State.SLAM, SLAM_WINDUP)
 
 
 func _slam_state() -> void:
@@ -624,7 +617,6 @@ func _die(dir: Vector2, amount: float) -> void:
 	WeaponFX.blood_splat(global_position + dir * 6.0, 0.9 * _scale / 1.75, blood)
 	if kind == "spitter":
 		ZombieSpit.pool(global_position, 0.75)
-	Frenzy.add_kill()
 	died.emit(self)
 	# Corpse: lies there for a while, then fades away (oldest go first).
 	_corpses = _corpses.filter(func(n: Variant) -> bool: return is_instance_valid(n))
@@ -660,12 +652,7 @@ func _update_visual(delta: float) -> void:
 	if absf(_dir.x) > 0.15:
 		# The art faces LEFT: mirror when heading right.
 		_sprite.flip_h = _dir.x > 0.0
-	var bob := Vector2.ONE
-	if state != State.DEAD:
-		# The horde bobs on the beat, harder on higher Frenzy tiers.
-		var hb := Beat.heartbeat() * (0.35 + 0.65 * Frenzy.level())
-		bob = Vector2(1.0 + 0.035 * hb, 1.0 - 0.05 * hb)
-	_sprite.scale = Vector2.ONE * _scale * _squash * bob
+	_sprite.scale = Vector2.ONE * _scale * _squash
 	var y := -_height
 	var color := _tint
 	if state == State.EMERGE:

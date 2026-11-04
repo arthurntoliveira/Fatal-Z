@@ -1,105 +1,62 @@
 class_name Arsenal
 extends RefCounted
-## Everything the player can equip before a run: weapons for the two slots and
-## perks. Prices are in Fragments (permanent currency, see Currency). Starter
-## items cost 0 and are always unlocked.
+## Weapon rules of the Zombies mode, on top of the WeaponCatalog (art and
+## firing profiles):
+## - the STARTER pistol every game begins with, and how many guns fit in the
+##   hands at once;
+## - the Mystery Box price and pool (weights per weapon type: launchers and
+##   snipers come up less);
+## - ammo reserves per weapon type (spare magazines).
 ##
-## Weapons point at the WeaponCatalog (art, firing profile). On top of that
-## each entry has:
-##   slot      "primary" or "secondary"
-##   price     Fragments to unlock
-##   power     damage multiplier (starter weapons are weaker, so there is
-##             something to work toward, but a skilled player can still win)
-##   perfect / good   damage multipliers for on-beat shots
-##   about     one line for the menus
-##
-## Perks: all their numbers live in "params"; the game asks for them through
-## Game.perk_param(), so the effects stay in one place.
+## Wall weapons and their prices are set per map (MapData.wall_buys).
 
-const WEAPONS: Array[Dictionary] = [
-	# --- Primary ---
-	{"weapon": 21, "slot": "primary", "price": 0, "power": 0.85, "perfect": 1.5, "good": 1.25,
-		"about": "A rusty double barrel. Two shells, a brutal blast up close."},
-	{"weapon": 22, "slot": "primary", "price": 350, "power": 1.0, "perfect": 1.5, "good": 1.25,
-		"about": "Six shells and a wide spread that clears the way."},
-	{"weapon": 39, "slot": "primary", "price": 550, "power": 1.15, "perfect": 1.5, "good": 1.25,
-		"about": "A heavier double barrel that tears through a crowd."},
-	{"weapon": 18, "slot": "primary", "price": 650, "power": 1.0, "perfect": 1.7, "good": 1.3,
-		"about": "Slow and precise, pierces four zombies. Rewards perfect timing."},
-	{"weapon": 43, "slot": "primary", "price": 900, "power": 1.0, "perfect": 1.5, "good": 1.25,
-		"about": "Lobbed explosives that break up a horde."},
-	{"weapon": 44, "slot": "primary", "price": 1300, "power": 1.0, "perfect": 1.5, "good": 1.25,
-		"about": "One rocket, a huge blast. Make it count."},
-	# --- Secondary ---
-	{"weapon": 2, "slot": "secondary", "price": 0, "power": 0.85, "perfect": 1.5, "good": 1.25,
-		"about": "A small pocket pistol. Light, quick and not very scary."},
-	{"weapon": 0, "slot": "secondary", "price": 150, "power": 1.0, "perfect": 1.5, "good": 1.25,
-		"about": "A reliable service pistol."},
-	{"weapon": 6, "slot": "secondary", "price": 300, "power": 1.1, "perfect": 1.5, "good": 1.25,
-		"about": "A heavy pistol that hits harder."},
-	{"weapon": 7, "slot": "secondary", "price": 500, "power": 1.0, "perfect": 1.6, "good": 1.3,
-		"about": "Six heavy rounds that pierce two zombies."},
-	{"weapon": 19, "slot": "secondary", "price": 700, "power": 1.15, "perfect": 1.6, "good": 1.3,
-		"about": "A long revolver for long shots."},
-]
+## Service Pistol.
+const STARTER := 0
+## Weapons carried at once (a third one replaces the one in the hands).
+const MAX_CARRIED := 2
+const BOX_PRICE := 950
 
-const PERK_SLOTS := 3
+## Spare magazines per weapon type: reserve = magazine × this.
+const RESERVE_MAGS := {
+	"pistol": 6, "revolver": 6, "smg": 5, "rifle": 5, "shotgun": 6, "sawed_off": 12,
+	"lmg": 3, "sniper": 6, "rocket": 10, "grenade": 6,
+}
 
-const PERKS: Array[Dictionary] = [
-	{"id": "adrenaline", "name": "ADRENALINE", "price": 0,
-		"about": "Health starts coming back sooner and faster.",
-		"params": {"regen_delay": 2.4, "regen_rate": 55.0}},
-	{"id": "quick_hands", "name": "QUICK HANDS", "price": 250,
-		"about": "Reload 40% faster.",
-		"params": {"reload_mult": 0.6}},
-	{"id": "thick_skin", "name": "THICK SKIN", "price": 400,
-		"about": "Take a lot more punishment: 150 health.",
-		"params": {"max_health": 150.0}},
-	{"id": "stage_dive", "name": "STAGE DIVE", "price": 450,
-		"about": "A slide on the beat blasts the zombies around you away.",
-		"params": {"radius": 96.0, "damage": 45.0}},
-	{"id": "perfect_pitch", "name": "PERFECT PITCH", "price": 600,
-		"about": "Wider timing windows for on-beat shots and slides.",
-		"params": {"window_mult": 1.25}},
-	{"id": "encore", "name": "ENCORE", "price": 700,
-		"about": "Frenzy drains half as fast, and misses cost half as much.",
-		"params": {"drain_mult": 0.5}},
-]
+## Mystery Box weight per weapon type (higher = more common).
+const BOX_WEIGHTS := {
+	"pistol": 0.5, "revolver": 1.0, "smg": 1.0, "rifle": 1.0, "shotgun": 1.0, "sawed_off": 0.7,
+	"lmg": 0.8, "sniper": 0.6, "rocket": 0.35, "grenade": 0.45,
+}
 
 
-static func weapons_for(slot: String) -> Array[Dictionary]:
-	var out: Array[Dictionary] = []
-	for w in WEAPONS:
-		if w.slot == slot:
-			out.append(w)
-	return out
+static func reserve_for(index: int) -> int:
+	var d := WeaponCatalog.get_weapon(index)
+	return int(d.mag) * int(RESERVE_MAGS.get(String(d.type), 5))
 
 
-## Arsenal entry of a catalog weapon ({} if it is not in the arsenal).
-static func weapon_entry(index: int) -> Dictionary:
-	for w in WEAPONS:
-		if int(w.weapon) == index:
-			return w
-	return {}
+## A random weapon from the Mystery Box, never one in `exclude`.
+static func roll_box(exclude: Array = []) -> int:
+	var options: Array[int] = []
+	var weights: Array[float] = []
+	var total := 0.0
+	for i in WeaponCatalog.count():
+		if i == STARTER or i in exclude:
+			continue
+		var w := float(BOX_WEIGHTS.get(String(WeaponCatalog.WEAPONS[i][2]), 1.0))
+		options.append(i)
+		weights.append(w)
+		total += w
+	var r := randf() * total
+	for k in options.size():
+		r -= weights[k]
+		if r <= 0.0:
+			return options[k]
+	return options[-1] if not options.is_empty() else STARTER
 
 
-static func starter_weapon(slot: String) -> int:
-	for w in WEAPONS:
-		if w.slot == slot and int(w.price) == 0:
-			return int(w.weapon)
-	return int(weapons_for(slot)[0].weapon)
-
-
-static func perk(id: String) -> Dictionary:
-	for p in PERKS:
-		if p.id == id:
-			return p
-	return {}
-
-
-static func starter_perks() -> Array[String]:
-	var out: Array[String] = []
-	for p in PERKS:
-		if int(p.price) == 0:
-			out.append(String(p.id))
-	return out
+## Any weapon but `not_this` (the spinning icons of the box).
+static func random_weapon(not_this := -1) -> int:
+	var i := randi() % WeaponCatalog.count()
+	if i == not_this or i == STARTER:
+		i = (i + 1 + randi() % (WeaponCatalog.count() - 2)) % WeaponCatalog.count()
+	return i
