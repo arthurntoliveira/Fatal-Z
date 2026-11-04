@@ -1,7 +1,8 @@
 class_name ZombieSpit
 extends Node2D
 ## Spitter goo: a glowing glob lobbed in an arc that bursts into a pool of acid.
-## The pool burns and slows the player while they stand in it.
+## The pool burns and slows the player while they stand in it. In multiplayer
+## both fly and lie on every copy, and each one only hurts its own player.
 ##
 ## ZombieSpit.launch(from, to) throws a glob; ZombieSpit.pool(pos) makes a pool
 ## directly (the spitter leaves one when it dies).
@@ -26,6 +27,14 @@ static func launch(from: Vector2, to: Vector2) -> void:
 	s.start = from
 	s.target = to
 	WeaponFX.overlay.add_child(s)
+
+
+## This copy's player (acid only burns the player of the copy it is on, so
+## every player is burned once, by their own copy).
+static func local_player() -> Player:
+	if NetGame.instance:
+		return NetGame.instance.local_player
+	return null
 
 
 static func pool(pos: Vector2, size := 1.0) -> void:
@@ -68,8 +77,9 @@ func _air_pos() -> Vector2:
 func _burst() -> void:
 	WeaponFX.blood(target + Vector2(0, -4), Vector2.UP, GOO, 14, 0.8)
 	WeaponFX.flash_light(target, 0.9, 1.4, Color(0.7, 1.0, 0.25), 0.25)
-	var player := get_tree().get_first_node_in_group(&"player") as Player
-	if player and player.global_position.distance_to(target) < 26.0:
+	# Each copy checks its own player (the glob flies on every copy).
+	var player := ZombieSpit.local_player()
+	if player and player.is_standing() and player.global_position.distance_to(target) < 26.0:
 		player.take_damage(DIRECT_DAMAGE, (player.global_position - start).normalized())
 	pool(target)
 	queue_free()
@@ -135,8 +145,8 @@ class AcidPool extends Node2D:
 		queue_redraw()
 
 	func _hurt_player() -> void:
-		var player := get_tree().get_first_node_in_group(&"player") as Player
-		if player == null or player.is_dead() or _t > LIFE - 0.6:
+		var player := ZombieSpit.local_player()
+		if player == null or not player.is_standing() or _t > LIFE - 0.6:
 			return
 		var d := player.global_position - global_position
 		var r := RADIUS * size * 0.85

@@ -28,6 +28,8 @@ func defaults() -> Dictionary:
 		"player_name": "",
 		"last_map": "",
 		"difficulty": Difficulty.MEDIUM,
+		## Last address typed in MULTIPLAYER > JOIN BY IP.
+		"last_ip": "",
 		## best[map_id][str(difficulty)] = {round, score, kills, time}
 		"best": {},
 		"lifetime": {"games": 0, "kills": 0, "rounds": 0, "best_round": 0, "play_time": 0.0},
@@ -70,6 +72,8 @@ func _validate(raw: Dictionary) -> Dictionary:
 	var d := defaults()
 	d.player_name = String(raw.get("player_name", "")).strip_edges().left(16)
 	d.difficulty = clampi(int(raw.get("difficulty", d.difficulty)), 0, Difficulty.count() - 1)
+	var ip := String(raw.get("last_ip", "")).strip_edges()
+	d.last_ip = ip if ip.is_valid_ip_address() else ""
 	var map_ids := []
 	for m in MapCatalog.all():
 		map_ids.append(m.id)

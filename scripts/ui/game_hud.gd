@@ -16,8 +16,13 @@ extends CanvasLayer
 ## - The mini-boss health bar while it is alive.
 ## - The screen edges bleed as health drops; at low health they throb with the
 ##   beat ("every beat is your last").
-## - When the player dies, GAME OVER shows, then the results screen opens.
-## - Pause menu (Esc): resume, restart, quit to menu.
+## - Multiplayer: the teammates (name, points, down / dead) in the top right,
+##   name tags over their heads (Player), edge markers for teammates who are
+##   down, the revive bar while holding F, and while down or dead a banner
+##   (bleeding out / watching a teammate until the next round).
+## - When nobody is left standing, GAME OVER shows, then the results screen.
+## - Pause menu (Esc): resume, restart, quit to menu. In multiplayer the game
+##   does not stop: resume or leave the game.
 
 const INK := Color(0.02, 0.02, 0.04, 0.9)
 const BLOOD := Color(0.74, 0.08, 0.06)
@@ -76,6 +81,11 @@ var _shake := 0.0
 var _pop_tween: Tween
 var _callout_tween: Tween
 var _notice_tween: Tween
+var _team: Label
+var _status: Label
+var _status_sub: Label
+var _hold_bar: Control
+var _hub: NetGame
 
 
 func _ready() -> void:
@@ -94,10 +104,18 @@ func _ready() -> void:
 		_director.power_up_started.connect(_on_power_up)
 		_director.purchase_failed.connect(func() -> void: _shake = 1.0)
 		_director.game_over.connect(_on_game_over)
+	_hub = NetGame.instance
+	if _director:
+		_director.team_points_changed.connect(_update_team)
 	await get_tree().process_frame
-	_player = get_tree().get_first_node_in_group(&"player") as Player
+	_player = _hub.local_player if _hub else null
 	if _player:
 		_player.damaged.connect(func(_a: float) -> void: _hit_flash = 1.0)
+	if _hub:
+		for p in _hub.all_players():
+			p.state_changed.connect(_on_player_state.bind(p))
+		_hub.player_removed.connect(func(_id: int) -> void: _update_team())
+	_update_team()
 	_show_callout(Game.map.title, BONE, Game.map.subtitle.to_upper())
 
 
@@ -108,11 +126,15 @@ func _process(delta: float) -> void:
 	_flash_rect.color.a = maxf(_flash_rect.color.a - delta * 1.5, 0.0)
 	_health_bar.queue_redraw()
 	_edge.queue_redraw()
+	_hold_bar.queue_redraw()
 	_round_box.queue_redraw()
 	_update_round_label()
 	_update_info()
 	_update_prompt()
 	_update_power_ups()
+	_update_status()
+	if _hub and NetGame.online() and Engine.get_process_frames() % 10 == 0:
+		_update_team()
 	_points_label.position.x = sin(_t * 60.0) * 6.0 * _shake
 	_points_label.label_settings.font_color = BONE.lerp(BLOOD, minf(_shake * 2.0, 1.0))
 	if _player:
@@ -125,9 +147,9 @@ func _process(delta: float) -> void:
 	if _player:
 		missing = 1.0 - _player.health / _player.max_health
 	var amount := pow(missing, 0.8) * 0.7 + _hit_flash * 0.35
-	if _player and not _player.is_dead() and missing > 0.6:
+	if _player and _player.is_standing() and missing > 0.6:
 		amount += Pulse.heartbeat() * 0.25
-	if _player and _player.is_dead():
+	if _player and not _player.is_standing():
 		amount = 0.75
 	_damage_mat.set_shader_parameter(&"intensity", clampf(amount, 0.0, 1.0))
 	_damage_rect.visible = amount > 0.01
@@ -239,6 +261,37 @@ func _build() -> void:
 	_prompt_box.add_child(_prompt_text)
 	_prompt_price = _label(30, GOLD)
 	_prompt_box.add_child(_prompt_price)
+	_hold_bar = Control.new()
+	_hold_bar.custom_minimum_size = Vector2(320, 12)
+	_hold_bar.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_hold_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hold_bar.draw.connect(_draw_hold)
+	bottom.add_child(_hold_bar)
+
+	# Top right: the teammates (multiplayer).
+	_team = _label(20, BONE)
+	_team.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_team.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_team.offset_right = -28
+	_team.offset_top = 16
+	_team.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	root.add_child(_team)
+
+	# Center: down / dead banner (multiplayer).
+	var status_box := VBoxContainer.new()
+	status_box.set_anchors_preset(Control.PRESET_CENTER)
+	status_box.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	status_box.grow_vertical = Control.GROW_DIRECTION_BOTH
+	status_box.offset_top = 120
+	status_box.alignment = BoxContainer.ALIGNMENT_CENTER
+	status_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(status_box)
+	_status = _label(50, BLOOD)
+	_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	status_box.add_child(_status)
+	_status_sub = _label(24, BONE_DIM)
+	_status_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	status_box.add_child(_status_sub)
 
 	_edge = Control.new()
 	_edge.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -426,6 +479,19 @@ func _draw_edge() -> void:
 		var col: Color = EDGE_COLORS.get(zn.kind, BONE)
 		col.a = lerpf(0.9, 0.35, d / 760.0)
 		_arrow(p, dir, s, col)
+	# Teammates who are down: a red cross on the edge, pointing at them.
+	if _hub:
+		for p in _hub.all_players():
+			if p == _player or not p.is_down():
+				continue
+			var sp: Vector2 = xf * (p.global_position + Vector2(0, -20))
+			var col := Color(1.0, 0.3, 0.25, 0.6 + 0.4 * Pulse.heartbeat())
+			if view.has_point(sp):
+				_cross(sp + Vector2(0, -44), col)
+			else:
+				var p2 := _edge_point(sp, inner, center)
+				_arrow(p2, (sp - center).normalized(), 9.0, col)
+				_cross(p2 - (sp - center).normalized() * 22.0, col)
 	var box := get_tree().get_first_node_in_group(&"mystery_box") as MysteryBox
 	if box and box.visible and box.state != MysteryBox.State.AWAY:
 		var sp: Vector2 = xf * (box.global_position + Vector2(0, -24))
@@ -443,6 +509,15 @@ func _draw_edge() -> void:
 				for x in 5:
 					if glyph[y][x] == "#":
 						_edge.draw_rect(Rect2(p + Vector2(x * 2 - 5, y * 2 - 7), Vector2(2, 2)), col)
+
+
+## A pixel cross (a teammate is down here).
+func _cross(p: Vector2, col: Color) -> void:
+	p = p.round()
+	_edge.draw_rect(Rect2(p - Vector2(9, 3), Vector2(18, 6)).grow(2.0), Color(INK, col.a))
+	_edge.draw_rect(Rect2(p - Vector2(3, 9), Vector2(6, 18)).grow(2.0), Color(INK, col.a))
+	_edge.draw_rect(Rect2(p - Vector2(9, 3), Vector2(18, 6)), col)
+	_edge.draw_rect(Rect2(p - Vector2(3, 9), Vector2(6, 18)), col)
 
 
 func _edge_point(sp: Vector2, inner: Rect2, center: Vector2) -> Vector2:
@@ -485,11 +560,83 @@ func _update_prompt() -> void:
 	var info := bool(p.get("info", false))
 	_prompt_text.text = String(p.text) if info else "F   %s" % String(p.text)
 	_prompt_text.label_settings.font_color = BONE_DIM if info else BONE
+	if float(p.get("hold", 0.0)) > 0.0:
+		_prompt_text.text = "HOLD F   %s" % String(p.text)
 	var price := int(p.get("price", 0))
 	_prompt_price.visible = price > 0
 	_prompt_price.text = _thousands(price)
 	var affordable := _director != null and _director.can_afford(price)
 	_prompt_price.label_settings.font_color = GOLD if affordable else BLOOD
+
+
+## Fills while F is held next to a downed teammate.
+func _draw_hold() -> void:
+	var k := _interactor.hold_progress() if _interactor and not _over else -1.0
+	if k < 0.0:
+		return
+	var w := _hold_bar.size.x
+	_hold_bar.draw_rect(Rect2(-3, -3, w + 6, 18), INK)
+	_hold_bar.draw_rect(Rect2(0, 0, w, 12), Color(0.1, 0.2, 0.08))
+	_hold_bar.draw_rect(Rect2(0, 0, roundf(w * k / 2.0) * 2.0, 12), PowerUp.COLOR)
+
+
+# --- Team (multiplayer) --------------------------------------------------------------
+
+## Teammates in the top right: name, points, and DOWN / DEAD.
+func _update_team() -> void:
+	if _team == null:
+		return
+	if _hub == null or not NetGame.online():
+		_team.text = ""
+		return
+	var lines := []
+	for p in _hub.all_players():
+		if p == _player:
+			continue
+		var tag := ""
+		if p.is_down():
+			tag = "   DOWN %d" % ceili(p.bleed)
+		elif p.is_dead():
+			tag = "   DEAD"
+		var pts := _director.player_points(p.peer_id) if _director else 0
+		lines.append("%s   %s%s" % [Net.player_name(p.peer_id), _thousands(pts), tag])
+	_team.text = "\n".join(lines)
+
+
+func _on_player_state(_old: int, new: int, p: Player) -> void:
+	if _over:
+		return
+	var who: String = Net.player_name(p.peer_id)
+	if new == Player.State.DOWNED:
+		if p == _player:
+			_show_notice("YOU ARE DOWN", BLOOD)
+		else:
+			_show_notice("%s IS DOWN" % who, BLOOD)
+	elif new == Player.State.DEAD and p != _player and NetGame.online():
+		_show_notice("%s BLED OUT" % who, BLOOD)
+	_update_team()
+
+
+## Down: bleeding out. Dead: watching a teammate until the next round.
+func _update_status() -> void:
+	_status.visible = false
+	_status_sub.visible = false
+	if _over or _player == null or not NetGame.online():
+		return
+	if _player.is_down():
+		_status.visible = true
+		_status_sub.visible = true
+		_status.text = "DOWN   %d" % ceili(_player.bleed)
+		_status.modulate.a = 0.6 + 0.4 * Pulse.heartbeat()
+		_status_sub.text = "HOLD ON: A TEAMMATE CAN REVIVE YOU"
+	elif _player.is_dead():
+		_status.visible = true
+		_status_sub.visible = true
+		_status.text = "YOU BLED OUT"
+		_status.modulate.a = 1.0
+		var mate := _player.spectating()
+		_status_sub.text = ("WATCHING %s   ·   BACK NEXT ROUND" % Net.player_name(mate.peer_id)) if mate \
+			else "BACK NEXT ROUND"
 
 
 func _update_power_ups() -> void:
@@ -597,9 +744,16 @@ static func _thousands(n: int) -> String:
 # --- Pause ---------------------------------------------------------------------
 
 const PAUSE_ITEMS := ["RESUME", "RESTART", "QUIT TO MENU"]
+## Multiplayer: the game goes on behind the menu.
+const PAUSE_ITEMS_ONLINE := ["RESUME", "LEAVE THE GAME"]
 var _pause: Control
 var _pause_labels: Array[Label] = []
 var _pause_row := 0
+var _menu_open := false
+
+
+func _pause_items() -> Array:
+	return PAUSE_ITEMS_ONLINE if NetGame.online() else PAUSE_ITEMS
 
 
 func _build_pause() -> void:
@@ -610,7 +764,7 @@ func _build_pause() -> void:
 	add_child(_pause)
 	var shade := ColorRect.new()
 	shade.set_anchors_preset(Control.PRESET_FULL_RECT)
-	shade.color = Color(0.01, 0.0, 0.02, 0.72)
+	shade.color = Color(0.01, 0.0, 0.02, 0.72 if not NetGame.online() else 0.45)
 	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_pause.add_child(shade)
 	var box := VBoxContainer.new()
@@ -621,14 +775,16 @@ func _build_pause() -> void:
 	box.add_theme_constant_override("separation", 6)
 	_pause.add_child(box)
 	var title := _label(80, BLOOD)
-	title.text = "PAUSED"
+	title.text = "MENU" if NetGame.online() else "PAUSED"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(title)
 	var where := _label(20, BONE_DIM)
 	where.text = "%s   ·   %s   ·   ROUND %d" % [Game.map.title, Game.difficulty_data().name, maxi(_round, 1)]
+	if NetGame.online():
+		where.text += "\nTHE GAME GOES ON"
 	where.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(where)
-	for item in PAUSE_ITEMS:
+	for item in _pause_items():
 		var l := _label(40, BONE_DIM)
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		box.add_child(l)
@@ -642,24 +798,27 @@ func _build_pause() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if _over:
 		return
-	var paused := get_tree().paused
+	var open := _menu_open
 	if event.is_action_pressed(&"ui_cancel"):
-		_set_paused(not paused)
-	elif paused and (event.is_action_pressed(&"move_up") or event.is_action_pressed(&"ui_up")):
+		_set_paused(not open)
+	elif open and (event.is_action_pressed(&"move_up") or event.is_action_pressed(&"ui_up")):
 		_pause_select(_pause_row - 1)
-	elif paused and (event.is_action_pressed(&"move_down") or event.is_action_pressed(&"ui_down")):
+	elif open and (event.is_action_pressed(&"move_down") or event.is_action_pressed(&"ui_down")):
 		_pause_select(_pause_row + 1)
-	elif paused and (event.is_action_pressed(&"ui_accept") or event.is_action_pressed(&"interact")):
+	elif open and (event.is_action_pressed(&"ui_accept") or event.is_action_pressed(&"interact")):
 		Sfx.play(&"ui_select", 0.0, 1.0, 0.0)
-		match PAUSE_ITEMS[_pause_row]:
+		match _pause_items()[_pause_row]:
 			"RESUME":
 				_set_paused(false)
 			"RESTART":
 				get_tree().paused = false
 				Game.retry()
-			"QUIT TO MENU":
+			"QUIT TO MENU", "LEAVE THE GAME":
 				get_tree().paused = false
 				Game.back_to_menu()
+	elif open:
+		# The menu takes the keys (no shooting or walking behind it).
+		pass
 	else:
 		return
 	get_viewport().set_input_as_handled()
@@ -673,7 +832,13 @@ func _set_paused(on: bool) -> void:
 		_pause_labels.clear()
 	if _pause == null:
 		_build_pause()
-	get_tree().paused = on
+	_menu_open = on
+	# Solo: everything stops. Multiplayer: only this player's controls.
+	if NetGame.online():
+		if _player:
+			_player.controls_enabled = not on
+	else:
+		get_tree().paused = on
 	_pause.visible = on
 	Sfx.play(&"ui_back" if not on else &"ui_select", 0.0, 1.0, 0.0)
 	if on:
@@ -681,9 +846,10 @@ func _set_paused(on: bool) -> void:
 
 
 func _pause_select(i: int) -> void:
-	_pause_row = posmod(i, PAUSE_ITEMS.size())
+	var items := _pause_items()
+	_pause_row = posmod(i, items.size())
 	for k in _pause_labels.size():
 		var on := k == _pause_row
-		_pause_labels[k].text = ("> %s <" % PAUSE_ITEMS[k]) if on else PAUSE_ITEMS[k]
+		_pause_labels[k].text = ("> %s <" % items[k]) if on else items[k]
 		_pause_labels[k].label_settings.font_color = RUST if on else BONE_DIM
 	Sfx.play(&"ui_move", 0.0, 1.0, 0.0)

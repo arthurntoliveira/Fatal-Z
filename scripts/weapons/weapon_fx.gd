@@ -365,9 +365,11 @@ func casing(pos: Vector2, dir: Vector2, shell := false) -> void:
 
 # --- Explosives -----------------------------------------------------------------
 
-func rocket(from: Vector2, dir: Vector2, max_range: float, exclude: Array[RID], damage := 320.0) -> void:
+## by: peer id of the player who fired it (gets the points; see explosion()).
+func rocket(from: Vector2, dir: Vector2, max_range: float, exclude: Array[RID], damage := 320.0, by := 0) -> void:
 	var r := Rocket.new()
 	r.damage = damage
+	r.by = by
 	r.position = from
 	r.velocity = dir * 260.0
 	r.dir = dir
@@ -400,9 +402,10 @@ func rocket(from: Vector2, dir: Vector2, max_range: float, exclude: Array[RID], 
 		r.light = l
 
 
-func grenade(from: Vector2, to: Vector2, exclude: Array[RID], damage := 150.0) -> void:
+func grenade(from: Vector2, to: Vector2, exclude: Array[RID], damage := 150.0, by := 0) -> void:
 	var g := Grenade.new()
 	g.damage = damage
+	g.by = by
 	g.start = from
 	g.target = to
 	g.exclude = exclude
@@ -410,12 +413,18 @@ func grenade(from: Vector2, to: Vector2, exclude: Array[RID], damage := 150.0) -
 
 
 ## Explosion: light, fireball, smoke, shockwave, sparks, scorch mark, shake.
-## damage: at the center of the blast (falls off toward the edge).
-func explosion(pos: Vector2, radius: float, damage := 250.0) -> void:
-	Sfx.play(&"explosion", 2.0)
-	get_tree().call_group(&"zombies", &"explosion_hit", pos, radius, damage)
+## damage: at the center of the blast (falls off toward the edge). Only the
+## host hurts the zombies (every copy plays the blast); by = peer id of the
+## player whose explosive it was.
+func explosion(pos: Vector2, radius: float, damage := 250.0, by := 0) -> void:
+	var near := 1.0
+	if NetGame.instance and is_instance_valid(NetGame.instance.local_player):
+		near = 1.0 - clampf((NetGame.instance.local_player.global_position.distance_to(pos) - 250.0) / 900.0, 0.0, 0.85)
+	Sfx.play(&"explosion", 2.0 - (1.0 - near) * 18.0)
+	if Net.is_host():
+		get_tree().call_group(&"zombies", &"explosion_hit", pos, radius, damage, by)
 	flash_light(pos, 3.2, radius / 22.0, Color(1.0, 0.62, 0.28), 0.6)
-	get_tree().call_group(&"player_camera", &"add_trauma", 0.6)
+	get_tree().call_group(&"player_camera", &"add_trauma", 0.6 * near)
 	get_tree().call_group(&"player_camera", &"add_zoom_punch", 0.06)
 	screen_punch(0.7, Color(1.0, 0.7, 0.4, 0.2))
 	# Fireball (bright, overlay).
@@ -735,6 +744,7 @@ class Rocket extends Node2D:
 	var max_range := 1400.0
 	var exclude: Array[RID] = []
 	var damage := 320.0
+	var by := 0
 	var smoke: CPUParticles2D
 	var light: PointLight2D
 	var _travel := 0.0
@@ -761,7 +771,7 @@ class Rocket extends Node2D:
 		if is_instance_valid(smoke):
 			smoke.emitting = false
 			smoke.get_tree().create_timer(smoke.lifetime + 0.2, false).timeout.connect(smoke.queue_free)
-		WeaponFX.explosion(at, 110.0, damage)
+		WeaponFX.explosion(at, 110.0, damage, by)
 		queue_free()
 
 	func _draw() -> void:
@@ -778,6 +788,7 @@ class Grenade extends Node2D:
 	var target: Vector2
 	var exclude: Array[RID] = []
 	var damage := 150.0
+	var by := 0
 	var _t := 0.0
 	var _dur := 0.5
 	var _ground := Vector2.ZERO
@@ -792,13 +803,13 @@ class Grenade extends Node2D:
 		var next := start.lerp(target, minf(_t, 1.0))
 		var hit := WeaponFX.cast(_ground, next, exclude, false)
 		if not hit.is_empty():
-			WeaponFX.explosion(hit.position, 95.0, damage)
+			WeaponFX.explosion(hit.position, 95.0, damage, by)
 			queue_free()
 			return
 		_ground = next
 		_blink += delta
 		if _t >= 1.0:
-			WeaponFX.explosion(_ground, 95.0, damage)
+			WeaponFX.explosion(_ground, 95.0, damage, by)
 			queue_free()
 			return
 		queue_redraw()

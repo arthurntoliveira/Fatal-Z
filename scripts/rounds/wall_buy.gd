@@ -67,7 +67,7 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
-	var player := get_tree().get_first_node_in_group(&"player") as Node2D
+	var player := _local_player()
 	var near := player != null and player.global_position.distance_to(_foot) < RADIUS * 1.6
 	_glow = move_toward(_glow, 1.0 if near else 0.0, delta * 4.0)
 	_flash = maxf(_flash - delta * 2.5, 0.0)
@@ -100,26 +100,46 @@ func ammo_price() -> int:
 	return int(price / 2.0)
 
 
-func interact() -> void:
-	var holder := _holder()
+## Host: actor buys the gun (or its ammo) with their points.
+func interact(actor: Player) -> void:
+	var hub := NetGame.instance
 	var director := get_tree().get_first_node_in_group(&"round_director") as RoundDirector
-	if holder == null or director == null:
+	var holder := actor.get_node_or_null(^"AimPivot") as WeaponHolder
+	if holder == null or director == null or hub == null:
 		return
 	if holder.has_weapon(weapon):
-		if holder.ammo_full(weapon) or not director.spend(ammo_price()):
-			Sfx.play(&"ui_error", 0.0, 1.0, 0.0)
+		# (A full gun shows "AMMO FULL" on the buyer's screen and is never sent.)
+		if (actor.is_local and holder.ammo_full(weapon)) or not director.spend(ammo_price(), actor.peer_id):
+			hub.to_owner(actor, &"feedback", [&"ui_error"])
 			return
-		holder.refill(weapon)
+		hub.to_owner(actor, &"refill_weapon", [weapon])
 	else:
-		if not director.spend(price):
-			Sfx.play(&"ui_error", 0.0, 1.0, 0.0)
+		if not director.spend(price, actor.peer_id):
+			hub.to_owner(actor, &"feedback", [&"ui_error"])
 			return
-		holder.give_weapon(weapon)
-	Sfx.play(&"ui_buy", 0.0, 1.0, 0.0)
+		hub.to_owner(actor, &"give_weapon", [weapon])
+	hub.to_owner(actor, &"feedback", [&"ui_buy"])
+	_bought()
+	if NetGame.online():
+		_net_bought.rpc()
+
+
+@rpc("authority", "call_remote", "reliable")
+func _net_bought() -> void:
+	_bought()
+
+
+## The chalk flares and dust falls off the wall.
+func _bought() -> void:
 	_flash = 1.0
 	WeaponFX.dust(global_position + Vector2(0, 10), Vector2.DOWN, 6, 0.35)
 
 
+func _local_player() -> Player:
+	return NetGame.instance.local_player if NetGame.instance else null
+
+
+## The gun of this copy's player (the prompt is seen from it).
 func _holder() -> WeaponHolder:
-	var player := get_tree().get_first_node_in_group(&"player")
+	var player := _local_player()
 	return player.get_node_or_null(^"AimPivot") as WeaponHolder if player else null

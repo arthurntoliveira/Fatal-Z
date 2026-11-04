@@ -15,12 +15,36 @@ extends CharacterBody2D
 ## slide_fx.gd.
 ##
 ## Controls: WASD or arrows; mouse to aim; Space to slide.
+##
+## Multiplayer (NetGame): every copy of the game has one Player per player in
+## the session. The one of this copy (is_local) reads the input, owns its
+## health and sends its state ~30 times a second; the others are puppets that
+## follow those updates and play the shots and hits they are told about.
+## With teammates around, a player who loses all health goes DOWN instead of
+## dying: they crawl and can still shoot, a teammate holds F next to them to
+## revive them (interact()), and after BLEED_TIME they die. A dead player
+## watches a teammate and comes back at the start of the next round
+## (respawn()).
 
 signal health_changed(health: float, max_health: float)
 signal damaged(amount: float)
 signal died
+## Went down (multiplayer), got back up, or any change of state (also on
+## the puppets).
+signal downed
+signal revived
+signal state_changed(old: int, new: int)
 
-enum State { MOVE, SLIDE, DEAD }
+enum State { MOVE, SLIDE, DEAD, DOWNED }
+
+## Seconds a downed player lasts before dying, and holding F to revive.
+const BLEED_TIME := 30.0
+const REVIVE_TIME := 3.0
+const REVIVE_RADIUS := 56.0
+## Crawling speed while down (fraction of max_speed).
+const CRAWL := 0.18
+## State updates sent per second to the other copies.
+const NET_RATE := 30.0
 
 ## Max speed in px/s (1 tile = 48 px).
 @export var max_speed: float = 240.0
@@ -93,6 +117,18 @@ var _iframes := 0.0
 var _hurt_anim := 0.0
 var _slow := 1.0
 var _slow_time := 0.0
+## Multiplayer: the peer that plays this character, and whether it is this
+## copy's own player. Set before it enters the tree (NetGame).
+var peer_id := 1
+var is_local := true
+## Seconds left before a downed player dies.
+var bleed := 0.0
+var _net_t := 0.0
+var _net_pos := Vector2.ZERO
+var _net_vel := Vector2.ZERO
+var _net_age := 0.0
+var _net_synced := false
+var _tag: Label
 
 
 func _ready() -> void:
@@ -111,12 +147,26 @@ func _ready() -> void:
 	sprite.play(&"idle")
 	_make_shadow()
 	sprite.frame_changed.connect(_on_sprite_frame_changed)
+	sprite.sprite_frames.set_animation_loop(&"knocked", false)
+	set_multiplayer_authority(peer_id)
+	add_to_group(&"interactables")
+	if not is_local:
+		_make_puppet()
+	else:
+		# The screen follows this copy's player, whatever order the players
+		# were created in.
+		camera.enabled = true
+		camera.make_current()
 	if not armed:
 		_disarm.call_deferred()
 
 
 func _physics_process(delta: float) -> void:
+	if not is_local:
+		_puppet_physics(delta)
+		return
 	_update_health(delta)
+	_send_state(delta)
 	if state == State.DEAD:
 		velocity = velocity.move_toward(Vector2.ZERO, friction * delta)
 		move_and_slide()
@@ -124,9 +174,16 @@ func _physics_process(delta: float) -> void:
 	var input := Vector2.ZERO
 	if controls_enabled:
 		input = Input.get_vector(&"move_left", &"move_right", &"move_up", &"move_down")
-	var wants_slide := controls_enabled and Input.is_action_just_pressed(&"slide") and input != Vector2.ZERO
+	var wants_slide := controls_enabled and state != State.DOWNED \
+		and Input.is_action_just_pressed(&"slide") and input != Vector2.ZERO
 
 	match state:
+		State.DOWNED:
+			# Crawling, slowly.
+			_move_state(input * CRAWL, delta)
+			bleed -= delta
+			if bleed <= 0.0:
+				_die()
 		State.MOVE:
 			_since_slide += delta
 			if wants_slide:
@@ -146,9 +203,12 @@ func _physics_process(delta: float) -> void:
 
 
 func _process(_delta: float) -> void:
+	if not is_local:
+		return
 	# Also updated per frame so the aim follows the mouse without lag.
 	if state != State.DEAD:
 		_update_aim()
+	_update_spectate()
 
 
 func _move_state(input: Vector2, delta: float) -> void:
@@ -206,7 +266,11 @@ func _play_squash(from: Vector2, duration: float) -> void:
 
 
 func _update_aim() -> void:
-	var to_mouse := aim_pivot.get_global_mouse_position() - aim_pivot.global_position
+	_apply_aim(aim_pivot.get_global_mouse_position() - aim_pivot.global_position)
+
+
+## Points the gun along to_mouse (puppets: along the owner's aim).
+func _apply_aim(to_mouse: Vector2) -> void:
 	if to_mouse.length_squared() < 1.0:
 		return
 	aim_direction = to_mouse.normalized()
@@ -274,6 +338,11 @@ func _update_animation(input: Vector2) -> void:
 			sprite.play(&"run")
 			sprite.pause()
 			sprite.rotation = -slide_lean * facing
+		State.DOWNED:
+			_face(aim_direction.x)
+			sprite.visible = true
+			if sprite.animation != &"knocked":
+				sprite.play(&"knocked")
 
 
 ## Turns the sprite toward x and returns 1 (right) or -1 (left).
@@ -299,10 +368,20 @@ func is_dead() -> bool:
 	return state == State.DEAD
 
 
-## Zombie hit. Returns false if it did not land (invulnerable or dead).
+func is_down() -> bool:
+	return state == State.DOWNED
+
+
+## On their feet: can buy, revive, and zombies go after them.
+func is_standing() -> bool:
+	return state == State.MOVE or state == State.SLIDE
+
+
+## Zombie hit. Returns false if it did not land (invulnerable, down or dead).
 ## source "acid" is a burn: no claw marks or knockback, lighter shake.
+## Only the copy that owns the player takes damage (NetGame.damage_player()).
 func take_damage(amount: float, from_dir: Vector2, source := &"melee") -> bool:
-	if state == State.DEAD or _iframes > 0.0:
+	if not is_local or not is_standing() or _iframes > 0.0:
 		return false
 	health = maxf(health - amount, 0.0)
 	_since_hurt = 0.0
@@ -314,14 +393,147 @@ func take_damage(amount: float, from_dir: Vector2, source := &"melee") -> bool:
 		velocity += from_dir * hit_knockback
 		get_tree().call_group(&"player_camera", &"add_trauma", 0.38)
 		get_tree().call_group(&"player_camera", &"add_kick", from_dir * 10.0)
-		WeaponFX.blood(global_position + Vector2(0, -22), from_dir, Color(0.62, 0.05, 0.05), 9)
-		WeaponFX.slash(global_position + Vector2(0, -24), from_dir)
+		_hurt_fx(from_dir)
+		if NetGame.online():
+			_net_hurt.rpc(from_dir)
 	Sfx.play(&"hurt", -2.0 if source != &"acid" else -10.0)
 	health_changed.emit(health, max_health)
 	damaged.emit(amount)
 	if health <= 0.0:
-		_die()
+		if NetGame.instance and NetGame.instance.can_revive():
+			_go_down()
+		else:
+			_die()
 	return true
+
+
+func _hurt_fx(from_dir: Vector2) -> void:
+	WeaponFX.blood(global_position + Vector2(0, -22), from_dir, Color(0.62, 0.05, 0.05), 9)
+	WeaponFX.slash(global_position + Vector2(0, -24), from_dir)
+
+
+## Down: crawls and can still shoot; a teammate can revive them.
+func _go_down() -> void:
+	if state == State.SLIDE:
+		slide_fx.stop(_slide_direction)
+		camera.set(&"slide_zoom", 0.0)
+	_set_state(State.DOWNED)
+	bleed = BLEED_TIME
+	health = 0.0
+	sprite.visible = true
+	sprite.rotation = 0.0
+	sprite.play(&"knocked")
+	Sfx.play(&"hurt", 2.0, 0.7, 0.0)
+	get_tree().call_group(&"player_camera", &"add_trauma", 0.5)
+	downed.emit()
+
+
+## A teammate got them back up (the host asks the owner, NetGame.to_owner()).
+func revive() -> void:
+	if state != State.DOWNED:
+		return
+	_set_state(State.MOVE)
+	health = max_health * 0.5
+	_since_hurt = 0.0
+	_iframes = 1.5
+	sprite.play(&"idle")
+	Sfx.play(&"heal", 0.0, 1.0, 0.0)
+	health_changed.emit(health, max_health)
+	revived.emit()
+
+
+## Dead in multiplayer: back on their feet at pos (next round), with only the
+## starting pistol.
+func respawn(pos: Vector2) -> void:
+	if state != State.DEAD:
+		return
+	_set_state(State.MOVE)
+	global_position = pos
+	velocity = Vector2.ZERO
+	health = max_health
+	_since_hurt = 0.0
+	_iframes = 2.0
+	sprite.play(&"idle")
+	aim_pivot.visible = true
+	var aim_layer := get_node_or_null(^"AimLayer") as CanvasLayer
+	if aim_layer:
+		aim_layer.visible = true
+	camera.set(&"hold_center", false)
+	camera.set(&"follow", null)
+	camera.reset_smoothing()
+	var holder := aim_pivot as WeaponHolder
+	if holder:
+		holder.reset_loadout()
+	WeaponFX.dust(global_position, Vector2.UP, 10, 0.5)
+	Sfx.play(&"heal", 0.0, 1.0, 0.0)
+	health_changed.emit(health, max_health)
+
+
+func _set_state(s: State) -> void:
+	if s == state:
+		return
+	var old := state
+	state = s
+	state_changed.emit(old, s)
+
+
+# --- Things the host asks the owner to do (NetGame.to_owner()) ----------------------
+
+func give_weapon(i: int) -> void:
+	var holder := aim_pivot as WeaponHolder
+	if holder:
+		holder.give_weapon(i)
+
+
+func refill_weapon(i: int) -> void:
+	var holder := aim_pivot as WeaponHolder
+	if holder:
+		holder.refill(i)
+
+
+func refill_all() -> void:
+	var holder := aim_pivot as WeaponHolder
+	if holder:
+		holder.refill_all()
+
+
+## A sound only this player hears (bought, not enough points...).
+func feedback(sound: StringName) -> void:
+	Sfx.play(sound, 0.0, 1.0, 0.0)
+
+
+## Adds to this player's stats of the game (Game.stats).
+func add_stat(key: String, amount: float) -> void:
+	if Game.stats.has(key):
+		Game.stats[key] += amount
+
+
+# --- Reviving (teammates hold F next to a downed player) -------------------------
+
+func interact_point() -> Vector2:
+	return global_position
+
+
+func interact_radius() -> float:
+	return REVIVE_RADIUS
+
+
+func interact_prompt() -> Dictionary:
+	if is_local or state != State.DOWNED:
+		return {}
+	return {"text": "REVIVE %s" % Net.player_name(peer_id), "price": 0, "hold": REVIVE_TIME}
+
+
+## Host: actor finished reviving this player.
+func interact(actor: Player) -> void:
+	if state != State.DOWNED or actor == self or not actor.is_standing():
+		return
+	if NetGame.instance:
+		NetGame.instance.to_owner(self, &"revive")
+		var director := get_tree().get_first_node_in_group(&"round_director") as RoundDirector
+		if director:
+			director.announce("%s REVIVED %s" % [Net.player_name(actor.peer_id), Net.player_name(peer_id)],
+				Color(0.55, 1.0, 0.45))
 
 
 ## Health back. Shows a small green flash on the body.
@@ -347,7 +559,7 @@ func _update_health(delta: float) -> void:
 	_slow_time -= delta
 	if _slow_time <= 0.0:
 		_slow = 1.0
-	if state == State.DEAD:
+	if not is_standing():
 		return
 	_since_hurt += delta
 	if _since_hurt > regen_delay and health < max_health:
@@ -359,7 +571,14 @@ func _die() -> void:
 	if state == State.SLIDE:
 		slide_fx.stop(_slide_direction)
 		camera.set(&"slide_zoom", 0.0)
-	state = State.DEAD
+	_set_state(State.DEAD)
+	health = 0.0
+	_show_dead()
+	camera.set(&"hold_center", true)
+	died.emit()
+
+
+func _show_dead() -> void:
 	sprite.visible = true
 	sprite.rotation = 0.0
 	sprite.play(&"death")
@@ -367,8 +586,128 @@ func _die() -> void:
 	var aim_layer := get_node_or_null(^"AimLayer") as CanvasLayer
 	if aim_layer:
 		aim_layer.visible = false
-	camera.set(&"hold_center", true)
-	died.emit()
+
+
+## Dead in multiplayer: the camera watches a teammate on their feet.
+func _update_spectate() -> void:
+	if state != State.DEAD or NetGame.instance == null:
+		return
+	var follow: Variant = camera.get(&"follow")
+	if is_instance_valid(follow) and (follow as Player).is_standing():
+		return
+	var mates := NetGame.instance.standing_players()
+	camera.set(&"follow", mates[0] if not mates.is_empty() else null)
+
+
+## Who the camera watches while dead (null = nobody / itself).
+func spectating() -> Player:
+	var follow: Variant = camera.get(&"follow")
+	return follow as Player if is_instance_valid(follow) else null
+
+
+# --- Network copies -----------------------------------------------------------------
+
+## A copy of another player: no camera, no input, no aim line or gun HUD,
+## does not block anything; a name tag over the head.
+func _make_puppet() -> void:
+	camera.enabled = false
+	camera.remove_from_group(&"player_camera")
+	camera.process_mode = Node.PROCESS_MODE_DISABLED
+	for n in [^"AimLayer", ^"WeaponHUD"]:
+		var layer := get_node_or_null(n)
+		if layer:
+			layer.queue_free()
+	collision_layer = 0
+	collision_mask = 0
+	_tag = Label.new()
+	var ls := LabelSettings.new()
+	ls.font_size = 10
+	ls.font_color = Color(0.91, 0.86, 0.74)
+	ls.outline_size = 4
+	ls.outline_color = Color(0.02, 0.02, 0.04, 0.9)
+	_tag.label_settings = ls
+	_tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_tag.custom_minimum_size = Vector2(120, 0)
+	_tag.position = Vector2(-60, -64)
+	_tag.text = Net.player_name(peer_id)
+	_tag.z_index = 20
+	var mat := CanvasItemMaterial.new()
+	mat.light_mode = CanvasItemMaterial.LIGHT_MODE_UNSHADED
+	_tag.material = mat
+	add_child(_tag)
+
+
+## Owner: sends its state to the other copies NET_RATE times a second.
+func _send_state(delta: float) -> void:
+	if not NetGame.online() or NetGame.instance == null or not NetGame.instance.is_started:
+		return
+	_net_t -= delta
+	if _net_t > 0.0:
+		return
+	_net_t = 1.0 / NET_RATE
+	var holder := aim_pivot as WeaponHolder
+	_net_state.rpc(global_position, velocity, aim_direction.angle(), state, _slide_direction,
+		holder.index if holder else 0, holder.reloading if holder else false,
+		PackedInt32Array(holder.slots) if holder else PackedInt32Array(), health, max_health, bleed)
+
+
+@rpc("authority", "call_remote", "unreliable_ordered")
+func _net_state(pos: Vector2, vel: Vector2, aim: float, s: int, slide_dir: Vector2,
+		weapon: int, reloading: bool, slots: PackedInt32Array, hp: float, max_hp: float, bleed_left: float) -> void:
+	_net_pos = pos
+	_net_vel = vel
+	_net_age = 0.0
+	if not _net_synced:
+		_net_synced = true
+		global_position = pos
+	_apply_aim(Vector2.from_angle(aim) * 40.0)
+	_slide_direction = slide_dir
+	health = hp
+	max_health = max_hp
+	bleed = bleed_left
+	var holder := aim_pivot as WeaponHolder
+	if holder:
+		holder.net_update(weapon, reloading, slots)
+	var new_state := s as State
+	if new_state != state:
+		var old := state
+		_set_state(new_state)
+		match new_state:
+			State.SLIDE:
+				slide_fx.start(_slide_direction, old == State.SLIDE)
+			State.DEAD:
+				_show_dead()
+			State.DOWNED:
+				sprite.play(&"knocked")
+			State.MOVE:
+				aim_pivot.visible = true
+		if old == State.SLIDE:
+			slide_fx.stop(_slide_direction)
+
+
+## Puppet frame: glides toward the owner's position (a little ahead by its
+## speed) and animates.
+func _puppet_physics(delta: float) -> void:
+	_hurt_anim = maxf(_hurt_anim - delta, 0.0)
+	if not _net_synced:
+		return
+	_net_age += delta
+	var target := _net_pos + _net_vel * minf(_net_age, 0.12)
+	global_position = global_position.lerp(target, 1.0 - exp(-16.0 * delta))
+	velocity = _net_vel
+	if state == State.SLIDE:
+		slide_fx.update(_slide_direction, delta)
+	if state != State.DEAD:
+		_update_animation(_net_vel)
+	if _tag:
+		_tag.text = Net.player_name(peer_id) + ("  DOWN" if state == State.DOWNED else "")
+		_tag.label_settings.font_color = Color(1.0, 0.35, 0.3) if state == State.DOWNED else Color(0.91, 0.86, 0.74)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _net_hurt(from_dir: Vector2) -> void:
+	_hurt_anim = 0.22
+	_hurt_fx(from_dir)
 
 
 func is_sliding() -> bool:

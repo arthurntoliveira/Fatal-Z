@@ -3,7 +3,7 @@ extends Node
 ## Brings zombies into the city (used by the Round Director): where they come
 ## from, the warning before they step out, and the navigation mesh they walk on.
 ##
-## - A dark doorway around the player (ZombieDoors) in an open area of the
+## - A dark doorway around one of the players (ZombieDoors) in an open area of the
 ##   map (MapAreas: not behind a barricade still standing), not too close,
 ##   not too far, not used a moment ago; street ends and manholes count less.
 ##   When no door is free, a spot on the ground where one crawls out.
@@ -13,9 +13,15 @@ extends Node
 ## - Zombies left far behind are told to hurry (they run, and pop up closer if
 ##   very far), so the action never thins out.
 ##
+## Runs on the host only (the other copies see the eyes through the Round
+## Director, eyes_shown).
+##
 ## In group "spawn_service" (zombies ask it for points on the navmesh).
 
 signal spawned(zombie: Zombie)
+## Eyes in a doorway (for the other copies): where, how long, big, sound
+## volume (NAN = silent).
+signal eyes_shown(pos: Vector2, duration: float, big: bool, sound: float)
 
 ## Doors closer or farther than this (from the player) are not used.
 @export var spawn_near: float = 260.0
@@ -30,7 +36,7 @@ var nav_ready := false
 
 var _doors: Array[Dictionary] = []
 var _door_last_used := {}
-var _player: Player
+var _anchor: Player
 var _straggler_t := 0.0
 var _bounds := Rect2(96, 288, 5568, 3840)
 var _city: Node
@@ -41,8 +47,7 @@ func _ready() -> void:
 	add_to_group(&"spawn_service")
 
 
-func setup(city: Node, player: Player, bounds: Rect2) -> void:
-	_player = player
+func setup(city: Node, bounds: Rect2) -> void:
 	_bounds = bounds
 	_city = city
 	if city == null:
@@ -59,19 +64,31 @@ func setup(city: Node, player: Player, bounds: Rect2) -> void:
 
 func _process(delta: float) -> void:
 	_straggler_t -= delta
-	if _straggler_t > 0.0 or not is_instance_valid(_player):
+	if _straggler_t > 0.0 or NetGame.instance == null:
 		return
 	_straggler_t = 3.0
 	for z in get_tree().get_nodes_in_group(&"zombies"):
-		if (z as Node2D).global_position.distance_to(_player.global_position) > straggler_distance:
+		var near := NetGame.instance.nearest_standing((z as Node2D).global_position)
+		if near and (z as Node2D).global_position.distance_to(near.global_position) > straggler_distance:
 			z.call(&"hurry")
+
+
+## A player on their feet to bring the next zombie near (null = nobody).
+func _pick_anchor() -> Player:
+	if NetGame.instance == null:
+		return null
+	var standing := NetGame.instance.standing_players()
+	if standing.is_empty():
+		return null
+	return standing.pick_random()
 
 
 ## Starts a spawn (eyes in a doorway, then the zombie). setup: Callable that
 ## receives the new Zombie before it enters the tree (Zombie.setup()).
 ## False if there was nowhere to spawn.
 func spawn(kind: String, setup_zombie: Callable, mini_boss := false) -> bool:
-	if not is_instance_valid(_player) or _player.is_dead():
+	_anchor = _pick_anchor()
+	if _anchor == null:
 		return false
 	var door := _pick_door()
 	if door.is_empty():
@@ -84,7 +101,11 @@ func spawn(kind: String, setup_zombie: Callable, mini_boss := false) -> bool:
 	if mini_boss:
 		eyes.position.y -= 7.0
 	WeaponFX.overlay.add_child(eyes)
-	Sfx.play(&"spawn", -16.0 if kind != "tank" else -9.0, 1.0 if kind != "tank" else 0.7)
+	var volume := -16.0 if kind != "tank" else -9.0
+	var heard: float = NetGame.instance.volume_at(door.exit, volume) if NetGame.instance else volume
+	if not is_nan(heard):
+		Sfx.play(&"spawn", heard, 1.0 if kind != "tank" else 0.7)
+	eyes_shown.emit(eyes.position, telegraph_time, eyes.big, volume)
 	if door.has("ground"):
 		WeaponFX.dust(door.foot, Vector2.UP, 5, 0.4)
 	get_tree().create_timer(telegraph_time, false).timeout.connect(_spawn_now.bind(kind, door, setup_zombie))
@@ -94,14 +115,12 @@ func spawn(kind: String, setup_zombie: Callable, mini_boss := false) -> bool:
 ## The boss crawls out of the ground at a distance from the player, with a long
 ## warning.
 func spawn_boss(kind: String, setup_zombie: Callable, warning := 1.6) -> void:
-	if not is_instance_valid(_player):
+	_anchor = _pick_anchor()
+	if _anchor == null:
 		return
-	var p := open_point_near(_player.global_position, 300.0)
-	var eyes := DoorEyes.new()
-	eyes.position = p - Vector2(0, 68)
-	eyes.duration = warning
-	eyes.big = true
-	WeaponFX.overlay.add_child(eyes)
+	var p := open_point_near(_anchor.global_position, 300.0)
+	show_eyes(p - Vector2(0, 68), warning, true)
+	eyes_shown.emit(p - Vector2(0, 68), warning, true, NAN)
 	get_tree().call_group(&"player_camera", &"add_trauma", 0.4)
 	pending += 1
 	var door := {"foot": p, "exit": p + Vector2(0, 10), "up": 0.0, "ground": true}
@@ -111,7 +130,7 @@ func spawn_boss(kind: String, setup_zombie: Callable, warning := 1.6) -> void:
 func _spawn_now(kind: String, door: Dictionary, setup_zombie: Callable) -> void:
 	pending -= 1
 	var world := WeaponFX.world()
-	if world == null or not is_instance_valid(_player) or _player.is_dead():
+	if world == null or _pick_anchor() == null:
 		return
 	var z := Zombie.new()
 	z.kind = kind
@@ -122,7 +141,7 @@ func _spawn_now(kind: String, door: Dictionary, setup_zombie: Callable) -> void:
 
 func _pick_door() -> Dictionary:
 	var now := Time.get_ticks_msec() / 1000.0
-	var p := _player.global_position
+	var p := _anchor.global_position
 	var options: Array[Dictionary] = []
 	var weights: Array[float] = []
 	for i in _doors.size():
@@ -214,6 +233,15 @@ func _on_navigation_baked(poly: NavigationPolygon, city: Node) -> void:
 	city.add_child.call_deferred(region)
 	_nav_region = region
 	nav_ready = true
+
+
+## Glowing eyes at pos (the warning before a zombie steps out).
+static func show_eyes(pos: Vector2, duration: float, big: bool) -> void:
+	var eyes := DoorEyes.new()
+	eyes.position = pos
+	eyes.duration = duration
+	eyes.big = big
+	WeaponFX.overlay.add_child(eyes)
 
 
 ## Two glowing eyes in a doorway: the warning before a zombie steps out.

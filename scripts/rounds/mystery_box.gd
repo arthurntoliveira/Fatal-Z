@@ -11,6 +11,10 @@ extends Node2D
 ##   (MysteryBoxSpawn markers, MapData.box_spots) in an open area.
 ## - A pillar of light (ArenaFX.Beacon) marks where it is from afar.
 ##
+## Multiplayer: the host runs the box (who pays, which gun, the bear, where it
+## goes) and tells the others (the _net_* messages); the spin itself plays on
+## every copy. Only the player who rolled can take the gun.
+##
 ## In groups "interactables" (see Interactor) and "mystery_box".
 
 enum State { IDLE, ROLLING, OFFER, LEAVING, AWAY }
@@ -34,6 +38,8 @@ var spots: Array[Node2D] = []
 var spot := 0
 var state := State.IDLE
 var weapon := -1
+## Peer id of the player who rolled (the only one who can take the gun).
+var roller := 0
 
 var _uses := 0
 var _t := 0.0
@@ -76,6 +82,7 @@ func _process(delta: float) -> void:
 	var open := state == State.ROLLING or state == State.OFFER or (state == State.LEAVING and _t < 1.6)
 	_lid = move_toward(_lid, 1.0 if open else 0.0, delta * 5.0)
 	_light.energy = (0.3 + 0.2 * Pulse.heartbeat()) + _lid * 0.7
+	var host := Net.is_host()
 	match state:
 		State.ROLLING:
 			_flip_left -= delta
@@ -83,46 +90,72 @@ func _process(delta: float) -> void:
 				_flip_left = lerpf(0.06, 0.32, pow(_t / ROLL_TIME, 2.0))
 				_shown = Arsenal.random_weapon(_shown)
 				_show_weapon(_shown)
-				Sfx.play(&"box_tick", -8.0, 1.0, 0.1)
+				_sound(&"box_tick", -8.0, 0.1)
 			_icon.position = Vector2(0, lerpf(-34.0, -82.0, minf(_t / 0.6, 1.0)))
-			if _t >= ROLL_TIME:
+			if _t >= ROLL_TIME and host:
 				_reveal()
 		State.OFFER:
 			# The gun sinks back into the box; it blinks before it is gone.
-			_icon.position = Vector2(0, lerpf(-82.0, -40.0, _t / OFFER_TIME))
+			_icon.position = Vector2(0, lerpf(-82.0, -40.0, minf(_t / OFFER_TIME, 1.0)))
 			_icon.visible = not (_t > OFFER_TIME - 3.0 and fmod(_t, 0.3) < 0.12)
-			if _t >= OFFER_TIME:
-				_close()
+			if _t >= OFFER_TIME and host:
+				_send_close()
 		State.LEAVING:
 			if _t >= 1.6 and _t - delta < 1.6:
 				_fly_away()
 		State.AWAY:
-			if _t >= AWAY_TIME:
+			if _t >= AWAY_TIME and host:
 				_come_back()
 	queue_redraw()
 	_glyph.queue_redraw()
 
 
-## The spin ends: a weapon, or the bear.
+## Host: the spin ends: a weapon, or the bear.
 func _reveal() -> void:
 	if state != State.ROLLING:
 		return
-	_t = 0.0
+	var director := _director()
+	var hub := NetGame.instance
+	var actor := hub.get_player(roller) if hub else null
 	if _bear:
-		state = State.LEAVING
-		_icon.visible = false
-		Sfx.play(&"box_laugh", 0.0, 1.0, 0.0)
-		var director := _director()
 		if director:
-			director.refund(Arsenal.BOX_PRICE)
-			director.notice.emit("BYE BYE", Color(0.86, 0.47, 0.18))
+			director.refund(Arsenal.BOX_PRICE, roller)
+			director.announce("BYE BYE", Color(0.86, 0.47, 0.18))
+		_leave()
+		if NetGame.online():
+			_net_leave.rpc()
 		return
-	var holder := _holder()
-	weapon = Arsenal.roll_box(holder.slots if holder else [])
+	var holder := actor.get_node_or_null(^"AimPivot") as WeaponHolder if actor else null
+	var pick := Arsenal.roll_box(holder.slots if holder else [])
+	_offer(pick)
+	if NetGame.online():
+		_net_offer.rpc(pick)
+
+
+func _leave() -> void:
+	_t = 0.0
+	state = State.LEAVING
+	_icon.visible = false
+	_sound(&"box_laugh", 0.0, 0.0)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _net_leave() -> void:
+	_leave()
+
+
+func _offer(pick: int) -> void:
+	_t = 0.0
+	weapon = pick
 	_show_weapon(weapon)
 	state = State.OFFER
-	Sfx.play(&"ui_buy", 0.0, 1.2, 0.0)
+	_sound(&"ui_buy", 0.0, 0.0, 1.2)
 	WeaponFX.sparks(global_position + Vector2(0, -80), Vector2.UP, 10, 160.0, 0.25, PAINT)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _net_offer(pick: int) -> void:
+	_offer(pick)
 
 
 # --- Interactable ---------------------------------------------------------------------
@@ -135,40 +168,62 @@ func interact_radius() -> float:
 	return RADIUS
 
 
+## Seen from this copy's player.
 func interact_prompt() -> Dictionary:
 	match state:
 		State.IDLE:
 			return {"text": "ROLL THE MYSTERY BOX", "price": Arsenal.BOX_PRICE}
 		State.OFFER:
-			return {"text": "TAKE %s" % String(WeaponCatalog.get_weapon(weapon).name).to_upper(), "price": 0}
+			if roller == Net.local_id():
+				return {"text": "TAKE %s" % String(WeaponCatalog.get_weapon(weapon).name).to_upper(), "price": 0}
 	return {}
 
 
-func interact() -> void:
+## Host: actor rolls the box, or takes the gun it offers them.
+func interact(actor: Player) -> void:
+	var hub := NetGame.instance
 	match state:
 		State.IDLE:
 			var director := _director()
-			if director == null or not director.spend(Arsenal.BOX_PRICE):
-				Sfx.play(&"ui_error", 0.0, 1.0, 0.0)
+			if director == null or not director.spend(Arsenal.BOX_PRICE, actor.peer_id):
+				if hub:
+					hub.to_owner(actor, &"feedback", [&"ui_error"])
 				return
-			_roll()
+			_uses += 1
+			var bear := _uses > SAFE_ROLLS and not _move_options().is_empty() and randf() < BEAR_CHANCE
+			if hub:
+				hub.to_owner(actor, &"add_stat", ["boxes", 1])
+			_roll(actor.peer_id, bear)
+			if NetGame.online():
+				_net_roll.rpc(actor.peer_id, bear)
 		State.OFFER:
-			var holder := _holder()
-			if holder:
-				holder.give_weapon(weapon)
-				Sfx.play(&"reload", 0.0, 1.0, 0.0)
-			_close()
+			if actor.peer_id != roller:
+				return
+			if hub:
+				hub.to_owner(actor, &"give_weapon", [weapon])
+				hub.to_owner(actor, &"feedback", [&"reload"])
+			_send_close()
 
 
-func _roll() -> void:
-	_uses += 1
-	Game.stats.boxes = int(Game.stats.get("boxes", 0)) + 1
-	_bear = _uses > SAFE_ROLLS and not _move_options().is_empty() and randf() < BEAR_CHANCE
+func _roll(by: int, bear: bool) -> void:
+	roller = by
+	_bear = bear
 	state = State.ROLLING
 	_t = 0.0
 	_flip_left = 0.0
 	_icon.visible = true
-	Sfx.play(&"box_open", 0.0, 1.0, 0.0)
+	_sound(&"box_open", 0.0, 0.0)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _net_roll(by: int, bear: bool) -> void:
+	_roll(by, bear)
+
+
+func _send_close() -> void:
+	_close()
+	if NetGame.online():
+		_net_close.rpc()
 
 
 func _close() -> void:
@@ -176,6 +231,21 @@ func _close() -> void:
 	weapon = -1
 	_icon.visible = false
 	_t = 0.0
+
+
+@rpc("authority", "call_remote", "reliable")
+func _net_close() -> void:
+	_close()
+
+
+## A box sound, quieter for players far away.
+func _sound(id: StringName, volume_db: float, vary: float, pitch := 1.0) -> void:
+	var v := volume_db
+	if NetGame.instance:
+		v = NetGame.instance.volume_at(global_position, volume_db)
+		if is_nan(v):
+			return
+	Sfx.play(id, v, pitch, vary)
 
 
 # --- Moving -----------------------------------------------------------------------------
@@ -204,18 +274,31 @@ func _move_options() -> Array:
 	return options
 
 
+## Host: the box shows up at another spot.
 func _come_back() -> void:
 	var options := _move_options()
-	_move_to(options.pick_random() if not options.is_empty() else spot)
+	var to: int = options.pick_random() if not options.is_empty() else spot
+	_arrive(to)
+	if NetGame.online():
+		_net_arrive.rpc(to)
+	var director := _director()
+	if director:
+		director.announce("THE MYSTERY BOX HAS MOVED", PAINT)
+
+
+func _arrive(to: int) -> void:
+	_move_to(to)
 	_uses = 0
 	_close()
 	visible = true
 	modulate.a = 1.0
 	WeaponFX.flash_light(global_position + Vector2(0, -30), 2.5, 3.0, PAINT, 0.5)
 	WeaponFX.dust(global_position, Vector2.UP, 12, 0.5)
-	var director := _director()
-	if director:
-		director.notice.emit("THE MYSTERY BOX HAS MOVED", PAINT)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _net_arrive(to: int) -> void:
+	_arrive(to)
 
 
 func _move_to(i: int) -> void:
@@ -296,8 +379,3 @@ func _draw_glyph() -> void:
 
 func _director() -> RoundDirector:
 	return get_tree().get_first_node_in_group(&"round_director") as RoundDirector
-
-
-func _holder() -> WeaponHolder:
-	var player := get_tree().get_first_node_in_group(&"player")
-	return player.get_node_or_null(^"AimPivot") as WeaponHolder if player else null

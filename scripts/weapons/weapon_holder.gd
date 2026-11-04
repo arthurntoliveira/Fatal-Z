@@ -19,6 +19,11 @@ extends Node2D
 ##
 ## Controls: LMB shoot, R reload, mouse wheel or Q / E switch between the
 ## weapons carried.
+##
+## Multiplayer: only the owner's copy shoots. Bullets are traced here and the
+## zombie hits sent to the host (NetGame.hit_zombie()); the other copies get
+## the shot (_net_fire, _net_explosive) and play it: flash, sound, tracers.
+## Puppets show the gun the owner holds (net_update()).
 
 signal weapon_changed(data: Dictionary)
 signal ammo_changed(ammo: int, magazine: int, reserve: int)
@@ -77,7 +82,7 @@ func _ready() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if player.is_dead():
+	if not player.is_local or player.is_dead() or not player.controls_enabled:
 		return
 	if event.is_action_pressed(&"next_weapon"):
 		switch_slot(1)
@@ -91,20 +96,27 @@ func _process(delta: float) -> void:
 	_t += delta
 	if player.is_dead():
 		return
+	if not player.is_local:
+		if reloading:
+			_reload_left = maxf(_reload_left - delta, 0.0)
+		_update_pending_shell(delta)
+		_animate(delta)
+		return
 	_cooldown = maxf(_cooldown - delta, 0.0)
 	_semi_buffer = maxf(_semi_buffer - delta, 0.0)
-	if Input.is_action_just_pressed(&"shoot"):
+	var trigger := player.controls_enabled and Input.is_action_just_pressed(&"shoot")
+	if trigger:
 		_semi_buffer = 0.15
 	_update_reload(delta)
 	_update_pending_shell(delta)
 
-	var wants: bool = Input.is_action_pressed(&"shoot") if data.auto else _semi_buffer > 0.0
+	var wants: bool = (player.controls_enabled and Input.is_action_pressed(&"shoot")) if data.auto else _semi_buffer > 0.0
 	if wants and _cooldown <= 0.0 and not reloading and _swap > 0.7:
 		if _ammo[index] > 0:
 			_semi_buffer = 0.0
 			_fire()
-		elif Input.is_action_just_pressed(&"shoot") or data.auto:
-			if Input.is_action_just_pressed(&"shoot"):
+		elif trigger or data.auto:
+			if trigger:
 				Sfx.play(&"empty", -4.0)
 				_semi_buffer = 0.0
 			reload()
@@ -112,6 +124,31 @@ func _process(delta: float) -> void:
 
 
 # --- Inventory ------------------------------------------------------------------------
+
+## Back to only the starting pistol, full (respawning in multiplayer).
+func reset_loadout() -> void:
+	_cancel_reload()
+	_ammo.clear()
+	_reserve.clear()
+	slots.clear()
+	slots.append(Arsenal.STARTER)
+	slot = 0
+	equip(slots[slot])
+
+
+## Puppet: the gun the owner holds, whether it is reloading, and what it carries.
+func net_update(weapon: int, is_reloading: bool, carried: PackedInt32Array) -> void:
+	slots.clear()
+	for i in carried:
+		slots.append(i)
+	if weapon != index or data.is_empty():
+		equip(weapon)
+	if is_reloading and not reloading:
+		reloading = true
+		_reload_time = float(data.reload)
+		_reload_left = _reload_time
+	elif not is_reloading:
+		reloading = false
 
 ## Next / previous weapon in the loadout.
 func switch_slot(step: int) -> void:
@@ -220,7 +257,8 @@ func reload() -> void:
 func _cancel_reload() -> void:
 	if reloading:
 		reloading = false
-		Cursor.set_reload_progress(-1.0)
+		if player.is_local:
+			Cursor.set_reload_progress(-1.0)
 		reload_changed.emit(false)
 
 
@@ -250,21 +288,34 @@ func _fire() -> void:
 	var to_mouse := get_global_mouse_position() - from
 	# Bullets go where the aim line points (unless the cursor is on the gun).
 	var base := to_mouse.normalized() if to_mouse.length() > 40.0 else Vector2.from_angle(global_rotation)
-	var exclude: Array[RID] = [player.get_rid()]
+	var exclude := _exclude()
 	var tracer_width: float = data.tracer
 	var glow := WeaponFX.TRACER_GLOW
+	# Where every bullet ended, for the other copies.
+	var ends := PackedVector2Array()
+	var walls := PackedByteArray()
+	var normals := PackedVector2Array()
 
 	match String(data.fire):
 		"hitscan":
 			for i in int(data.pellets):
 				var dir := base.rotated(deg_to_rad(randf_range(-0.5, 0.5) * data.spread))
 				var reach: float = data.range * (randf_range(0.8, 1.0) if data.pellets > 1 else 1.0)
-				_hitscan(from, dir, reach, float(data.damage), tracer_width, glow, exclude)
+				var end := _hitscan(from, dir, reach, float(data.damage), tracer_width, glow, exclude)
+				ends.append(end[0])
+				walls.append(1 if end[1] else 0)
+				normals.append(end[2])
 		"rocket":
-			WeaponFX.rocket(from, base, data.range, exclude, float(data.damage))
+			WeaponFX.rocket(from, base, data.range, exclude, float(data.damage), Net.local_id())
+			if NetGame.online():
+				_net_explosive.rpc(&"rocket", from, base, float(data.damage), float(data.range))
 		"grenade":
 			var target := from + to_mouse.limit_length(data.range)
-			WeaponFX.grenade(from, target, exclude, float(data.damage))
+			WeaponFX.grenade(from, target, exclude, float(data.damage), Net.local_id())
+			if NetGame.online():
+				_net_explosive.rpc(&"grenade", from, target, float(data.damage), float(data.range))
+	if NetGame.online():
+		_net_fire.rpc(index, from, base.angle(), ends, walls, normals)
 
 	var big: bool = data.type in ["shotgun", "sawed_off", "sniper", "rocket", "revolver"]
 	var flash_size := gun_scale * clampf(data.scale * 1.4, 0.7, 1.1)
@@ -302,10 +353,19 @@ func _fire() -> void:
 				reload())
 
 
+## Bodies bullets go through: every player (teammates do not block shots).
+func _exclude() -> Array[RID]:
+	if NetGame.instance:
+		return NetGame.instance.player_rids()
+	var out: Array[RID] = [player.get_rid()]
+	return out
+
+
 ## One bullet: hurts the zombies on its way (up to the gun's pierce count,
 ## losing some damage through each) and stops at the first wall.
+## Returns [end point, hit a wall, wall normal].
 func _hitscan(from: Vector2, dir: Vector2, reach: float, damage: float,
-		width: float, glow: Color, exclude: Array[RID]) -> void:
+		width: float, glow: Color, exclude: Array[RID]) -> Array:
 	# Accuracy counts bullets (each shotgun pellet is one).
 	if not Game.stats.is_empty():
 		Game.stats.shots_fired += 1
@@ -316,19 +376,61 @@ func _hitscan(from: Vector2, dir: Vector2, reach: float, damage: float,
 		var hit := WeaponFX.cast(from, end, ignore)
 		if hit.is_empty():
 			WeaponFX.tracer(from, end, width, false, Vector2.ZERO, glow)
-			return
+			return [end, false, Vector2.ZERO]
 		if not hit.has("zombie"):
 			WeaponFX.tracer(from, hit.position, width, true, hit.normal, glow)
-			return
+			return [hit.position, true, hit.normal]
 		if pierced == 0 and not Game.stats.is_empty():
 			Game.stats.shots_hit += 1
-		hit.zombie.take_hit(damage, dir, hit.position)
+		if NetGame.instance:
+			NetGame.instance.hit_zombie(hit.zombie, damage, dir, hit.position)
+		else:
+			hit.zombie.take_hit(damage, dir, hit.position)
 		ignore.append(hit.rid)
 		pierced += 1
 		damage *= 0.7
 		if pierced >= int(data.pierce):
 			WeaponFX.tracer(from, hit.position, width, false, Vector2.ZERO, glow)
-			return
+			return [hit.position, false, Vector2.ZERO]
+	return [end, false, Vector2.ZERO]
+
+
+## A teammate's shot, played on this copy: flash, sound (quieter far away),
+## tracers, casings, recoil of the gun.
+@rpc("authority", "call_remote", "unreliable_ordered")
+func _net_fire(weapon: int, from: Vector2, angle: float, ends: PackedVector2Array,
+		walls: PackedByteArray, normals: PackedVector2Array) -> void:
+	if weapon != index:
+		equip(weapon)
+		_swap = 1.0
+	var big: bool = data.type in ["shotgun", "sawed_off", "sniper", "rocket", "revolver"]
+	var flash_size := gun_scale * clampf(data.scale * 1.4, 0.7, 1.1)
+	WeaponFX.muzzle_flash(muzzle.global_position, angle, flash_size, big, muzzle)
+	var volume := 0.0
+	if NetGame.instance:
+		volume = NetGame.instance.volume_at(from, -3.0)
+	if not is_nan(volume):
+		Sfx.shot(String(data.type), volume)
+	for k in ends.size():
+		var wall := k < walls.size() and walls[k] == 1
+		WeaponFX.tracer(from, ends[k], data.tracer, wall, normals[k] if k < normals.size() else Vector2.ZERO,
+			WeaponFX.TRACER_GLOW)
+	_kick = minf(_kick + data.kick, data.kick * 1.8)
+	_kick_rot = minf(_kick_rot + data.kick_rot, data.kick_rot * 2.0)
+	if data.casing == "brass":
+		WeaponFX.casing(_port_position(), _eject_direction())
+	elif data.casing == "shell" and data.type == "shotgun":
+		_pending_shell = 0.28
+
+
+## A teammate's rocket or grenade: it flies on this copy too (only the host's
+## copy hurts the zombies).
+@rpc("authority", "call_remote", "reliable")
+func _net_explosive(kind: StringName, from: Vector2, v: Vector2, damage: float, reach: float) -> void:
+	if kind == &"rocket":
+		WeaponFX.rocket(from, v, reach, _exclude(), damage, player.peer_id)
+	else:
+		WeaponFX.grenade(from, v, _exclude(), damage, player.peer_id)
 
 
 func _update_pending_shell(delta: float) -> void:

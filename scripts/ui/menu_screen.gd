@@ -249,7 +249,15 @@ func leave_to(scene: String) -> void:
 		return
 	_leaving = true
 	fade(0.0, 1.0, 0.35)
-	get_tree().create_timer(0.38).timeout.connect(Game.go.bind(scene))
+	# Through a method of this screen: if something else changes the scene
+	# first (multiplayer: the host starts the game), this one is gone and the
+	# timer does nothing.
+	get_tree().create_timer(0.38).timeout.connect(_go_to.bind(scene))
+
+
+func _go_to(scene: String) -> void:
+	if is_inside_tree():
+		Game.go(scene)
 
 
 func label(size: int, color: Color) -> Label:

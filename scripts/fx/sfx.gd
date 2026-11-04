@@ -56,8 +56,8 @@ func play(id: StringName, volume_db := 0.0, pitch := 1.0, vary := 0.06) -> void:
 	p.play()
 
 
-## The shot of a weapon type.
-func shot(weapon_type: String) -> void:
+## The shot of a weapon type (volume_db: quieter for a teammate far away).
+func shot(weapon_type: String, volume_db := 0.0) -> void:
 	var id := &"shot_light"
 	match weapon_type:
 		"revolver", "sniper":
@@ -66,7 +66,7 @@ func shot(weapon_type: String) -> void:
 			id = &"shot_shotgun"
 		"rocket", "grenade":
 			id = &"shot_launcher"
-	play(id)
+	play(id, volume_db)
 
 
 # --- Synthesis -----------------------------------------------------------------------
