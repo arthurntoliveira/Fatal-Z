@@ -43,6 +43,8 @@ const ENEMY_LAYER := 4
 const CORPSE_TIME := 7.0
 const MAX_CORPSES := 32
 const EMERGE_TIME := 0.95
+## Só reposiciona o zumbi quando ele está bem fora da área do jogador.
+const REPOSITION_DISTANCE := 1100.0
 
 static var _corpses: Array = []
 ## INSTA-KILL power-up: every hit kills (not the mini-boss).
@@ -270,7 +272,11 @@ func _chase_state(delta: float) -> void:
 			_hurry_best = dist
 			_hurry_t = 0.0
 		elif _hurry_t > 4.0:
-			_pop_up_near_player()
+			# Um zumbi preso perto do jogador deve continuar visível. O
+			# reposicionamento fica restrito aos retardatários realmente distantes.
+			if not _pop_up_near_player():
+				_hurry_t = 0.0
+				_hurry_best = dist
 	_update_los(delta)
 	if _special_cd <= 0.0 and _los:
 		match String(stats.special):
@@ -596,20 +602,23 @@ func hurry() -> void:
 		return
 	_hurried = true
 	speed *= 1.8
-	if _player_alive() and global_position.distance_to(_player.global_position) > 1100.0:
+	if _player_alive() and global_position.distance_to(_player.global_position) > REPOSITION_DISTANCE:
 		_pop_up_near_player()
 
 
-## Crawls out of the ground near the player (a stuck or far straggler).
-func _pop_up_near_player() -> void:
+## Sai do chão perto do jogador, mas somente quando está longe o bastante
+## para o reposicionamento não acontecer dentro da área visível.
+func _pop_up_near_player() -> bool:
 	var spawner := get_tree().get_first_node_in_group(&"spawn_service")
-	if spawner == null or not _player_alive():
-		return
+	if spawner == null or not _player_alive() \
+			or global_position.distance_to(_player.global_position) <= REPOSITION_DISTANCE:
+		return false
 	WeaponFX.dust(global_position, Vector2.UP, 6, 0.4)
 	global_position = spawner.call(&"open_point_near", _player.global_position, 420.0)
 	WeaponFX.dust(global_position, Vector2.UP, 8, 0.45)
 	_hurry_best = INF
 	_hurry_t = 0.0
+	return true
 
 
 
