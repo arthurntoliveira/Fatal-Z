@@ -340,6 +340,23 @@ func _zhit(id: int, amount: float, dir: Vector2, point: Vector2) -> void:
 		z.take_hit(amount, dir, point, multiplayer.get_remote_sender_id())
 
 
+## The local player's rifle-butt strike landed on a zombie (the host applies it).
+func melee_zombie(z: Zombie, dir: Vector2) -> void:
+	if not is_instance_valid(z):
+		return
+	if Net.is_host():
+		z.melee_hit(dir, Net.local_id())
+	else:
+		_zmelee.rpc_id(1, z.net_id, dir)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _zmelee(id: int, dir: Vector2) -> void:
+	var z := get_zombie(id)
+	if z:
+		z.melee_hit(dir, multiplayer.get_remote_sender_id())
+
+
 ## Host: what a hit looks like, on the other copies.
 func zombie_hit_fx(z: Zombie, amount: float, dir: Vector2, point: Vector2) -> void:
 	if online():
