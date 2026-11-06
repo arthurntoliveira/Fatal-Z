@@ -112,6 +112,13 @@ func _build() -> void:
 		var thud := sin(TAU * _sweep(t, 110.0, 50.0, 12.0)) * exp(-t * 12.0) * 1.2
 		var grit := _lowpass(s, _noise(s), 0.2) * exp(-t * 18.0) * 0.8
 		return _shape(thud + grit, 2.5))
+	_streams[&"melee_swing"] = _render(0.16, func(t: float, s: Dictionary) -> float:
+		var k := t / 0.16
+		return _lowpass(s, _noise(s), 0.08 + 0.4 * k) * sin(PI * k) * 0.7)
+	_streams[&"melee_hit"] = _render(0.18, func(t: float, s: Dictionary) -> float:
+		var thud := sin(TAU * _sweep(t, 180.0, 60.0, 25.0)) * exp(-t * 22.0) * 1.3
+		var crack := _lowpass(s, _noise(s), 0.5) * exp(-t * 60.0) * 0.9
+		return _shape(thud + crack, 2.0))
 	_streams[&"slide"] = _render(0.32, func(t: float, s: Dictionary) -> float:
 		var k := t / 0.32
 		return _lowpass(s, _noise(s), 0.05 + 0.25 * k) * sin(PI * k) * 0.9)
