@@ -43,6 +43,11 @@ const ENEMY_LAYER := 4
 const CORPSE_TIME := 7.0
 const MAX_CORPSES := 32
 const EMERGE_TIME := 0.95
+## Rifle-butt strike (melee_hit()): damage on round 1 (scaled by the zombie's
+## health multiplier), knockback speed (divided by the mass) and stagger time.
+const MELEE_DAMAGE := 40.0
+const MELEE_KNOCK := 340.0
+const MELEE_STUN := 0.4
 
 static var _corpses: Array = []
 ## INSTA-KILL power-up: every hit kills (not the mini-boss).
@@ -571,6 +576,26 @@ func hit_visuals(amount: float, dir: Vector2, point: Vector2) -> void:
 	if kind == "tank":
 		_bar = 3.0
 	_sound(&"hit", -6.0)
+
+
+## Rifle-butt strike from a player (on the host): knocks the zombie back and
+## staggers it (not tanks or the mini-boss, they only get pushed a little).
+## The damage grows with the zombie's health (round and difficulty), so a few
+## strikes always kill a walker. by = peer id of the player who struck.
+func melee_hit(dir: Vector2, by := 0) -> void:
+	if state == State.DEAD or puppet:
+		return
+	var hp_mult := max_health / maxf(float(stats.hp), 1.0)
+	if boss:
+		hp_mult /= 2.0
+	_knock += dir * MELEE_KNOCK / float(stats.mass)
+	take_hit(MELEE_DAMAGE * hp_mult, dir, global_position + Vector2(0, -16.0 * _scale / 1.75), by)
+	if state == State.DEAD or state == State.EMERGE or state == State.LEAP:
+		return
+	if kind == "walker" or kind == "leaper" or kind == "spitter":
+		_move_vel = Vector2.ZERO
+		_attack_cd = maxf(_attack_cd, 0.3)
+		_stun(MELEE_STUN)
 
 
 ## Explosions hurt and stagger every zombie in range (tanks too).

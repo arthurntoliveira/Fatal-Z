@@ -72,7 +72,7 @@ func _build() -> void:
 	_index = _label(20, BONE_DIM)
 	_box.add_child(_index)
 	var hint := _label(20, BONE_DIM)
-	hint.text = "LMB shoot  ·  SPACE slide  ·  RMB aim  ·  R reload  ·  Q / E switch  ·  F buy  ·  ESC pause"
+	hint.text = "LMB shoot  ·  SPACE slide  ·  RMB aim  ·  R reload  ·  V melee  ·  Q / E switch  ·  F buy  ·  ESC pause"
 	_box.add_child(hint)
 
 
