@@ -18,7 +18,7 @@ A musician is on the way to a show when the tour bus crashes. He falls into a co
    - **Wall weapons:** guns chalked on the building walls (walk up and press F). Buying one you already carry refills its ammo for half the price.
    - **Barricades:** lines of junk piled across the streets (concrete blocks, sandbags, barbed wire, wrecked cars, barrels, crates, rubble) close off each area of the city. Walk up to one and press F to clear it (750 to 1500): it collapses and the area behind it opens. A barricade between two areas already opened another way comes down by itself. Zombies only come out of the doorways of open areas, and the Mystery Box only moves to spots in open areas.
    - **The Mystery Box** (950): it spins through the weapons and lands on a random one; press F to take it. A pillar of light shows where it is from afar; when it is off screen, a marker on the screen edge and a small arrow around the player point at it. After a few rolls a bear may come out instead: the points come back and the box moves to another open spot.
-   The player carries two guns; taking a third one replaces the gun in the hands. Every gun has a magazine and a limited reserve of ammo.
+   The player carries two guns; taking a third one replaces the gun in the hands. Every gun has a magazine and a limited reserve of ammo. V (pad B) swings the rifle butt (it cuts a reload short): it hits the zombies right in front, knocks them back and staggers them (tanks and THE HEADLINER only get pushed), and a few strikes kill a walker at any round (the damage grows with the zombie health).
 6. **Power-ups** drop from kills now and then (at most four a round): MAX AMMO, INSTA-KILL (30 s), DOUBLE POINTS (30 s) and NUKE (every zombie on the map dies, +400 points).
 7. **Game over** when the player dies: the round reached, the score and the stats of the game (kills, points earned, accuracy, barricades cleared, box rolls, mini-bosses killed, time), and NEW RECORD when it beat the best game on that map at that difficulty.
 
@@ -74,6 +74,7 @@ Open the project in Godot and press F5. The game starts at the name screen on th
 | Aim | Mouse (hold right button to zoom in) |
 | Slide | Space / pad A |
 | Shoot | Left mouse button |
+| Rifle butt (melee) | V / pad B |
 | Reload | R |
 | Switch weapon | Mouse wheel / Q / E |
 | Buy / use (wall weapons, barricades, Mystery Box) | F / pad X |

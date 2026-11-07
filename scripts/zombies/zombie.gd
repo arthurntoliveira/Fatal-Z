@@ -43,8 +43,13 @@ const ENEMY_LAYER := 4
 const CORPSE_TIME := 7.0
 const MAX_CORPSES := 32
 const EMERGE_TIME := 0.95
-## Só reposiciona o zumbi quando ele está bem fora da área do jogador.
+## Only reposition a zombie when it is well outside the player's area.
 const REPOSITION_DISTANCE := 1100.0
+## Rifle-butt strike (melee_hit()): damage on round 1 (scaled by the zombie's
+## health multiplier), knockback speed (divided by the mass) and stagger time.
+const MELEE_DAMAGE := 40.0
+const MELEE_KNOCK := 340.0
+const MELEE_STUN := 0.4
 
 static var _corpses: Array = []
 ## INSTA-KILL power-up: every hit kills (not the mini-boss).
@@ -272,8 +277,8 @@ func _chase_state(delta: float) -> void:
 			_hurry_best = dist
 			_hurry_t = 0.0
 		elif _hurry_t > 4.0:
-			# Um zumbi preso perto do jogador deve continuar visível. O
-			# reposicionamento fica restrito aos retardatários realmente distantes.
+			# A zombie stuck near the player must stay visible; only truly
+			# distant stragglers get repositioned.
 			if not _pop_up_near_player():
 				_hurry_t = 0.0
 				_hurry_best = dist
@@ -579,6 +584,26 @@ func hit_visuals(amount: float, dir: Vector2, point: Vector2) -> void:
 	_sound(&"hit", -6.0)
 
 
+## Rifle-butt strike from a player (on the host): knocks the zombie back and
+## staggers it (not tanks or the mini-boss, they only get pushed a little).
+## The damage grows with the zombie's health (round and difficulty), so a few
+## strikes always kill a walker. by = peer id of the player who struck.
+func melee_hit(dir: Vector2, by := 0) -> void:
+	if state == State.DEAD or puppet:
+		return
+	var hp_mult := max_health / maxf(float(stats.hp), 1.0)
+	if boss:
+		hp_mult /= 2.0
+	_knock += dir * MELEE_KNOCK / float(stats.mass)
+	take_hit(MELEE_DAMAGE * hp_mult, dir, global_position + Vector2(0, -16.0 * _scale / 1.75), by)
+	if state == State.DEAD or state == State.EMERGE or state == State.LEAP:
+		return
+	if kind == "walker" or kind == "leaper" or kind == "spitter":
+		_move_vel = Vector2.ZERO
+		_attack_cd = maxf(_attack_cd, 0.3)
+		_stun(MELEE_STUN)
+
+
 ## Explosions hurt and stagger every zombie in range (tanks too).
 ## by = peer id of the player whose explosive it was.
 func explosion_hit(pos: Vector2, radius: float, damage_amount := 250.0, by := 0) -> void:
@@ -606,8 +631,9 @@ func hurry() -> void:
 		_pop_up_near_player()
 
 
-## Sai do chão perto do jogador, mas somente quando está longe o bastante
-## para o reposicionamento não acontecer dentro da área visível.
+## Crawls out of the ground near the player, but only when far enough away
+## that the reposition never happens inside the visible area.
+## Returns true if the zombie was moved.
 func _pop_up_near_player() -> bool:
 	var spawner := get_tree().get_first_node_in_group(&"spawn_service")
 	if spawner == null or not _player_alive() \
