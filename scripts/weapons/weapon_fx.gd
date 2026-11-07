@@ -200,6 +200,16 @@ func slash(pos: Vector2, dir: Vector2, color := Color(1.0, 0.85, 0.8)) -> void:
 	overlay.add_child(s)
 
 
+## Rifle-butt swing trail: a pale arc sweeping around pos, from the side of
+## the aim given by spin (1 / -1) over to just past the aim.
+func melee_swing(pos: Vector2, aim: Vector2, spin: float) -> void:
+	var s := MeleeSwing.new()
+	s.position = pos
+	s.aim = aim.angle()
+	s.spin = spin
+	overlay.add_child(s)
+
+
 # --- Shots ------------------------------------------------------------------------
 
 ## Muzzle flash sprite + a short burst of real light. follow = the muzzle
@@ -861,6 +871,46 @@ class Slash extends Node2D:
 			var end := from.lerp(to, reach)
 			PixelArt.line(self, from, end, Color(0.45, 0.02, 0.02, a * 0.85), PixelArt.FX_PIXEL, 2)
 			PixelArt.line(self, from, end, Color(color, a))
+
+
+class MeleeSwing extends Node2D:
+	const LIFE := 0.2
+	const RADIUS := 30.0
+	## Where the arc starts and ends, relative to the aim (radians, times spin).
+	const FROM := 1.75
+	const TO := -0.4
+	## Trail length behind the head (radians).
+	const TRAIL := 1.5
+	var aim := 0.0
+	var spin := 1.0
+	var _t := 0.0
+
+	func _process(delta: float) -> void:
+		_t += delta / LIFE
+		if _t >= 1.0:
+			queue_free()
+		queue_redraw()
+
+	func _draw() -> void:
+		# The head sweeps fast (done by 60% of the life), the trail fades out.
+		var head_k := 1.0 - pow(1.0 - minf(_t / 0.6, 1.0), 3.0)
+		var head := lerpf(FROM, TO, head_k)
+		var tail := minf(head + TRAIL * minf(_t * 3.0, 1.0), FROM)
+		var fade := 1.0 - smoothstep(0.45, 1.0, _t)
+		var steps := 10
+		for i in steps:
+			var k0 := float(i) / steps
+			var k1 := float(i + 1) / steps
+			var a0 := aim + spin * lerpf(tail, head, k0)
+			var a1 := aim + spin * lerpf(tail, head, k1)
+			# Thicker and brighter toward the head; the outer edge bulges out.
+			var r0 := RADIUS + 3.0 * k0
+			var r1 := RADIUS + 3.0 * k1
+			var p0 := Vector2.from_angle(a0) * r0
+			var p1 := Vector2.from_angle(a1) * r1
+			var alpha := fade * (0.15 + 0.85 * k1)
+			PixelArt.line(self, p0 * 0.86, p1 * 0.86, Color(0.55, 0.6, 0.7, alpha * 0.45), PixelArt.FX_PIXEL, 2 if k1 > 0.5 else 1)
+			PixelArt.line(self, p0, p1, Color(1.0, 0.98, 0.92, alpha), PixelArt.FX_PIXEL, 2 if k1 > 0.7 else 1)
 
 
 ## Damage numbers drawn in screen space (crisp pixel font at any zoom): they

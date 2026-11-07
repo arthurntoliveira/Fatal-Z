@@ -18,7 +18,10 @@ extends Node2D
 ## bought again or a MAX AMMO is picked up (refill(), refill_all()).
 ##
 ## Controls: LMB shoot, R reload, mouse wheel or Q / E switch between the
-## weapons carried.
+## weapons carried. V (pad B) swings the rifle butt (_melee()): a short
+## wind-up, then the stock swings forward over the top (pistols whip down);
+## it hits the zombies right in front, knocks them back and hurts them
+## (Zombie.melee_hit()).
 ##
 ## Multiplayer: only the owner's copy shoots. Bullets are traced here and the
 ## zombie hits sent to the host (NetGame.hit_zombie()); the other copies get
@@ -28,6 +31,26 @@ extends Node2D
 signal weapon_changed(data: Dictionary)
 signal ammo_changed(ammo: int, magazine: int, reserve: int)
 signal reload_changed(reloading: bool)
+
+## Rifle-butt strike (melee key): reach from the player's feet to the
+## zombie's (plus the zombie's size), cosine of the half-angle of the cone in
+## front of the aim (70°), most zombies hit by one swing, seconds between
+## swings, swing length.
+const MELEE_RANGE := 44.0
+const MELEE_CONE_COS := 0.34
+const MELEE_MAX_TARGETS := 3
+const MELEE_COOLDOWN := 0.5
+const MELEE_TIME := 0.4
+## Swing phases (fractions of MELEE_TIME): wind-up ends, the blow lands (hits
+## are checked then), the swing ends, the gun is held out until.
+const MELEE_WINDUP := 0.15
+const MELEE_HIT_AT := 0.26
+const MELEE_SWING_END := 0.3
+const MELEE_HOLD := 0.45
+## After a strike, the gun cannot fire for this long.
+const MELEE_SHOT_DELAY := 0.3
+## Forward step of the player on the blow (px/s).
+const MELEE_LUNGE := 120.0
 
 ## Extra multiplier on top of each gun's own scale (see WeaponCatalog "length").
 @export var gun_scale: float = 1.0
@@ -57,6 +80,11 @@ var _bob := 0.0
 var _semi_buffer := 0.0
 var _pending_shell := -1.0
 var _shots_fired := 0
+var _melee_cd := 0.0
+var _melee_buffer := 0.0
+var _melee_t := 1.0        # rifle-butt swing progress (1 = done)
+var _melee_off := Vector2.ZERO
+var _melee_rot := 0.0
 var _hand_main: Sprite2D
 var _hand_support: Sprite2D
 var _support_base := Vector2.ZERO   # support hand position (gun image px from the grip)
@@ -110,6 +138,20 @@ func _process(delta: float) -> void:
 	_update_reload(delta)
 	_update_pending_shell(delta)
 
+	_melee_cd = maxf(_melee_cd - delta, 0.0)
+	_melee_buffer = maxf(_melee_buffer - delta, 0.0)
+	if player.controls_enabled and Input.is_action_just_pressed(&"melee"):
+		_melee_buffer = 0.15
+	# Melee key (V / pad B): a rifle-butt strike at any time; it cuts a
+	# reload short (the magazine stays as it was) and holds the next shot a moment.
+	if _melee_buffer > 0.0 and _melee_cd <= 0.0 and _swap > 0.7:
+		_melee_buffer = 0.0
+		_cancel_reload()
+		_melee()
+		_cooldown = maxf(_cooldown, MELEE_SHOT_DELAY)
+		_animate(delta)
+		return
+
 	var wants: bool = (player.controls_enabled and Input.is_action_pressed(&"shoot")) if data.auto else _semi_buffer > 0.0
 	if wants and _cooldown <= 0.0 and not reloading and _swap > 0.7:
 		if _ammo[index] > 0:
@@ -128,6 +170,7 @@ func _process(delta: float) -> void:
 ## Back to only the starting pistol, full (respawning in multiplayer).
 func reset_loadout() -> void:
 	_cancel_reload()
+	_melee_t = 1.0
 	_ammo.clear()
 	_reserve.clear()
 	slots.clear()
@@ -353,6 +396,136 @@ func _fire() -> void:
 				reload())
 
 
+# --- Rifle butt ----------------------------------------------------------------------------
+
+## Starts a rifle-butt swing: a short wind-up, then the blow (_melee_strike(),
+## at MELEE_HIT_AT of the swing), here and on the other copies.
+func _melee() -> void:
+	_melee_cd = MELEE_COOLDOWN
+	_melee_t = 0.0
+	if NetGame.online():
+		_net_melee.rpc()
+
+
+## A teammate's rifle-butt swing, played on this copy.
+@rpc("authority", "call_remote", "reliable")
+func _net_melee() -> void:
+	_melee_t = 0.0
+
+
+## The blow lands (every copy): whoosh and swing trail; on the owner's copy
+## it also hits the zombies right in front (the nearest few in a cone around
+## the aim, not through walls), each knocked back and hurt (on the host:
+## NetGame.melee_zombie()), and the player steps into it.
+func _melee_strike() -> void:
+	var aim := Vector2.from_angle(global_rotation)
+	var origin := player.global_position
+	var chest := origin + Vector2(0, -14)
+	# The stock swings over the top of the gun: the trail goes the same way
+	# (this pivot is mirrored, scale.y = -1, when aiming left).
+	WeaponFX.melee_swing(chest, aim, -1.0 if scale.y >= 0.0 else 1.0)
+	var volume := 0.0 if player.is_local else -3.0
+	if NetGame.instance and not player.is_local:
+		volume = NetGame.instance.volume_at(origin, -3.0)
+	if not is_nan(volume):
+		Sfx.play(&"melee_swing", volume - 2.0)
+	if not player.is_local:
+		return
+
+	aim = player.aim_direction if player.aim_direction != Vector2.ZERO else aim
+	var targets: Array = []
+	for node in get_tree().get_nodes_in_group(&"zombies"):
+		var z := node as Zombie
+		if z == null or z.state == Zombie.State.DEAD:
+			continue
+		var to_z := z.global_position - origin
+		var dist := to_z.length()
+		var reach := MELEE_RANGE + 9.0 * float(z.stats.get("scale", 1.75))
+		if dist > reach:
+			continue
+		# Very close zombies are hit whatever the aim; the others must be in front.
+		if dist > 18.0 and to_z.dot(aim) / dist < MELEE_CONE_COS:
+			continue
+		var wall := WeaponFX.cast(origin + Vector2(0, -6), z.global_position + Vector2(0, -6), _exclude(), false)
+		if not wall.is_empty():
+			continue
+		targets.append([dist, z])
+	targets.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+
+	var landed := false
+	for k in mini(targets.size(), MELEE_MAX_TARGETS):
+		var z: Zombie = targets[k][1]
+		var dir := (z.global_position - origin).normalized()
+		if dir == Vector2.ZERO:
+			dir = aim
+		if NetGame.instance:
+			NetGame.instance.melee_zombie(z, dir)
+		else:
+			z.melee_hit(dir)
+		landed = true
+
+	player.apply_recoil(aim * MELEE_LUNGE)
+	get_tree().call_group(&"player_camera", &"add_kick", aim * 3.0)
+	if landed:
+		var contact: Vector2 = (targets[0][1] as Zombie).global_position + Vector2(0, -16)
+		_melee_impact(contact.lerp(chest, 0.35), aim)
+		get_tree().call_group(&"player_camera", &"add_trauma", 0.28)
+		get_tree().call_group(&"player_camera", &"add_zoom_punch", 0.04)
+		if NetGame.online():
+			_net_melee_impact.rpc(contact.lerp(chest, 0.35), aim)
+
+
+## The stock connects: a heavy thud and a burst of sparks and dust.
+func _melee_impact(pos: Vector2, dir: Vector2) -> void:
+	var volume := 0.0
+	if NetGame.instance and not player.is_local:
+		volume = NetGame.instance.volume_at(pos, 0.0)
+		if is_nan(volume):
+			return
+	Sfx.play(&"melee_hit", volume)
+	WeaponFX.sparks(pos, dir, 7, 170.0, 0.16, Color(1.0, 0.95, 0.8))
+	WeaponFX.dust(pos, dir, 3, 0.35)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _net_melee_impact(pos: Vector2, dir: Vector2) -> void:
+	_melee_impact(pos, dir)
+
+
+## Pose of the gun during the swing (offset, rotation), from its progress.
+## Long guns: lean back with the muzzle up, then the stock swings forward over
+## the top (the muzzle goes down and back), held out a moment, eased back.
+## Pistols and revolvers: raised, then whipped down and forward.
+func _update_melee_pose() -> void:
+	var t := _melee_t
+	var pistol: bool = data.type in ["pistol", "revolver"]
+	var back_rot := -0.6 if not pistol else -1.0
+	var hit_rot := 2.6 if not pistol else 0.95
+	var back := Vector2(-4.0, -2.0)
+	var out := Vector2(13.0, -1.0) if not pistol else Vector2(11.0, 3.0)
+	if t >= 1.0:
+		_melee_off = Vector2.ZERO
+		_melee_rot = 0.0
+	elif t < MELEE_WINDUP:
+		var k := ease(t / MELEE_WINDUP, 0.5)          # ease out
+		_melee_off = back * k
+		_melee_rot = back_rot * k
+	elif t < MELEE_SWING_END:
+		var k := (t - MELEE_WINDUP) / (MELEE_SWING_END - MELEE_WINDUP)
+		k = 1.0 - pow(1.0 - k, 3.0)                    # fast, then braking
+		_melee_off = back.lerp(out, k)
+		_melee_rot = lerpf(back_rot, hit_rot, k)
+	elif t < MELEE_HOLD:
+		# Held out after the blow, with a little shudder from the impact.
+		var k := (t - MELEE_SWING_END) / (MELEE_HOLD - MELEE_SWING_END)
+		_melee_off = out + Vector2(sin(k * 40.0) * 0.8 * (1.0 - k), 0.0)
+		_melee_rot = hit_rot + 0.08 * (1.0 - k)
+	else:
+		var k := smoothstep(MELEE_HOLD, 1.0, t)
+		_melee_off = out.lerp(Vector2.ZERO, k)
+		_melee_rot = lerpf(hit_rot, 0.0, k)
+
+
 ## Bodies bullets go through: every player (teammates do not block shots).
 func _exclude() -> Array[RID]:
 	if NetGame.instance:
@@ -480,8 +653,16 @@ func _animate(delta: float) -> void:
 	var swap_off := Vector2(-4.0, 10.0) * (1.0 - pop)
 	var swap_rot := 0.9 * (1.0 - pop)
 
-	gun.position = Vector2(hold_distance - _kick, 0) + bob + breathe + reload_off + swap_off
-	gun.rotation = -_kick_rot + reload_rot + swap_rot
+	# Rifle butt: the blow lands partway through the swing.
+	if _melee_t < 1.0:
+		var before := _melee_t
+		_melee_t = minf(_melee_t + delta / MELEE_TIME, 1.0)
+		if before < MELEE_HIT_AT and _melee_t >= MELEE_HIT_AT:
+			_melee_strike()
+	_update_melee_pose()
+
+	gun.position = Vector2(hold_distance - _kick, 0) + bob + breathe + reload_off + swap_off + _melee_off
+	gun.rotation = -_kick_rot + reload_rot + swap_rot + _melee_rot
 	gun.scale = Vector2.ONE * gun_scale * data.scale * lerpf(0.7, 1.0, clampf(pop, 0.0, 1.2))
 	muzzle.position = gun.transform * (data.muzzle - data.grip)
 	# Hands keep the character pixel size whatever the gun scale is.
