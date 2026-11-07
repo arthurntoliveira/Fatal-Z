@@ -43,6 +43,8 @@ const ENEMY_LAYER := 4
 const CORPSE_TIME := 7.0
 const MAX_CORPSES := 32
 const EMERGE_TIME := 0.95
+## Only reposition a zombie when it is well outside the player's area.
+const REPOSITION_DISTANCE := 1100.0
 ## Rifle-butt strike (melee_hit()): damage on round 1 (scaled by the zombie's
 ## health multiplier), knockback speed (divided by the mass) and stagger time.
 const MELEE_DAMAGE := 40.0
@@ -275,7 +277,11 @@ func _chase_state(delta: float) -> void:
 			_hurry_best = dist
 			_hurry_t = 0.0
 		elif _hurry_t > 4.0:
-			_pop_up_near_player()
+			# A zombie stuck near the player must stay visible; only truly
+			# distant stragglers get repositioned.
+			if not _pop_up_near_player():
+				_hurry_t = 0.0
+				_hurry_best = dist
 	_update_los(delta)
 	if _special_cd <= 0.0 and _los:
 		match String(stats.special):
@@ -621,20 +627,24 @@ func hurry() -> void:
 		return
 	_hurried = true
 	speed *= 1.8
-	if _player_alive() and global_position.distance_to(_player.global_position) > 1100.0:
+	if _player_alive() and global_position.distance_to(_player.global_position) > REPOSITION_DISTANCE:
 		_pop_up_near_player()
 
 
-## Crawls out of the ground near the player (a stuck or far straggler).
-func _pop_up_near_player() -> void:
+## Crawls out of the ground near the player, but only when far enough away
+## that the reposition never happens inside the visible area.
+## Returns true if the zombie was moved.
+func _pop_up_near_player() -> bool:
 	var spawner := get_tree().get_first_node_in_group(&"spawn_service")
-	if spawner == null or not _player_alive():
-		return
+	if spawner == null or not _player_alive() \
+			or global_position.distance_to(_player.global_position) <= REPOSITION_DISTANCE:
+		return false
 	WeaponFX.dust(global_position, Vector2.UP, 6, 0.4)
 	global_position = spawner.call(&"open_point_near", _player.global_position, 420.0)
 	WeaponFX.dust(global_position, Vector2.UP, 8, 0.45)
 	_hurry_best = INF
 	_hurry_t = 0.0
+	return true
 
 
 
