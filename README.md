@@ -108,12 +108,12 @@ owned once; all are lost when going down or dying and can then be bought again.
 
 | Syringe | Machine | Price | Effect |
 |---|---|---:|---|
-| VITALITY | Gas station / red | 2500 | 250 maximum health |
-| QUICK HANDS | Factory / blue | 3000 | Half reload time |
-| DOUBLE DOSE | School court / yellow | 2000 | Double bullet damage, 33% higher fire rate |
-| ENDURANCE | Residential porch / green | 2000 | 25% faster movement |
-| RECOVERY | Hospital / white | 1500 | Half regeneration delay, faster healing, half teammate revive time |
-| REFLEX | Military checkpoint / purple | 2500 | Dash cooldown reduced from 5 to 2 seconds |
+| VITALITY | Gas station / red | 9000 | 250 maximum health |
+| QUICK HANDS | Factory / blue | 8000 | Half reload time |
+| DOUBLE DOSE | School court / yellow | 10000 | Double bullet damage, 33% higher fire rate |
+| ENDURANCE | Residential porch / green | 6000 | 25% faster movement |
+| RECOVERY | Hospital / white | 5000 | Half regeneration delay, faster healing, half teammate revive time |
+| REFLEX | Military checkpoint / purple | 7000 | Dash cooldown reduced from 5 to 2 seconds |
 
 Effects and prices are in `scripts/game/perks.gd`. A machine's `perk_id`
 overrides the existing map spot assignment. Multiplayer purchases and
