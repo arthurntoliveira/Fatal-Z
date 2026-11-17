@@ -72,7 +72,7 @@ Open the project in Godot and press F5. The game starts at the name screen on th
 |---|---|
 | Move | WASD / arrows / left stick |
 | Aim | Mouse (hold right button to zoom in) |
-| Slide | Space / pad A |
+| Slide (5-second cooldown; timer and recharge bar below the score) | Space / pad A |
 | Shoot | Left mouse button |
 | Rifle butt (melee) | V / pad B |
 | Reload | R |
@@ -97,6 +97,34 @@ Zombies come out of the dark doorways around the player (a pair of eyes lights u
 
 Health regenerates after a few seconds without damage.
 
+## Syringe machines
+
+Approach a colored machine and press **F** (pad X) to buy its syringe with
+points. The character raises the syringe and applies it for 1.6 seconds;
+shooting, reloading, buying and dashing are unavailable during application,
+and walking is slower. The buff activates when the animation finishes.
+Purchased syringes appear as colored badges at the bottom left. Each can be
+owned once; all are lost when going down or dying and can then be bought again.
+
+| Syringe | Machine | Price | Effect |
+|---|---|---:|---|
+| VITALITY | Gas station / red | 2500 | 250 maximum health |
+| QUICK HANDS | Factory / blue | 3000 | Half reload time |
+| DOUBLE DOSE | School court / yellow | 2000 | Double bullet damage, 33% higher fire rate |
+| ENDURANCE | Residential porch / green | 2000 | 25% faster movement |
+| RECOVERY | Hospital / white | 1500 | Half regeneration delay, faster healing, half teammate revive time |
+| REFLEX | Military checkpoint / purple | 2500 | Dash cooldown reduced from 5 to 2 seconds |
+
+Effects and prices are in `scripts/game/perks.gd`. A machine's `perk_id`
+overrides the existing map spot assignment. Multiplayer purchases and
+animation starts are authorized by the host; inventories are per player.
+
+Behavior checks (Godot 4.7):
+
+```sh
+godot --headless --path . --fixed-fps 60 tests/syringe_machines.tscn
+```
+
 ## Project structure
 
 ```
@@ -114,7 +142,7 @@ data/
   maps/            one MapData .tres per map (play area, areas, barricades, start, Mystery Box spots, wall weapons)
 scenes/
   maps/            city map, game (city_playtest) and preview scenes
-    poi/           perk machine (set dressing for now) and Mystery Box spot markers
+    poi/           syringe machines and Mystery Box spot markers
     fx/            shared map resources (light texture)
   player/          player scene
   ui/              crosshair and the menu screens (name entry is the main scene)

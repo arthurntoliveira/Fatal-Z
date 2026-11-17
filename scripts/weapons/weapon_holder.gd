@@ -110,7 +110,7 @@ func _ready() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if not player.is_local or player.is_dead() or not player.controls_enabled:
+	if not player.is_local or player.is_dead() or player.is_injecting() or not player.controls_enabled:
 		return
 	if event.is_action_pressed(&"next_weapon"):
 		switch_slot(1)
@@ -132,6 +132,10 @@ func _process(delta: float) -> void:
 		return
 	_cooldown = maxf(_cooldown - delta, 0.0)
 	_semi_buffer = maxf(_semi_buffer - delta, 0.0)
+	if player.is_injecting():
+		_semi_buffer = 0.0
+		_animate(delta)
+		return
 	var trigger := player.controls_enabled and Input.is_action_just_pressed(&"shoot")
 	if trigger:
 		_semi_buffer = 0.15
@@ -288,10 +292,10 @@ func current_reserve() -> int:
 
 
 func reload() -> void:
-	if reloading or _ammo[index] >= data.mag or int(_reserve.get(index, 0)) <= 0:
+	if player.is_injecting() or reloading or _ammo[index] >= data.mag or int(_reserve.get(index, 0)) <= 0:
 		return
 	reloading = true
-	_reload_time = data.reload * Game.perk_param("quick_hands", "reload_mult", 1.0)
+	_reload_time = data.reload * player.perk_param("quick_hands", "reload_mult", 1.0)
 	_reload_left = _reload_time
 	reload_changed.emit(true)
 	Sfx.play(&"reload", -6.0, 0.8)
@@ -325,8 +329,10 @@ func _update_reload(delta: float) -> void:
 # --- Firing ------------------------------------------------------------------------------
 
 func _fire() -> void:
+	if player.is_injecting():
+		return
 	_ammo[index] -= 1
-	_cooldown = 1.0 / data.rate
+	_cooldown = 1.0 / (data.rate * player.perk_param("double_dose", "fire_rate_mult", 1.0))
 	var from := muzzle.global_position
 	var to_mouse := get_global_mouse_position() - from
 	# Bullets go where the aim line points (unless the cursor is on the gun).
@@ -344,7 +350,8 @@ func _fire() -> void:
 			for i in int(data.pellets):
 				var dir := base.rotated(deg_to_rad(randf_range(-0.5, 0.5) * data.spread))
 				var reach: float = data.range * (randf_range(0.8, 1.0) if data.pellets > 1 else 1.0)
-				var end := _hitscan(from, dir, reach, float(data.damage), tracer_width, glow, exclude)
+				var damage := float(data.damage) * player.perk_param("double_dose", "damage_mult", 1.0)
+				var end := _hitscan(from, dir, reach, damage, tracer_width, glow, exclude)
 				ends.append(end[0])
 				walls.append(1 if end[1] else 0)
 				normals.append(end[2])

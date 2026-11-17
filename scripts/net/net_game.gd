@@ -249,6 +249,24 @@ func _owner_call(id: int, method: StringName, args: Array) -> void:
 		p.callv(method, args)
 
 
+## The host starts the purchased syringe animation on all copies. Inventory
+## and effects remain individual; the owner synchronizes changes reliably.
+func give_syringe(p: Player, id: String) -> void:
+	if not Net.is_host():
+		return
+	if online():
+		_give_syringe.rpc(p.peer_id, id)
+	else:
+		_give_syringe(p.peer_id, id)
+
+
+@rpc("authority", "call_local", "reliable")
+func _give_syringe(peer: int, id: String) -> void:
+	var p := get_player(peer)
+	if p:
+		p.inject_syringe(id)
+
+
 # --- Damage to players --------------------------------------------------------------------
 
 ## A zombie hurts a player (called by the host). Returns false when it surely

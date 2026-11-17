@@ -7,6 +7,7 @@ extends CanvasLayer
 ##   zombies left, the health bar with a beating pixel heart (Pulse), the
 ##   points (the money: "+N" when earned, "-N" when spent) and the
 ##   score.
+## - Below the score: dash availability, cooldown seconds and a recharge bar.
 ## - Bottom center: what F does right now (buy a wall weapon, roll the box,
 ##   take a gun) with its price (gold when affordable, red when not), and the
 ##   timed power-ups running (INSTA-KILL, DOUBLE POINTS) with their seconds.
@@ -55,6 +56,15 @@ var _info: Label
 var _points_label: Label
 var _points_pop: Label
 var _score_label: Label
+var _dash_box: VBoxContainer
+var _dash_label: Label
+var _dash_bar: Control
+var _perk_box: VBoxContainer
+var _perk_row: HBoxContainer
+var _inject_label: Label
+var _inject_bar: Control
+var _perk_key := ""
+var _known_perks: Array[String] = []
 var _callout: Label
 var _callout_sub: Label
 var _notice: Label
@@ -130,6 +140,8 @@ func _process(delta: float) -> void:
 	_round_box.queue_redraw()
 	_update_round_label()
 	_update_info()
+	_update_dash()
+	_update_perks()
 	_update_prompt()
 	_update_power_ups()
 	_update_status()
@@ -200,6 +212,42 @@ func _build() -> void:
 	row.add_child(_points_pop)
 	_score_label = _label(20, BONE_DIM)
 	box.add_child(_score_label)
+	_dash_box = VBoxContainer.new()
+	_dash_box.add_theme_constant_override("separation", 2)
+	_dash_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_dash_box.visible = false
+	box.add_child(_dash_box)
+	_dash_label = _label(22, GOLD)
+	_dash_box.add_child(_dash_label)
+	_dash_bar = Control.new()
+	_dash_bar.custom_minimum_size = Vector2(bar_width, 10)
+	_dash_bar.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	_dash_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_dash_bar.draw.connect(_draw_dash)
+	_dash_box.add_child(_dash_bar)
+
+	# Bottom left: acquired syringes, in purchase order, and the application.
+	_perk_box = VBoxContainer.new()
+	_perk_box.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	_perk_box.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_perk_box.offset_left = 28
+	_perk_box.offset_bottom = -70
+	_perk_box.add_theme_constant_override("separation", 5)
+	_perk_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_perk_box.visible = false
+	root.add_child(_perk_box)
+	_inject_label = _label(22, BONE)
+	_perk_box.add_child(_inject_label)
+	_inject_bar = Control.new()
+	_inject_bar.custom_minimum_size = Vector2(250, 6)
+	_inject_bar.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	_inject_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_inject_bar.draw.connect(_draw_injection)
+	_perk_box.add_child(_inject_bar)
+	_perk_row = HBoxContainer.new()
+	_perk_row.add_theme_constant_override("separation", 8)
+	_perk_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_perk_box.add_child(_perk_row)
 
 	_boss_box = VBoxContainer.new()
 	_boss_box.set_anchors_preset(Control.PRESET_CENTER_TOP)
@@ -414,6 +462,108 @@ func _on_round_started(n: int) -> void:
 func _on_round_ended(n: int) -> void:
 	_between = true
 	_show_notice("ROUND %d SURVIVED" % n, BONE)
+
+
+# --- Dash -------------------------------------------------------------------------
+
+func _update_dash() -> void:
+	_dash_box.visible = is_instance_valid(_player) and _player.armed and not _over
+	if not _dash_box.visible:
+		return
+	if not _player.is_standing() or _player.is_injecting():
+		_dash_label.text = "DASH [SPACE]  UNAVAILABLE"
+		_dash_label.label_settings.font_color = BONE_DIM
+	elif _player.slide_cooldown_remaining > 0.0:
+		# Round up so the HUD never says 0.0 seconds before the dash is ready.
+		var seconds := ceilf(_player.slide_cooldown_remaining * 10.0) / 10.0
+		_dash_label.text = "DASH [SPACE]  %.1f s" % seconds
+		_dash_label.label_settings.font_color = RUST
+	else:
+		_dash_label.text = "DASH [SPACE]  READY"
+		_dash_label.label_settings.font_color = GOLD
+	_dash_bar.queue_redraw()
+
+
+func _draw_dash() -> void:
+	if not is_instance_valid(_player):
+		return
+	var progress := 1.0 - clampf(_player.slide_cooldown_remaining / maxf(_player.slide_cooldown, 0.001), 0.0, 1.0)
+	if not _player.is_standing():
+		progress = 0.0
+	_dash_bar.draw_rect(Rect2(Vector2.ZERO, _dash_bar.size), INK)
+	var inner := Rect2(Vector2(2, 2), _dash_bar.size - Vector2(4, 4))
+	_dash_bar.draw_rect(inner, Color(BONE_DIM, 0.3))
+	inner.size.x *= progress
+	_dash_bar.draw_rect(inner, _dash_label.label_settings.font_color)
+
+
+# --- Syringe inventory ---------------------------------------------------------------
+
+func _update_perks() -> void:
+	_perk_box.visible = is_instance_valid(_player) and _player.armed and not _over \
+		and (not _player.perks.is_empty() or _player.is_injecting())
+	if not is_instance_valid(_player):
+		return
+	var ids := PackedStringArray(_player.perks)
+	if _player.is_injecting():
+		ids.append(_player.pending_perk)
+	var key := ",".join(ids) + ":" + _player.pending_perk
+	if key != _perk_key:
+		_perk_key = key
+		for child in _perk_row.get_children():
+			_perk_row.remove_child(child)
+			child.queue_free()
+		for id in ids:
+			_add_perk_icon(id, id == _player.pending_perk)
+		for id in _player.perks:
+			if id not in _known_perks:
+				var data := Perks.get_perk(id)
+				_show_notice("%s ACTIVE" % data.name, data.color)
+		_known_perks.assign(_player.perks)
+	_inject_label.visible = _player.is_injecting()
+	_inject_bar.visible = _player.is_injecting()
+	if _player.is_injecting():
+		var data := Perks.get_perk(_player.pending_perk)
+		_inject_label.text = "APPLYING %s  %.1f s" % [data.name, _player.injection_remaining]
+		_inject_label.label_settings.font_color = data.color
+		_inject_bar.queue_redraw()
+
+
+func _add_perk_icon(id: String, pending: bool) -> void:
+	var data := Perks.get_perk(id)
+	if data.is_empty():
+		return
+	var card := VBoxContainer.new()
+	card.name = "Syringe_" + id
+	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card.add_theme_constant_override("separation", 1)
+	_perk_row.add_child(card)
+	var icon := TextureRect.new()
+	icon.texture = Perks.icon(id)
+	icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	icon.custom_minimum_size = Vector2(44, 44)
+	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card.add_child(icon)
+	var caption := _label(15, data.color)
+	caption.text = "..." if pending else String(data.short)
+	caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	card.add_child(caption)
+	card.modulate.a = 0.45 if pending else 1.0
+	if not pending:
+		icon.pivot_offset = Vector2(22, 22)
+		icon.scale = Vector2.ONE * 1.2
+		create_tween().tween_property(icon, "scale", Vector2.ONE, 0.2)
+
+
+func _draw_injection() -> void:
+	if not is_instance_valid(_player) or not _player.is_injecting():
+		return
+	_inject_bar.draw_rect(Rect2(Vector2.ZERO, _inject_bar.size), INK)
+	var progress := 1.0 - _player.injection_remaining / Perks.INJECTION_TIME
+	_inject_bar.draw_rect(Rect2(Vector2.ZERO, Vector2(_inject_bar.size.x * progress, _inject_bar.size.y)),
+		Perks.get_perk(_player.pending_perk).color)
 
 
 # --- Health -----------------------------------------------------------------------

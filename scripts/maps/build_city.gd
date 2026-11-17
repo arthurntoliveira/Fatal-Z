@@ -77,7 +77,7 @@ const B_DENSITY := {"21": 0.75}
 # Target real-world vehicle length, in tiles (1 tile ~ 1.87 m).
 const VEHICLE_LEN := {"car": 2.4, "van": 3.0, "truck": 4.8, "tank": 4.0, "heli": 6.5, "moto": 1.2}
 
-# Perk identity colors (temporary markers).
+# Syringe machine identity colors (see Perks.SPOT_PERKS).
 const PERK_COLORS := {
 	"residential": Color(0.35, 1.0, 0.45),
 	"court": Color(1.0, 0.82, 0.25),

@@ -30,7 +30,7 @@ func _process(delta: float) -> void:
 	var before := _current
 	_current = null
 	_prompt = {}
-	if is_instance_valid(_player) and _player.is_standing():
+	if is_instance_valid(_player) and _player.is_standing() and not _player.is_injecting():
 		var best := INF
 		for n in get_tree().get_nodes_in_group(&"interactables"):
 			var d: float = _player.global_position.distance_to(n.call(&"interact_point"))
