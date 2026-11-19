@@ -12,6 +12,8 @@ var _time := 0.0
 var _flash := 0.0
 var _preview_weapon := -1
 var _powered := true
+## Seconds since the power-on wave reached it (CityPower.boot_lit()).
+var _boot := INF
 @onready var _preview: Sprite2D = $WeaponPreview
 @onready var _glow: PointLight2D = $Glow
 @onready var _caption: Label = $Caption
@@ -28,6 +30,10 @@ func _ready() -> void:
 
 
 func set_powered(on: bool) -> void:
+	if on and not _powered and is_inside_tree() and not Engine.is_editor_hint():
+		_boot = -CityPower.wave_delay(get_tree(), global_position)
+	elif not on:
+		_boot = INF
 	_powered = on
 	_glow.enabled = on
 	_preview.visible = on
@@ -35,10 +41,21 @@ func set_powered(on: bool) -> void:
 	queue_redraw()
 
 
+func _lit() -> bool:
+	return _powered and CityPower.boot_lit(_boot, get_instance_id())
+
+
 func _process(delta: float) -> void:
 	_time += delta
+	_boot += delta
 	_flash = maxf(_flash - delta * 1.5, 0.0)
-	_glow.energy = 0.7 + sin(_time * 2.6) * 0.12 + _flash
+	_glow.energy = 0.7 + sin(_time * 2.6) * 0.12 + _flash * 1.4
+	var lit := _lit()
+	_glow.visible = lit
+	_preview.visible = lit
+	# The infested gun floats in the fluid of the chamber.
+	_preview.position = Vector2(0, -70 + roundf(sin(_time * 1.7) * 2.0))
+	_preview.self_modulate = Color.WHITE.lerp(Upgrade.CORE, _flash * 0.8)
 	var actor := NetGame.instance.local_player if NetGame.instance else null
 	_caption.visible = Engine.is_editor_hint() or (is_instance_valid(actor) \
 		and actor.global_position.distance_to(interact_point()) < 155.0)
@@ -53,8 +70,9 @@ func _update_preview(weapon: int) -> void:
 	_preview_weapon = weapon
 	var data := WeaponCatalog.get_weapon(weapon)
 	_preview.texture = Upgrade.texture(weapon)
-	_preview.offset = -Rect2(data.used).get_center()
-	_preview.scale = Vector2.ONE * minf(54.0 / data.used.size.x, 32.0 / data.used.size.y)
+	_preview.offset = -Rect2(data.used).get_center().round()
+	# Whole-number zoom (like the HUD icon) so every art pixel stays square.
+	_preview.scale = Vector2.ONE * maxf(1.0, floorf(minf(54.0 / data.used.size.x, 32.0 / data.used.size.y)))
 	_preview.material = Upgrade.material()
 
 
@@ -98,9 +116,14 @@ func _net_wake() -> void:
 	_wake()
 
 
+## A purchase: the tissue clenches, the chamber flares and spits spores.
 func _wake() -> void:
 	_flash = 1.0
-	WeaponFX.sparks(global_position + Vector2(0, -58), Vector2.UP, 10, 75.0, 0.4, Upgrade.COLOR)
+	var chamber := global_position + Vector2(0, -70)
+	WeaponFX.sparks(chamber, Vector2.ZERO, 16, 110.0, 0.5, Upgrade.COLOR)
+	WeaponFX.sparks(global_position + Vector2(0, -116), Vector2.UP, 8, 80.0, 0.45, Upgrade.CORE)
+	WeaponFX.shockwave(chamber, 70.0, Upgrade.COLOR, Upgrade.CORE, 0.4)
+	WeaponFX.flash_light(chamber, 2.2, 2.4, Upgrade.COLOR, 0.6)
 
 
 func _rect(x: float, y: float, w: float, h: float, color: Color) -> void:
@@ -109,9 +132,12 @@ func _rect(x: float, y: float, w: float, h: float, color: Color) -> void:
 
 func _draw() -> void:
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2(2, 2))
+	var lit := _lit()
 	var pulse := 0.6 + 0.25 * sin(_time * 2.6) + _flash * 0.3
-	if not _powered:
+	if not lit:
 		pulse = 0.22
+	# The tissue squirms (harder right after a purchase); still without power.
+	var squirm := (1.0 + _flash * 2.0) if lit else 0.0
 	# Two short steel feet sit directly in the sand.
 	_rect(-28, -3, 58, 6, Color("262321", 0.35))
 	for x in [-26, 16]:
@@ -136,6 +162,11 @@ func _draw() -> void:
 	for x in [-16, 13]:
 		_rect(x, -48, 3, 26, Color("573564"))
 		_rect(x + 1, -46, 1, 20, Upgrade.COLOR * pulse)
+		if lit:
+			# Bubbles rising through the fluid columns.
+			for b in 2:
+				var k := fposmod(_time * 0.55 + b * 0.5 + x * 0.013, 1.0)
+				_rect(x + 1, -27 - roundf(k * 18.0), 1, 1, Upgrade.CORE)
 	_rect(-17, -22, 34, 3, Color("694275"))
 	_rect(-15, -22, 30, 1, Upgrade.CORE * pulse)
 	# Living tissue spills around the containment window, never over the icon.
@@ -143,6 +174,8 @@ func _draw() -> void:
 		var points := PackedVector2Array([Vector2(side * 25, -54), Vector2(side * 21, -48),
 			Vector2(side * 23, -40), Vector2(side * 20, -32), Vector2(side * 24, -25),
 			Vector2(side * 21, -16), Vector2(side * 25, -8)])
+		for i in range(1, points.size() - 1):
+			points[i].x += roundf(sin(_time * 2.3 + i * 1.3 + side) * 0.9 * squirm)
 		draw_polyline(points, Color("38223f"), 4.0)
 		draw_polyline(points, Color("a45bb0") * pulse, 1.0)
 		_rect(side * 23 - 1, -43, 3, 4, Color("7c468e"))

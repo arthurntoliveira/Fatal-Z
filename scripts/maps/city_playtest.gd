@@ -28,6 +28,12 @@ const CITY_AREA := Rect2(96, 288, 5568, 3840)
 ## Origin of the EdgeFog rectangle in the city (see build_city.gd).
 const FOG_ORIGIN := Vector2(-288, -288)
 
+## Last power stage shown (-1 before the first refresh), to play the changes.
+var _power_seen := -1
+## Power-on wave: [light, seconds until the wave reaches it] and its clock.
+var _wave: Array = []
+var _wave_t := 0.0
+
 
 func _ready() -> void:
 	if Game.map == null:
@@ -75,14 +81,97 @@ func _ready() -> void:
 
 func _refresh_power(grid: CityPower) -> void:
 	var on := grid.stage == CityPower.Stage.ONLINE
+	var first := _power_seen < 0
 	get_tree().set_group(&"grid_lights", &"enabled", on)
 	get_tree().call_group(&"perk_spots", &"set_powered", on)
 	get_tree().call_group(&"weapon_upgrade_machines", &"set_powered", on)
 	for part in get_tree().get_nodes_in_group(&"generator_parts"):
-		part.visible = part.part not in grid.collected
+		var taken: bool = part.part in grid.collected
+		if taken and part.visible and not first:
+			part.collect_fx()
+			_play_at(&"part_pickup", part.global_position, -2.0)
+		part.visible = not taken
 	for annex in get_tree().get_nodes_in_group(&"power_annex"):
-		annex.get_node("UtilityWall").set_power_stage(grid.stage)
+		for piece in annex.get_children():
+			if piece.has_method(&"set_power_stage"):
+				piece.set_power_stage(grid.stage)
 		annex.get_node("DieselGenerator/ExhaustPoint/Smoke").emitting = on
+		if not first and grid.stage != _power_seen:
+			if grid.stage == CityPower.Stage.REPAIRED:
+				_repair_fx(annex)
+			elif on:
+				_power_on_fx(annex)
+	if on and not first and _power_seen != CityPower.Stage.ONLINE:
+		_start_wave()
+	elif not on:
+		_stop_wave()
+	_power_seen = grid.stage
+
+
+func _play_at(sound: StringName, pos: Vector2, volume_db: float) -> void:
+	var hub := NetGame.instance
+	var volume := hub.volume_at(pos, volume_db) if hub else volume_db
+	if not is_nan(volume):
+		Sfx.play(sound, volume, 1.0, 0.0)
+
+
+## Parts installed: the wrench rattles, sparks fly and the engine coughs smoke.
+func _repair_fx(annex: Node2D) -> void:
+	var engine := annex.get_node("DieselGenerator") as Node2D
+	_play_at(&"repair", engine.global_position, 0.0)
+	WeaponFX.sparks(engine.global_position + Vector2(0, -30), Vector2.UP, 14, 140.0, 0.4)
+	WeaponFX.dust(engine.global_position + Vector2(30, -86), Vector2.UP, 8, 0.6)
+	WeaponFX.flash_light(engine.global_position + Vector2(0, -30), 1.4, 1.6, Color(1.0, 0.8, 0.45), 0.35)
+
+
+## Breaker thrown: a clunk, the diesel catches, and a ring of light leaves
+## the generator as the power runs out into the city.
+func _power_on_fx(annex: Node2D) -> void:
+	var at := annex.global_position + Vector2(0, -40)
+	_play_at(&"power_on", at, 2.0)
+	WeaponFX.shockwave(at, 180.0, Color(1.0, 0.82, 0.45), Color(1.0, 0.95, 0.75), 0.6)
+	WeaponFX.flash_light(at, 1.4, 2.6, Color(1.0, 0.85, 0.55), 0.6)
+	var switch := annex.get_node_or_null("SwitchPoint") as Node2D
+	if switch:
+		WeaponFX.sparks(switch.global_position + Vector2(0, -20), Vector2.UP, 10, 130.0, 0.35)
+	var hub := NetGame.instance
+	if hub and is_instance_valid(hub.local_player) 			and hub.local_player.global_position.distance_to(at) < 500.0:
+		get_tree().call_group(&"player_camera", &"add_trauma", 0.25)
+
+
+## Every street light goes dark and flickers on when the wave reaches it
+## (lights stay enabled the whole time: only their visibility flickers).
+func _start_wave() -> void:
+	_wave.clear()
+	_wave_t = 0.0
+	for l in get_tree().get_nodes_in_group(&"grid_lights"):
+		if l is Node2D:
+			_wave.append([l, CityPower.wave_delay(get_tree(), l.global_position)])
+			l.visible = false
+
+
+func _stop_wave() -> void:
+	for entry in _wave:
+		if is_instance_valid(entry[0]):
+			entry[0].visible = true
+	_wave.clear()
+
+
+func _process(delta: float) -> void:
+	if _wave.is_empty():
+		return
+	_wave_t += delta
+	var done := true
+	for entry in _wave:
+		var l: Node2D = entry[0]
+		if not is_instance_valid(l):
+			continue
+		var t: float = _wave_t - entry[1]
+		l.visible = CityPower.boot_lit(t, l.get_instance_id())
+		if t < CityPower.BOOT_TIME:
+			done = false
+	if done:
+		_wave.clear()
 
 
 func _spawn_players(hub: NetGame, world: Node) -> void:

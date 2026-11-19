@@ -211,6 +211,8 @@ func net_update(weapon: int, is_reloading: bool, carried: PackedInt32Array,
 		equip(weapon)
 	elif before != is_alien_upgraded():
 		_refresh_upgrade()
+		if is_alien_upgraded():
+			_infest_fx()
 	if is_reloading and not reloading:
 		reloading = true
 		_reload_time = float(data.reload)
@@ -323,7 +325,19 @@ func apply_alien_upgrade(weapon: int, expected_inventory := -1) -> bool:
 	if weapon == index:
 		_pending_shell = -1.0
 		_refresh_upgrade()
+		_infest_fx()
 	return true
+
+
+## The gun in hand turns: a burst of spores, a ring and a purple flash.
+func _infest_fx() -> void:
+	if not is_inside_tree():
+		return
+	var at := gun.global_position
+	WeaponFX.sparks(at, Vector2.ZERO, 14, 120.0, 0.45, AlienUpgrade.COLOR)
+	WeaponFX.shockwave(at, 34.0, AlienUpgrade.COLOR, AlienUpgrade.CORE, 0.35)
+	WeaponFX.flash_light(at, 1.8, 1.4, AlienUpgrade.COLOR, 0.5)
+	_swap = 0.35
 
 
 func _refresh_upgrade(notify := true) -> void:

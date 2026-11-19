@@ -86,6 +86,33 @@ func _build() -> void:
 	_streams[&"alien_upgrade"] = _render(0.9, func(t: float, _s: Dictionary) -> float:
 		var rise := sin(TAU * _sweep(t, 90.0, 800.0, 3.0) + sin(t * 47.0) * 2.0)
 		return rise * sin(PI * minf(t / 0.9, 1.0)) * exp(-t * 1.5) * 0.6)
+	# City power: a part picked up, the generator repaired, the breaker thrown.
+	_streams[&"part_pickup"] = _render(0.32, func(t: float, s: Dictionary) -> float:
+		var clink := sin(TAU * 1480.0 * t) * exp(-t * 28.0) * 0.5 + sin(TAU * 2230.0 * t) * exp(-t * 34.0) * 0.3
+		var thud := sin(TAU * _sweep(t, 220.0, 80.0, 30.0)) * exp(-t * 30.0) * 0.6
+		return clink + thud + _lowpass(s, _noise(s), 0.4) * exp(-t * 80.0) * 0.3)
+	_streams[&"repair"] = _render(0.95, func(t: float, s: Dictionary) -> float:
+		var v := 0.0
+		if t < 0.55:
+			var lt := fposmod(t, 0.11)
+			v += _lowpass(s, _noise(s), 0.6) * exp(-lt * 90.0) * 0.8 + _square(900.0 * t) * exp(-lt * 120.0) * 0.15
+		else:
+			var lt := t - 0.55
+			v += sin(TAU * _sweep(lt, 160.0, 60.0, 14.0)) * exp(-lt * 10.0) * 1.1
+			v += (sin(TAU * 620.0 * lt) * 0.3 + sin(TAU * 1340.0 * lt) * 0.15) * exp(-lt * 7.0)
+		return _shape(v, 1.4))
+	_streams[&"power_on"] = _render(2.4, func(t: float, s: Dictionary) -> float:
+		# The breaker clunks, the diesel coughs a few times and catches.
+		var clunk := sin(TAU * _sweep(t, 130.0, 40.0, 16.0)) * exp(-t * 14.0) * 1.2 			+ _lowpass(s, _noise(s), 0.3, "c") * exp(-t * 40.0) * 0.8
+		var motor := 0.0
+		if t > 0.3:
+			var mt := t - 0.3
+			var rate := lerpf(5.0, 16.0, smoothstep(0.0, 1.0, mt))
+			var chug := 0.55 + 0.45 * sin(TAU * rate * mt)
+			var body := _lowpass(s, _square(_sweep(mt, 22.0, 44.0, 2.0)), 0.07, "m")
+			var hum := sin(TAU * 100.0 * mt) * smoothstep(0.4, 1.4, mt) * 0.25
+			motor = (body * 1.6 * chug + hum) * smoothstep(0.0, 0.2, mt) * (1.0 - smoothstep(1.4, 2.1, mt))
+		return _shape(clunk + motor, 1.6))
 	_streams[&"shot_light"] = _render(0.2, func(t: float, s: Dictionary) -> float:
 		var crack := _noise(s) * exp(-t * 60.0) * 0.9
 		var thump := sin(TAU * _sweep(t, 220.0, 70.0, 25.0)) * exp(-t * 22.0) * 0.8

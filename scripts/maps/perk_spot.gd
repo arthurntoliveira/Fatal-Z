@@ -23,6 +23,11 @@ var _title: Label
 var _price: Label
 var _flash := 0.0
 var _powered := true
+var _t := 0.0
+## Seconds since the power-on wave reached this machine (CityPower.boot_lit()).
+var _boot := INF
+## Seconds since the last purchase (the syringe drops into the tray).
+var _dispense_t := INF
 
 
 func _ready() -> void:
@@ -81,25 +86,66 @@ func _make_label(text: String, font_size: int, at: Vector2, color: Color) -> Lab
 	return label
 
 
+func _lit() -> bool:
+	return _powered and CityPower.boot_lit(_boot, get_instance_id())
+
+
+## Three vials of the syringe color (bubbling while powered), a status light,
+## and the tray the bought syringe drops into.
 func _draw_dispenser() -> void:
+	var lit := _lit()
 	var tint := glow_color.lerp(Color.WHITE, _flash * 0.7)
-	if not _powered:
+	if not lit:
 		tint = Color("626961")
 	_panel.draw_rect(Rect2(-12, -42, 24, 25), Color(0.025, 0.035, 0.05))
 	_panel.draw_rect(Rect2(-11, -41, 22, 23), tint.darkened(0.7))
-	for x in [-7, 0, 7]:
+	# The bought vial empties, then refills from the bottom.
+	var refill := clampf((_dispense_t - 0.5) / 1.2, 0.0, 1.0)
+	for i in 3:
+		var x: int = [-7, 0, 7][i]
 		_panel.draw_rect(Rect2(x - 2, -35, 4, 10), Color(0.75, 0.85, 0.85))
-		_panel.draw_rect(Rect2(x - 1, -34, 2, 7), tint)
+		var level := 7.0 if i != 1 else roundf(7.0 * refill)
+		if level > 0.0:
+			_panel.draw_rect(Rect2(x - 1, -27 - level, 2, level), tint)
+		if lit and level >= 3.0:
+			# A bubble rises through the liquid now and then.
+			var k := fposmod(_t * 0.9 + i * 0.37, 1.0)
+			var by := -28.0 - roundf(k * (level - 1.0))
+			_panel.draw_rect(Rect2(x - 1 + (int(_t * 2.0 + i) % 2), by, 1, 1), tint.lightened(0.6))
 		_panel.draw_line(Vector2(x, -25), Vector2(x, -22), Color(0.9, 0.9, 0.8), 1.0)
 		_panel.draw_rect(Rect2(x - 2, -38, 4, 2), tint.lightened(0.25))
+	# Status light: slow blink of the color when ready, dim red without power.
+	var led := tint.lightened(0.5) if fposmod(_t, 1.6) < 1.2 else tint.darkened(0.3)
+	if not lit:
+		led = Color("5a2a26") if fposmod(_t, 2.0) < 1.0 else Color("3a2522")
+	_panel.draw_rect(Rect2(8, -41, 2, 2), led)
 	_panel.draw_rect(Rect2(-7, -12, 14, 3), Color(0.02, 0.02, 0.03))
 	_panel.draw_rect(Rect2(-6, -12, 12, 1), tint)
+	# The bought syringe drops from the middle vial into the tray, then fades.
+	if _dispense_t < 1.4:
+		var fall := clampf(_dispense_t / 0.35, 0.0, 1.0)
+		var y := roundf(lerpf(-24.0, -11.0, fall * fall))
+		var a := 1.0 - smoothstep(0.9, 1.4, _dispense_t)
+		_panel.draw_rect(Rect2(-4, y - 1, 8, 3), Color(0.02, 0.02, 0.03, a))
+		_panel.draw_rect(Rect2(-3, y, 4, 1), Color(glow_color, a))
+		_panel.draw_rect(Rect2(1, y, 2, 1), Color(0.75, 0.85, 0.85, a))
+		_panel.draw_rect(Rect2(-6, y, 2, 1), Color(0.9, 0.95, 0.95, a))
 
 
 func _process(delta: float) -> void:
 	if Engine.is_editor_hint() or _panel == null:
 		return
+	_t += delta
+	_boot += delta
+	_dispense_t += delta
 	_flash = maxf(_flash - delta * 2.0, 0.0)
+	var lit := _lit()
+	$Glow.visible = lit
+	$FloorHalo.visible = lit
+	_badge.visible = lit
+	# The badge floats a pixel up and down and glows with the machine.
+	_badge.position.y = -52.0 + roundf(sin(_t * 2.2) * 1.5)
+	_badge.self_modulate = Color.WHITE.lerp(glow_color.lightened(0.6), 0.25 + 0.25 * sin(_t * 3.1) + _flash * 0.5)
 	_panel.queue_redraw()
 	var player := NetGame.instance.local_player if NetGame.instance else null
 	var near := is_instance_valid(player) and player.global_position.distance_to(interact_point()) < 150.0
@@ -151,9 +197,12 @@ func interact(actor: Player) -> void:
 
 func _dispense() -> void:
 	_flash = 1.0
+	_dispense_t = 0.0
+	WeaponFX.sparks(global_position + Vector2(0, -30), Vector2.UP, 8, 70.0, 0.35, glow_color.lightened(0.3))
+	WeaponFX.flash_light(global_position + Vector2(0, -32), 1.4, 1.2, glow_color, 0.4)
 	if _badge:
-		_badge.scale = Vector2.ONE
-		create_tween().tween_property(_badge, "scale", Vector2.ONE * 0.8, 0.3)
+		_badge.scale = Vector2.ONE * 1.15
+		create_tween().tween_property(_badge, "scale", Vector2.ONE * 0.8, 0.35) 			.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -173,6 +222,11 @@ func _apply_color() -> void:
 
 
 func set_powered(on: bool) -> void:
+	# Switched on during a game: it flickers to life when the wave gets here.
+	if on and not _powered and is_inside_tree() and not Engine.is_editor_hint():
+		_boot = -CityPower.wave_delay(get_tree(), global_position)
+	elif not on:
+		_boot = INF
 	_powered = on
 	$Glow.enabled = on
 	$FloorHalo.enabled = on

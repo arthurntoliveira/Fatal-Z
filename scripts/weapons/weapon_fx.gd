@@ -307,11 +307,15 @@ func sparks(pos: Vector2, dir: Vector2, amount: int, speed: float, life: float, 
 	overlay.add_child(sp)
 
 
-## Expanding pixel ring (slams).
-func shockwave(pos: Vector2, radius: float) -> void:
+## Expanding pixel ring (slams; also syringes, power-on, the INFESTOR).
+func shockwave(pos: Vector2, radius: float, color := Color(1.0, 0.7, 0.35),
+		core := Color(1.0, 0.9, 0.65), time := 0.28) -> void:
 	var ring := Shockwave.new()
 	ring.position = pos
 	ring.radius = radius
+	ring.color = color
+	ring.core = core
+	ring.duration = time
 	ring.material = _additive
 	overlay.add_child(ring)
 
@@ -683,10 +687,29 @@ class LaserBeam extends Node2D:
 		queue_redraw()
 
 	func _draw() -> void:
-		var alpha := clampf(1.0 - _age / 0.14, 0.0, 1.0)
-		draw_line(a, b, Color(ALIEN_COLOR, alpha * 0.13), width * 6.0)
-		draw_line(a, b, Color(ALIEN_COLOR, alpha * 0.65), width * 2.5)
-		draw_line(a, b, Color(ALIEN_CORE, alpha), maxf(width * 0.7, 1.0))
+		var k := clampf(_age / 0.14, 0.0, 1.0)
+		var alpha := 1.0 - k
+		# The beam thins out as it fades, around a hot core.
+		var w := width * (1.0 - 0.45 * k)
+		draw_line(a, b, Color(ALIEN_COLOR, alpha * 0.13), w * 6.0)
+		draw_line(a, b, Color(ALIEN_COLOR, alpha * 0.65), w * 2.5)
+		draw_line(a, b, Color(ALIEN_CORE, alpha), maxf(w * 0.7, 1.0))
+		# A strand of energy coils around it, running toward the target.
+		var length := a.distance_to(b)
+		if length < 12.0:
+			return
+		var along := (b - a) / length
+		var side := along.orthogonal()
+		var coil := PackedVector2Array()
+		var steps := clampi(int(length / 6.0), 2, 160)
+		for i in steps + 1:
+			var d := length * i / steps
+			var swing := sin(d * 0.22 - _age * 70.0) * w * 1.4 * minf(d / 10.0, 1.0)
+			coil.append(a + along * d + side * swing)
+		draw_polyline(coil, Color(ALIEN_CORE, alpha * 0.55), 1.0)
+		# Glowing ends.
+		draw_circle(a, w * 1.6, Color(ALIEN_COLOR, alpha * 0.5))
+		draw_circle(b, w * 2.0 * (1.0 + k), Color(ALIEN_CORE, alpha * 0.6))
 
 ## Bright streak that travels from a to b.
 class Tracer extends Node2D:
@@ -763,10 +786,11 @@ class Shockwave extends Node2D:
 	var radius := 100.0
 	var color := Color(1.0, 0.7, 0.35)
 	var core := Color(1.0, 0.9, 0.65)
+	var duration := 0.28
 	var _t := 0.0
 
 	func _process(delta: float) -> void:
-		_t += delta / 0.28
+		_t += delta / duration
 		if _t >= 1.0:
 			queue_free()
 		queue_redraw()

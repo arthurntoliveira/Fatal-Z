@@ -339,13 +339,20 @@ func _update_animation(input: Vector2) -> void:
 		# Stretches along the slide, breathes slightly with the squash.
 		var stretch := Vector2(1.35, 0.85) if state == State.SLIDE else Vector2.ONE
 		_shadow.scale = _shadow.scale.lerp(stretch * Vector2(_squash.x, 1.0), 0.3)
+	sprite.modulate = Color.WHITE
 	if is_injecting() and is_standing():
 		_face(aim_direction.x)
-		sprite.play(&"idle")
+		# Walking is allowed (slowly) while applying it.
+		sprite.play(&"run" if input != Vector2.ZERO or velocity.length() > 10.0 else &"idle")
 		var progress := 1.0 - injection_remaining / Perks.INJECTION_TIME
 		var lean := sin(progress * PI)
 		sprite.rotation = lean * 0.08 * (1.0 if sprite.flip_h else -1.0)
-		sprite.scale *= Vector2(1.0 - lean * 0.04, 1.0 + lean * 0.03)
+		# The needle going in makes the body flinch; the dose glows on it.
+		var stab := SyringeFX.stab_at(progress)
+		sprite.scale *= Vector2(1.0 - lean * 0.04 + stab * 0.08, 1.0 + lean * 0.03 - stab * 0.07)
+		var tint: Color = Perks.get_perk(pending_perk).get("color", Color.WHITE)
+		var glow := SyringeFX.glow_at(progress) * (0.75 + 0.25 * sin(progress * 40.0))
+		sprite.modulate = Color.WHITE.lerp(tint.lightened(0.45), glow * 0.35)
 		return
 	match state:
 		State.MOVE:
@@ -587,6 +594,7 @@ func _update_injection(delta: float) -> void:
 		perks.append(id)
 	_cancel_injection()
 	refresh_perks(true)
+	SyringeFX.burst(global_position, Perks.get_perk(id).color)
 	if is_local:
 		Sfx.play(&"heal", -4.0, 1.15)
 		if NetGame.online():

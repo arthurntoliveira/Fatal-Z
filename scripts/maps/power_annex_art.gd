@@ -2,6 +2,9 @@
 extends Node2D
 ## Freestanding yard utility bay on the same two-world-pixel grid as the city.
 ## Separate pieces keep the slab behind characters and fences in front of them.
+## With power (set_power_stage()) the engine shudders as it catches, then
+## idles with a light shake and puffs of exhaust; the status lamp is red when
+## broken, blinks amber once repaired (throw the breaker) and is green online.
 
 enum Piece { SLAB, BACKBOARD, ENGINE, SIDE_FENCE, FRONT_FENCE, CABLES }
 @export var piece: Piece = Piece.SLAB:
@@ -21,14 +24,84 @@ const PAINT_DARK := Color("434c3f")
 const BONE := Color("c3b999")
 const YELLOW := Color("b39a55")
 
+const LAMP_COLORS := [Color("ad3525"), Color("ebbe4f"), Color("8cdd7d")]
+
 var _online := false
+var _stage := CityPower.Stage.BROKEN
+var _t := 0.0
+## Seconds since the engine started (it shakes hard for the first moment).
+var _running := INF
+var _shake := Vector2.ZERO
+
+
+func _ready() -> void:
+	if Engine.is_editor_hint() or piece != Piece.ENGINE:
+		return
+	# Real puffs instead of bare particle squares.
+	var smoke := get_node_or_null(^"ExhaustPoint/Smoke") as CPUParticles2D
+	if smoke:
+		smoke.texture = PixelArt.puff(6, 41)
+		smoke.amount = 10
+		smoke.lifetime = 1.6
+		smoke.scale_amount_min = 0.8
+		smoke.scale_amount_max = 1.5
+		var grow := Curve.new()
+		grow.add_point(Vector2(0.0, 0.5))
+		grow.add_point(Vector2(1.0, 1.4))
+		smoke.scale_amount_curve = grow
+		smoke.initial_velocity_min = 22.0
+		smoke.initial_velocity_max = 32.0
+		# Light enough to read against the dark sheet metal behind it.
+		var fade := Gradient.new()
+		fade.set_color(0, Color(0.62, 0.6, 0.56, 0.85))
+		fade.set_color(1, Color(0.42, 0.41, 0.4, 0.0))
+		smoke.color_ramp = fade
 
 
 func set_power_stage(stage: CityPower.Stage) -> void:
+	var was_online := _online
 	_online = stage == CityPower.Stage.ONLINE
-	$StatusLamp.color = [Color("ad3525"), Color("ebbe4f"), Color("8cdd7d")][stage]
-	$EmergencyLight.energy = 1.0 if _online else 0.4
+	_stage = stage
+	if _online and not was_online:
+		_running = 0.0
+	elif not _online:
+		_running = INF
+		_shake = Vector2.ZERO
+	var lamp := get_node_or_null(^"StatusLamp") as Polygon2D
+	if lamp:
+		lamp.color = LAMP_COLORS[stage]
+	var emergency := get_node_or_null(^"EmergencyLight") as PointLight2D
+	if emergency:
+		emergency.energy = 1.0 if _online else 0.4
 	queue_redraw()
+
+
+func _process(delta: float) -> void:
+	if Engine.is_editor_hint():
+		return
+	_t += delta
+	match piece:
+		Piece.ENGINE:
+			if not _online:
+				return
+			_running += delta
+			# Catching: a hard, uneven shudder that settles into the idle beat.
+			var start := 1.0 - smoothstep(0.0, 1.1, _running)
+			var beat := 1.0 if fposmod(_t * 14.0, 1.0) < 0.5 else 0.0
+			_shake = Vector2(roundf(randf_range(-1.0, 1.0) * start * 2.0), -beat * (1.0 if start < 0.5 else 2.0))
+			queue_redraw()
+		Piece.BACKBOARD:
+			var lamp := get_node_or_null(^"StatusLamp") as Polygon2D
+			if lamp == null:
+				return
+			var base: Color = LAMP_COLORS[_stage]
+			match _stage:
+				CityPower.Stage.REPAIRED:
+					lamp.color = base if fposmod(_t, 0.5) < 0.3 else base.darkened(0.7)
+				CityPower.Stage.ONLINE:
+					lamp.color = base.lightened(0.15 + 0.1 * sin(_t * 4.0))
+				_:
+					lamp.color = base.darkened(0.35 if fposmod(_t, 3.1) < 0.12 else 0.0)
 
 
 func _draw() -> void:
@@ -156,6 +229,8 @@ func _engine() -> void:
 	for x in [-25, 19]:
 		_rect(x, -2, 5, 4, Color("252d2a"))
 		_rect(x + 1, -2, 3, 1, RUST)
+	# Everything above the skid rides on the rubber mounts and shakes.
+	draw_set_transform(_shake, 0.0, Vector2(2, 2))
 	# Fuel tank under the engine, with a worn paint seam.
 	_rect(-26, -12, 51, 8, INK)
 	_rect(-25, -11, 49, 5, PAINT_DARK)
@@ -188,14 +263,18 @@ func _engine() -> void:
 	_rect(16, -20, 1, 3, INK)
 	_rect(10, -23, 5, 3, BONE)
 	_rect(11, -22, 3, 1, PAINT_DARK)
+	# Run light on the hatch: green and blinking while the engine runs.
+	_rect(10, -17, 1, 1, Color("8cdd7d") if _online and fposmod(_t, 1.0) < 0.6 else Color("2c3a30"))
 	for point in [Vector2(-12, -26), Vector2(20, -26), Vector2(20, -14), Vector2(-12, -14)]:
 		_rect(point.x, point.y, 1, 1, EDGE)
 	# Exhaust, insulated pipe and cap. Its dark mouth reads as switched off.
 	_rect(15, -43, 4, 11, INK)
 	_rect(16, -42, 2, 9, STEEL)
 	_rect(16, -38, 1, 4, RUST)
-	_rect(13, -44, 7, 2, INK)
-	_rect(14, -44, 5, 1, EDGE)
+	# The rain cap flaps open on every beat of the running engine.
+	var flap := -1.0 if _online and _shake.y < 0.0 else 0.0
+	_rect(13, -44 + flap, 7, 2, INK)
+	_rect(14, -44 + flap, 5, 1, EDGE)
 	_rect(-7, -35, 6, 2, INK)
 	_rect(-6, -35, 4, 1, EDGE)
 	# Chipped paint and a pair of exposed service pipes.
