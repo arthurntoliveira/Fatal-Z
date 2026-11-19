@@ -37,6 +37,7 @@
 [ext_resource type="PackedScene" path="res://scenes/maps/poi/mystery_box_spawn.tscn" id="31_ryoso"]
 [ext_resource type="Script" path="res://scripts/maps/mystery_box_spawn.gd" id="32_cttrt"]
 [ext_resource type="Script" path="res://scripts/maps/ambient_light.gd" id="33_duktr"]
+[ext_resource type="Script" path="res://scripts/maps/hospital_sign.gd" id="hospital_sign"]
 [ext_resource type="Shader" path="res://assets/shaders/fog.gdshader" id="34_fd7gv"]
 [ext_resource type="Shader" path="res://assets/shaders/edge_fog.gdshader" id="35_ptytm"]
 [ext_resource type="Script" path="res://scripts/maps/lightning.gd" id="36_3wxix"]
@@ -124,9 +125,6 @@ size = Vector2(177, 160)
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_riwtb"]
 size = Vector2(160, 206)
-
-[sub_resource type="CanvasItemMaterial" id="CanvasItemMaterial_vlnd1"]
-light_mode = 1
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_rfvho"]
 size = Vector2(166, 80)
@@ -5563,20 +5561,7 @@ shape = SubResource("RectangleShape2D_riwtb")
 
 [node name="RedCrossSign" type="Node2D" parent="World/Buildings/Hospital/hosp_main_01" unique_id=1204276947]
 position = Vector2(0, -204)
-
-[node name="Panel" type="Polygon2D" parent="World/Buildings/Hospital/hosp_main_01/RedCrossSign" unique_id=1827097932]
-color = Color(0.86, 0.86, 0.82, 1)
-polygon = PackedVector2Array(-16.368, -16.368, 16.368, -16.368, 16.368, 16.368, -16.368, 16.368)
-
-[node name="CrossV" type="Polygon2D" parent="World/Buildings/Hospital/hosp_main_01/RedCrossSign" unique_id=329283483]
-material = SubResource("CanvasItemMaterial_vlnd1")
-color = Color(0.95, 0.12, 0.1, 1)
-polygon = PackedVector2Array(-4.488, -13.2, 4.488, -13.2, 4.488, 13.2, -4.488, 13.2)
-
-[node name="CrossH" type="Polygon2D" parent="World/Buildings/Hospital/hosp_main_01/RedCrossSign" unique_id=2057093161]
-material = SubResource("CanvasItemMaterial_vlnd1")
-color = Color(0.95, 0.12, 0.1, 1)
-polygon = PackedVector2Array(-13.2, -4.488, 13.2, -4.488, 13.2, 4.488, -13.2, 4.488)
+script = ExtResource("hospital_sign")
 
 [node name="hosp_wing_02" type="Sprite2D" parent="World/Buildings/Hospital" unique_id=1852296046]
 position = Vector2(2482, 2909)
@@ -13136,12 +13121,6 @@ mode = 1
 base_energy = 0.8
 amount = 0.12
 speed = 0.6
-
-[node name="Light_15" type="PointLight2D" parent="Lights" unique_id=230638697]
-position = Vector2(2112, 2572.8)
-color = Color(1, 0.2, 0.2, 1)
-texture = ExtResource("3_ed5ae")
-texture_scale = 1.125
 
 [node name="Light_16" type="PointLight2D" parent="Lights" unique_id=826161436]
 position = Vector2(1689.6, 3067.2)

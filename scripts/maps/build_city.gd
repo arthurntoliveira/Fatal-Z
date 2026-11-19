@@ -24,6 +24,7 @@ const Props := preload("res://scripts/maps/city_props.gd")
 const AmbientLightScript := preload("res://scripts/maps/ambient_light.gd")
 const PerkSpotScript := preload("res://scripts/maps/perk_spot.gd")
 const BoxSpawnScript := preload("res://scripts/maps/mystery_box_spawn.gd")
+const HospitalSignScript := preload("res://scripts/maps/hospital_sign.gd")
 const PowerAnnexScene := preload("res://scenes/maps/poi/power_annex.tscn")
 const GeneratorPartsScene := preload("res://scenes/maps/poi/generator_parts.tscn")
 const WeaponUpgradeScene := preload("res://scenes/maps/poi/weapon_upgrade_machine.tscn")
@@ -1512,14 +1513,13 @@ func _factory_power_annex() -> void:
 
 
 func _district_hospital() -> void:
-	# Hospital: main building with a red cross on the roof, two wings,
-	# ambulance bay (west), helipad (center) and field triage (east).
+	# Hospital: main building with a red cross painted on the roof, two
+	# wings, ambulance bay (west), helipad (center) and field triage (east).
 	group("Buildings/Hospital")
 	p("hosp_wing", 36.3, 60.6)
 	var main := p("hosp_main", 44.0, 62.0)
 	p("hosp_wing", 51.7, 60.6, {"flip": true})
-	_red_cross(main, Vector2(44.0, 53.5), 1.1)
-	light(44.0, 53.6, Color(1.0, 0.2, 0.2), 3.0, 1.0)
+	_red_cross(main, Vector2(44.0, 53.5))
 
 	group("Props/Hospital")
 	# Ambulance bay.
@@ -1561,32 +1561,15 @@ func _district_hospital() -> void:
 	box_spawn("hospital", "Mystery Box — Hospital Triage", 51.6, 67.6)
 
 
-## Red cross painted on the building (child of the sprite so it draws with it).
-func _red_cross(building: Sprite2D, at_tiles: Vector2, size_tiles: float) -> void:
-	var holder := Node2D.new()
-	holder.name = "RedCrossSign"
-	holder.position = (at_tiles * T - building.position) / building.scale
-	_own(building, holder)
-	var mat := CanvasItemMaterial.new()
-	mat.light_mode = CanvasItemMaterial.LIGHT_MODE_UNSHADED
-	var u := size_tiles * T / building.scale.x
-	var bg := Polygon2D.new()
-	bg.name = "Panel"
-	bg.polygon = _rect_poly(Vector2(-u * 0.62, -u * 0.62), Vector2(u * 1.24, u * 1.24))
-	bg.color = Color(0.86, 0.86, 0.82)
-	_own(holder, bg)
-	var a := Polygon2D.new()
-	a.name = "CrossV"
-	a.polygon = _rect_poly(Vector2(-u * 0.17, -u * 0.5), Vector2(u * 0.34, u))
-	a.color = Color(0.95, 0.12, 0.1)
-	a.material = mat
-	_own(holder, a)
-	var b := Polygon2D.new()
-	b.name = "CrossH"
-	b.polygon = _rect_poly(Vector2(-u * 0.5, -u * 0.17), Vector2(u, u * 0.34))
-	b.color = Color(0.95, 0.12, 0.1)
-	b.material = mat
-	_own(holder, b)
+## Weathered red cross painted on the roof, with a neon tube that comes on
+## with the city power (hospital_sign.gd). Child of the building sprite so it
+## draws with it, in its art pixels.
+func _red_cross(building: Sprite2D, at_tiles: Vector2) -> void:
+	var sign := Node2D.new()
+	sign.name = "RedCrossSign"
+	sign.position = (at_tiles * T - building.position) / building.scale
+	sign.set_script(HospitalSignScript)
+	_own(building, sign)
 
 
 ## Helipad drawn on the ground (circle + "H").
