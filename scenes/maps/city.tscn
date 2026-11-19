@@ -26,9 +26,13 @@
 [ext_resource type="Texture2D" path="res://assets/maps/generated/props_11.res" id="24_um658"]
 [ext_resource type="Texture2D" path="res://assets/maps/generated/props_24.res" id="25_4fsd5"]
 [ext_resource type="Texture2D" path="res://assets/maps/generated/props_1.res" id="26_kjn3p"]
+[ext_resource type="PackedScene" path="res://scenes/maps/poi/power_annex.tscn" id="27_0m6b1"]
+[ext_resource type="PackedScene" path="res://scenes/maps/poi/generator_parts.tscn" id="generator_parts"]
 [ext_resource type="Texture2D" path="res://assets/maps/generated/props_17.res" id="27_0n4ye"]
 [ext_resource type="Texture2D" path="res://assets/maps/generated/props_25.res" id="28_0m6b1"]
+[ext_resource type="PackedScene" path="res://scenes/maps/poi/weapon_upgrade_machine.tscn" id="28_4d304"]
 [ext_resource type="PackedScene" path="res://scenes/maps/poi/perk_spot.tscn" id="29_4srhf"]
+[ext_resource type="Script" path="res://scripts/maps/weapon_upgrade_machine.gd" id="29_c0fvh"]
 [ext_resource type="Script" path="res://scripts/maps/perk_spot.gd" id="30_ikb7j"]
 [ext_resource type="PackedScene" path="res://scenes/maps/poi/mystery_box_spawn.tscn" id="31_ryoso"]
 [ext_resource type="Script" path="res://scripts/maps/mystery_box_spawn.gd" id="32_cttrt"]
@@ -387,12 +391,6 @@ size = Vector2(85, 50)
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_5d63p"]
 size = Vector2(80, 50)
-
-[sub_resource type="RectangleShape2D" id="RectangleShape2D_51hf6"]
-size = Vector2(116, 46)
-
-[sub_resource type="RectangleShape2D" id="RectangleShape2D_cpf8e"]
-size = Vector2(164, 66)
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_37d0h"]
 size = Vector2(142, 74)
@@ -961,6 +959,8 @@ shader_parameter/drift_a = null
 shader_parameter/drift_b = null
 shader_parameter/low = null
 shader_parameter/high = null
+shader_parameter/pixel = null
+shader_parameter/steps = null
 
 [sub_resource type="Gradient" id="Gradient_dua4n"]
 offsets = PackedFloat32Array(0, 0.15, 0.8, 1)
@@ -1001,8 +1001,10 @@ shader_parameter/play_rect = Vector4(384, 576, 5568, 3840)
 shader_parameter/falloff = 288.0
 shader_parameter/max_alpha = null
 shader_parameter/noise = SubResource("NoiseTexture2D_4gi5a")
+shader_parameter/pixel = null
+shader_parameter/steps = null
 
-[sub_resource type="Image" id="Image_jmb7o"]
+[sub_resource type="Image" id="Image_nho7l"]
 data = {
 "data": PackedByteArray("////////////////////////////////////////////////////////////////"),
 "format": "RGBA8",
@@ -1012,7 +1014,7 @@ data = {
 }
 
 [sub_resource type="ImageTexture" id="ImageTexture_qt0up"]
-image = SubResource("Image_jmb7o")
+image = SubResource("Image_nho7l")
 
 [sub_resource type="Gradient" id="Gradient_ir7ss"]
 colors = PackedColorArray(0.82, 0.78, 0.66, 1, 0.55, 0.45, 0.3, 1)
@@ -1681,6 +1683,8 @@ shader_parameter/strength = null
 shader_parameter/radius = null
 shader_parameter/softness = null
 shader_parameter/grain = null
+shader_parameter/pixel_size = null
+shader_parameter/steps = null
 
 [node name="City" type="Node2D" unique_id=1071306882]
 
@@ -4959,15 +4963,6 @@ offset = Vector2(-20, -40)
 region_enabled = true
 region_rect = Rect2(389, 676, 39, 40)
 
-[node name="paper_38" type="Sprite2D" parent="Decals" unique_id=1360562666]
-position = Vector2(1136, 3000)
-scale = Vector2(0.75, 0.75)
-texture = ExtResource("8_anq7i")
-centered = false
-offset = Vector2(-21, -33)
-region_enabled = true
-region_rect = Rect2(387, 729, 42, 33)
-
 [node name="crater_s_18" type="Sprite2D" parent="Decals" unique_id=1415249005]
 position = Vector2(552, 2394)
 texture = ExtResource("9_gmvv7")
@@ -4984,15 +4979,7 @@ offset = Vector2(-20, -35)
 region_enabled = true
 region_rect = Rect2(629, 583, 40, 35)
 
-[node name="crater_s2_19" type="Sprite2D" parent="Decals" unique_id=176114325]
-position = Vector2(4945, 2947)
-texture = ExtResource("9_gmvv7")
-centered = false
-offset = Vector2(-21, -36)
-region_enabled = true
-region_rect = Rect2(532, 630, 41, 36)
-
-[node name="paper_39" type="Sprite2D" parent="Decals" unique_id=1532525393]
+[node name="paper_38" type="Sprite2D" parent="Decals" unique_id=1360562666]
 position = Vector2(1308, 838)
 scale = Vector2(0.75, 0.75)
 texture = ExtResource("8_anq7i")
@@ -5009,7 +4996,7 @@ offset = Vector2(-21, -33)
 region_enabled = true
 region_rect = Rect2(629, 633, 41, 33)
 
-[node name="paper_40" type="Sprite2D" parent="Decals" unique_id=689628873]
+[node name="paper_39" type="Sprite2D" parent="Decals" unique_id=1532525393]
 position = Vector2(3023, 2439)
 scale = Vector2(0.75, 0.75)
 texture = ExtResource("8_anq7i")
@@ -5034,15 +5021,6 @@ offset = Vector2(-21, -36)
 region_enabled = true
 region_rect = Rect2(532, 630, 41, 36)
 
-[node name="paper_41" type="Sprite2D" parent="Decals" unique_id=2005461610]
-position = Vector2(1178, 2943)
-scale = Vector2(0.75, 0.75)
-texture = ExtResource("8_anq7i")
-centered = false
-offset = Vector2(-21, -33)
-region_enabled = true
-region_rect = Rect2(387, 729, 42, 33)
-
 [node name="blood_a_15" type="Sprite2D" parent="Decals" unique_id=382859967]
 position = Vector2(4378, 2122)
 texture = ExtResource("7_jnrji")
@@ -5051,7 +5029,7 @@ offset = Vector2(-20, -35)
 region_enabled = true
 region_rect = Rect2(629, 583, 40, 35)
 
-[node name="paper_42" type="Sprite2D" parent="Decals" unique_id=1197721297]
+[node name="paper_40" type="Sprite2D" parent="Decals" unique_id=689628873]
 position = Vector2(2350, 2650)
 scale = Vector2(0.75, 0.75)
 texture = ExtResource("8_anq7i")
@@ -5084,7 +5062,7 @@ offset = Vector2(-21, -36)
 region_enabled = true
 region_rect = Rect2(532, 630, 41, 36)
 
-[node name="paper_43" type="Sprite2D" parent="Decals" unique_id=1485385988]
+[node name="paper_41" type="Sprite2D" parent="Decals" unique_id=2005461610]
 position = Vector2(3074, 1757)
 scale = Vector2(0.75, 0.75)
 texture = ExtResource("8_anq7i")
@@ -5093,15 +5071,7 @@ offset = Vector2(-21, -33)
 region_enabled = true
 region_rect = Rect2(387, 729, 42, 33)
 
-[node name="blood_g_13" type="Sprite2D" parent="Decals" unique_id=251432050]
-position = Vector2(1077, 3005)
-texture = ExtResource("9_gmvv7")
-centered = false
-offset = Vector2(-20, -40)
-region_enabled = true
-region_rect = Rect2(389, 676, 39, 40)
-
-[node name="paper_44" type="Sprite2D" parent="Decals" unique_id=1379140694]
+[node name="paper_42" type="Sprite2D" parent="Decals" unique_id=1197721297]
 position = Vector2(3093, 3673)
 scale = Vector2(0.75, 0.75)
 texture = ExtResource("8_anq7i")
@@ -5134,7 +5104,7 @@ offset = Vector2(-21, -36)
 region_enabled = true
 region_rect = Rect2(532, 630, 41, 36)
 
-[node name="paper_45" type="Sprite2D" parent="Decals" unique_id=383502086]
+[node name="paper_43" type="Sprite2D" parent="Decals" unique_id=1485385988]
 position = Vector2(779, 2917)
 scale = Vector2(0.75, 0.75)
 texture = ExtResource("8_anq7i")
@@ -5151,7 +5121,7 @@ offset = Vector2(-21, -33)
 region_enabled = true
 region_rect = Rect2(629, 633, 41, 33)
 
-[node name="paper_46" type="Sprite2D" parent="Decals" unique_id=1569407366]
+[node name="paper_44" type="Sprite2D" parent="Decals" unique_id=1379140694]
 position = Vector2(1190, 1631)
 scale = Vector2(0.75, 0.75)
 texture = ExtResource("8_anq7i")
@@ -5168,7 +5138,7 @@ offset = Vector2(-20, -29)
 region_enabled = true
 region_rect = Rect2(340, 586, 39, 29)
 
-[node name="blood_g_14" type="Sprite2D" parent="Decals" unique_id=1216795629]
+[node name="blood_g_13" type="Sprite2D" parent="Decals" unique_id=251432050]
 position = Vector2(1787, 1554)
 texture = ExtResource("9_gmvv7")
 centered = false
@@ -5176,15 +5146,7 @@ offset = Vector2(-20, -40)
 region_enabled = true
 region_rect = Rect2(389, 676, 39, 40)
 
-[node name="crater_s2_23" type="Sprite2D" parent="Decals" unique_id=919270798]
-position = Vector2(1039, 3328)
-texture = ExtResource("9_gmvv7")
-centered = false
-offset = Vector2(-21, -36)
-region_enabled = true
-region_rect = Rect2(532, 630, 41, 36)
-
-[node name="paper_47" type="Sprite2D" parent="Decals" unique_id=750393463]
+[node name="paper_45" type="Sprite2D" parent="Decals" unique_id=383502086]
 position = Vector2(195, 1078)
 scale = Vector2(0.75, 0.75)
 texture = ExtResource("8_anq7i")
@@ -5201,7 +5163,7 @@ offset = Vector2(-20, -35)
 region_enabled = true
 region_rect = Rect2(629, 583, 40, 35)
 
-[node name="paper_48" type="Sprite2D" parent="Decals" unique_id=1319965470]
+[node name="paper_46" type="Sprite2D" parent="Decals" unique_id=1569407366]
 position = Vector2(2349, 3169)
 scale = Vector2(0.75, 0.75)
 texture = ExtResource("8_anq7i")
@@ -5290,6 +5252,8 @@ region_rect = Rect2(339, 723, 43, 44)
 
 [node name="World" type="Node2D" parent="." unique_id=1466084641]
 y_sort_enabled = true
+
+[node name="GeneratorParts" parent="World" instance=ExtResource("generator_parts")]
 
 [node name="Buildings" type="Node2D" parent="World" unique_id=751529871]
 y_sort_enabled = true
@@ -7499,35 +7463,6 @@ region_rect = Rect2(675, 292, 89, 91)
 position = Vector2(0, -25)
 shape = SubResource("RectangleShape2D_5d63p")
 
-[node name="garbage_heap_01" type="Sprite2D" parent="World/Props/Industrial" unique_id=1559517019]
-position = Vector2(1008, 3274)
-texture = ExtResource("18_8bbtw")
-centered = false
-offset = Vector2(-69, -91)
-region_enabled = true
-region_rect = Rect2(4, 676, 137, 91)
-
-[node name="Body" type="StaticBody2D" parent="World/Props/Industrial/garbage_heap_01" unique_id=1556195319]
-
-[node name="Shape" type="CollisionShape2D" parent="World/Props/Industrial/garbage_heap_01/Body" unique_id=1563726500]
-position = Vector2(0, -23)
-shape = SubResource("RectangleShape2D_51hf6")
-
-[node name="crane_truck_01" type="Sprite2D" parent="World/Props/Industrial" unique_id=1225567736]
-position = Vector2(845, 3418)
-scale = Vector2(1.25, 1.25)
-texture = ExtResource("26_kjn3p")
-centered = false
-offset = Vector2(-91, -120)
-region_enabled = true
-region_rect = Rect2(198, 405, 182, 120)
-
-[node name="Body" type="StaticBody2D" parent="World/Props/Industrial/crane_truck_01" unique_id=988620263]
-
-[node name="Shape" type="CollisionShape2D" parent="World/Props/Industrial/crane_truck_01/Body" unique_id=2117364569]
-position = Vector2(0, -33)
-shape = SubResource("RectangleShape2D_cpf8e")
-
 [node name="bulldozer_01" type="Sprite2D" parent="World/Props/Industrial" unique_id=1818576781]
 position = Vector2(269, 3427)
 scale = Vector2(1.5, 1.5)
@@ -7636,6 +7571,11 @@ region_rect = Rect2(481, 692, 191, 75)
 [node name="Shape" type="CollisionShape2D" parent="World/Props/Industrial/rubble_rebar_01/Body" unique_id=2109043671]
 position = Vector2(0, -19)
 shape = SubResource("RectangleShape2D_1ksoh")
+
+[node name="PowerAnnex" type="Node2D" parent="World/Props/Industrial" unique_id=1547447195 groups=["power_annex"] instance=ExtResource("27_0m6b1")]
+y_sort_enabled = true
+texture_filter = 1
+position = Vector2(835, 3254)
 
 [node name="Hospital" type="Node2D" parent="World/Props" unique_id=169322628]
 y_sort_enabled = true
@@ -8436,7 +8376,7 @@ position = Vector2(0, -21)
 shape = SubResource("RectangleShape2D_d5ym1")
 
 [node name="crates_b_01" type="Sprite2D" parent="World/Props/Military" unique_id=1114556724]
-position = Vector2(4685, 2774)
+position = Vector2(4752, 2866)
 texture = ExtResource("17_q1nks")
 centered = false
 offset = Vector2(-43, -87)
@@ -8448,6 +8388,11 @@ region_rect = Rect2(580, 486, 86, 87)
 [node name="Shape" type="CollisionShape2D" parent="World/Props/Military/crates_b_01/Body" unique_id=1076790303]
 position = Vector2(0, -22)
 shape = SubResource("RectangleShape2D_2d1sf")
+
+[node name="WeaponUpgradeMachine" type="Node2D" parent="World/Props/Military" unique_id=453859760 instance=ExtResource("28_4d304")]
+texture_filter = 1
+position = Vector2(4872, 2822)
+script = ExtResource("29_c0fvh")
 
 [node name="crates_mil_01" type="Sprite2D" parent="World/Props/Military" unique_id=228733668]
 position = Vector2(5405, 2899)
@@ -12121,20 +12066,6 @@ region_rect = Rect2(294, 484, 27, 91)
 position = Vector2(0, -3)
 shape = SubResource("RectangleShape2D_0ltuq")
 
-[node name="trash_can_b_12" type="Sprite2D" parent="World/Props/Sidewalks" unique_id=719074955]
-position = Vector2(1214, 3048)
-texture = ExtResource("7_jnrji")
-centered = false
-offset = Vector2(-14, -36)
-region_enabled = true
-region_rect = Rect2(542, 298, 27, 36)
-
-[node name="Body" type="StaticBody2D" parent="World/Props/Sidewalks/trash_can_b_12" unique_id=616209426]
-
-[node name="Shape" type="CollisionShape2D" parent="World/Props/Sidewalks/trash_can_b_12/Body" unique_id=1542919320]
-position = Vector2(0, -9)
-shape = SubResource("RectangleShape2D_jhftm")
-
 [node name="lamp_a_16" type="Sprite2D" parent="World/Props/Sidewalks" unique_id=1974989565]
 position = Vector2(1214, 3288)
 scale = Vector2(1.5, 1.5)
@@ -12270,7 +12201,7 @@ region_rect = Rect2(489, 393, 35, 87)
 position = Vector2(0, -3)
 shape = SubResource("RectangleShape2D_0ltuq")
 
-[node name="trash_can_b_13" type="Sprite2D" parent="World/Props/Sidewalks" unique_id=1641756956]
+[node name="trash_can_b_12" type="Sprite2D" parent="World/Props/Sidewalks" unique_id=719074955]
 position = Vector2(1474, 3288)
 texture = ExtResource("7_jnrji")
 centered = false
@@ -12278,9 +12209,9 @@ offset = Vector2(-14, -36)
 region_enabled = true
 region_rect = Rect2(542, 298, 27, 36)
 
-[node name="Body" type="StaticBody2D" parent="World/Props/Sidewalks/trash_can_b_13" unique_id=658406809]
+[node name="Body" type="StaticBody2D" parent="World/Props/Sidewalks/trash_can_b_12" unique_id=616209426]
 
-[node name="Shape" type="CollisionShape2D" parent="World/Props/Sidewalks/trash_can_b_13/Body" unique_id=54953163]
+[node name="Shape" type="CollisionShape2D" parent="World/Props/Sidewalks/trash_can_b_12/Body" unique_id=1542919320]
 position = Vector2(0, -9)
 shape = SubResource("RectangleShape2D_jhftm")
 
@@ -12412,7 +12343,7 @@ region_rect = Rect2(294, 484, 27, 91)
 position = Vector2(0, -3)
 shape = SubResource("RectangleShape2D_0ltuq")
 
-[node name="trash_can_b_14" type="Sprite2D" parent="World/Props/Sidewalks" unique_id=810049404]
+[node name="trash_can_b_13" type="Sprite2D" parent="World/Props/Sidewalks" unique_id=1641756956]
 position = Vector2(4546, 888)
 texture = ExtResource("7_jnrji")
 centered = false
@@ -12420,9 +12351,9 @@ offset = Vector2(-14, -36)
 region_enabled = true
 region_rect = Rect2(542, 298, 27, 36)
 
-[node name="Body" type="StaticBody2D" parent="World/Props/Sidewalks/trash_can_b_14" unique_id=1799505363]
+[node name="Body" type="StaticBody2D" parent="World/Props/Sidewalks/trash_can_b_13" unique_id=658406809]
 
-[node name="Shape" type="CollisionShape2D" parent="World/Props/Sidewalks/trash_can_b_14/Body" unique_id=1035911090]
+[node name="Shape" type="CollisionShape2D" parent="World/Props/Sidewalks/trash_can_b_13/Body" unique_id=54953163]
 position = Vector2(0, -9)
 shape = SubResource("RectangleShape2D_jhftm")
 
@@ -12554,7 +12485,7 @@ region_rect = Rect2(489, 393, 35, 87)
 position = Vector2(0, -3)
 shape = SubResource("RectangleShape2D_0ltuq")
 
-[node name="trash_can_b_15" type="Sprite2D" parent="World/Props/Sidewalks" unique_id=1644524152]
+[node name="trash_can_b_14" type="Sprite2D" parent="World/Props/Sidewalks" unique_id=810049404]
 position = Vector2(2750, 2760)
 texture = ExtResource("7_jnrji")
 centered = false
@@ -12562,9 +12493,9 @@ offset = Vector2(-14, -36)
 region_enabled = true
 region_rect = Rect2(542, 298, 27, 36)
 
-[node name="Body" type="StaticBody2D" parent="World/Props/Sidewalks/trash_can_b_15" unique_id=1186390539]
+[node name="Body" type="StaticBody2D" parent="World/Props/Sidewalks/trash_can_b_14" unique_id=1799505363]
 
-[node name="Shape" type="CollisionShape2D" parent="World/Props/Sidewalks/trash_can_b_15/Body" unique_id=1356930989]
+[node name="Shape" type="CollisionShape2D" parent="World/Props/Sidewalks/trash_can_b_14/Body" unique_id=1035911090]
 position = Vector2(0, -9)
 shape = SubResource("RectangleShape2D_jhftm")
 
@@ -12949,14 +12880,6 @@ offset = Vector2(-19, -30)
 region_enabled = true
 region_rect = Rect2(726, 255, 38, 30)
 
-[node name="rubble_g_05" type="Sprite2D" parent="World/Props/Details" unique_id=1586743643]
-position = Vector2(990, 3085)
-texture = ExtResource("9_gmvv7")
-centered = false
-offset = Vector2(-22, -34)
-region_enabled = true
-region_rect = Rect2(387, 729, 43, 34)
-
 [node name="planks_b_05" type="Sprite2D" parent="World/Props/Details" unique_id=293047574]
 position = Vector2(1540, 1120)
 texture = ExtResource("26_kjn3p")
@@ -12997,42 +12920,42 @@ y_sort_enabled = true
 [node name="PerkSpots" type="Node2D" parent="World/POIs" unique_id=1804003521]
 y_sort_enabled = true
 
-[node name="Perk_Residential" type="Marker2D" parent="World/POIs/PerkSpots" unique_id=1468849666 instance=ExtResource("29_4srhf")]
+[node name="Perk_Residential" type="Marker2D" parent="World/POIs/PerkSpots" unique_id=1468849666 groups=["perk_spots"] instance=ExtResource("29_4srhf")]
 position = Vector2(1046, 1195)
 script = ExtResource("30_ikb7j")
 spot_id = &"perk_residential"
 display_name = "Perk — Green House Porch"
 glow_color = Color(0.35, 1, 0.45, 1)
 
-[node name="Perk_Court" type="Marker2D" parent="World/POIs/PerkSpots" unique_id=1081503030 instance=ExtResource("29_4srhf")]
+[node name="Perk_Court" type="Marker2D" parent="World/POIs/PerkSpots" unique_id=1081503030 groups=["perk_spots"] instance=ExtResource("29_4srhf")]
 position = Vector2(4176, 1488)
 script = ExtResource("30_ikb7j")
 spot_id = &"perk_court"
 display_name = "Perk — School Court"
 glow_color = Color(1, 0.82, 0.25, 1)
 
-[node name="Perk_GasStation" type="Marker2D" parent="World/POIs/PerkSpots" unique_id=938209556 instance=ExtResource("29_4srhf")]
+[node name="Perk_GasStation" type="Marker2D" parent="World/POIs/PerkSpots" unique_id=938209556 groups=["perk_spots"] instance=ExtResource("29_4srhf")]
 position = Vector2(5098, 1128)
 script = ExtResource("30_ikb7j")
 spot_id = &"perk_gas_station"
 display_name = "Perk — Convenience Store"
 glow_color = Color(1, 0.28, 0.22, 1)
 
-[node name="Perk_Factory" type="Marker2D" parent="World/POIs/PerkSpots" unique_id=1184999277 instance=ExtResource("29_4srhf")]
+[node name="Perk_Factory" type="Marker2D" parent="World/POIs/PerkSpots" unique_id=1184999277 groups=["perk_spots"] instance=ExtResource("29_4srhf")]
 position = Vector2(576, 2914)
 script = ExtResource("30_ikb7j")
 spot_id = &"perk_factory"
 display_name = "Perk — Factory Yard"
 glow_color = Color(0.35, 0.6, 1, 1)
 
-[node name="Perk_Hospital" type="Marker2D" parent="World/POIs/PerkSpots" unique_id=1763233515 instance=ExtResource("29_4srhf")]
+[node name="Perk_Hospital" type="Marker2D" parent="World/POIs/PerkSpots" unique_id=1763233515 groups=["perk_spots"] instance=ExtResource("29_4srhf")]
 position = Vector2(1982, 3014)
 script = ExtResource("30_ikb7j")
 spot_id = &"perk_hospital"
 display_name = "Perk — Hospital Entrance"
-glow_color = Color(1, 1, 1, 1)
+glow_color = Color(0.85, 0.95, 1, 1)
 
-[node name="Perk_Military" type="Marker2D" parent="World/POIs/PerkSpots" unique_id=940683430 instance=ExtResource("29_4srhf")]
+[node name="Perk_Military" type="Marker2D" parent="World/POIs/PerkSpots" unique_id=940683430 groups=["perk_spots"] instance=ExtResource("29_4srhf")]
 position = Vector2(5309, 2904)
 script = ExtResource("30_ikb7j")
 spot_id = &"perk_military"
@@ -13042,44 +12965,44 @@ glow_color = Color(0.8, 0.4, 1, 1)
 [node name="MysteryBoxSpawns" type="Node2D" parent="World/POIs" unique_id=310442654]
 y_sort_enabled = true
 
-[node name="Box_Playground" type="Marker2D" parent="World/POIs/MysteryBoxSpawns" unique_id=1869542730 instance=ExtResource("31_ryoso")]
+[node name="Box_Playground" type="Marker2D" parent="World/POIs/MysteryBoxSpawns" unique_id=1869542730 groups=["mystery_box_spawns"] instance=ExtResource("31_ryoso")]
 position = Vector2(605, 1690)
 script = ExtResource("32_cttrt")
 spot_id = &"box_playground"
 display_name = "Mystery Box — Playground"
 
-[node name="Box_Alley" type="Marker2D" parent="World/POIs/MysteryBoxSpawns" unique_id=1678054809 instance=ExtResource("31_ryoso")]
+[node name="Box_Alley" type="Marker2D" parent="World/POIs/MysteryBoxSpawns" unique_id=1678054809 groups=["mystery_box_spawns"] instance=ExtResource("31_ryoso")]
 position = Vector2(1944, 1392)
 script = ExtResource("32_cttrt")
 spot_id = &"box_alley"
 display_name = "Mystery Box — Apartment Alley"
 
-[node name="Box_Plaza" type="Marker2D" parent="World/POIs/MysteryBoxSpawns" unique_id=671573004 instance=ExtResource("31_ryoso")]
+[node name="Box_Plaza" type="Marker2D" parent="World/POIs/MysteryBoxSpawns" unique_id=671573004 groups=["mystery_box_spawns"] instance=ExtResource("31_ryoso")]
 position = Vector2(2856, 1018)
 script = ExtResource("32_cttrt")
 spot_id = &"box_plaza"
 display_name = "Mystery Box — Central Plaza"
 is_initial_spawn = true
 
-[node name="Box_Scrapyard" type="Marker2D" parent="World/POIs/MysteryBoxSpawns" unique_id=1975639272 instance=ExtResource("31_ryoso")]
+[node name="Box_Scrapyard" type="Marker2D" parent="World/POIs/MysteryBoxSpawns" unique_id=1975639272 groups=["mystery_box_spawns"] instance=ExtResource("31_ryoso")]
 position = Vector2(605, 3139)
 script = ExtResource("32_cttrt")
 spot_id = &"box_scrapyard"
 display_name = "Mystery Box — Scrapyard"
 
-[node name="Box_Hospital" type="Marker2D" parent="World/POIs/MysteryBoxSpawns" unique_id=397738660 instance=ExtResource("31_ryoso")]
+[node name="Box_Hospital" type="Marker2D" parent="World/POIs/MysteryBoxSpawns" unique_id=397738660 groups=["mystery_box_spawns"] instance=ExtResource("31_ryoso")]
 position = Vector2(2477, 3245)
 script = ExtResource("32_cttrt")
 spot_id = &"box_hospital"
 display_name = "Mystery Box — Hospital Triage"
 
-[node name="Box_Camp" type="Marker2D" parent="World/POIs/MysteryBoxSpawns" unique_id=2141927116 instance=ExtResource("31_ryoso")]
+[node name="Box_Camp" type="Marker2D" parent="World/POIs/MysteryBoxSpawns" unique_id=2141927116 groups=["mystery_box_spawns"] instance=ExtResource("31_ryoso")]
 position = Vector2(3878, 3302)
 script = ExtResource("32_cttrt")
 spot_id = &"box_camp"
 display_name = "Mystery Box — Survivor Camp"
 
-[node name="Box_Military" type="Marker2D" parent="World/POIs/MysteryBoxSpawns" unique_id=1722216536 instance=ExtResource("31_ryoso")]
+[node name="Box_Military" type="Marker2D" parent="World/POIs/MysteryBoxSpawns" unique_id=1722216536 groups=["mystery_box_spawns"] instance=ExtResource("31_ryoso")]
 position = Vector2(5107, 3254)
 script = ExtResource("32_cttrt")
 spot_id = &"box_military"
@@ -13087,7 +13010,7 @@ display_name = "Mystery Box — Checkpoint Yard"
 
 [node name="Lights" type="Node2D" parent="." unique_id=1102184800]
 
-[node name="Light_01" type="PointLight2D" parent="Lights" unique_id=1478819182]
+[node name="Light_01" type="PointLight2D" parent="Lights" unique_id=1478819182 groups=["grid_lights"]]
 position = Vector2(720, 1334.4)
 color = Color(1, 0.72, 0.42, 1)
 energy = 0.85
@@ -13097,21 +13020,21 @@ script = ExtResource("33_duktr")
 mode = 3
 base_energy = 0.85
 
-[node name="Light_02" type="PointLight2D" parent="Lights" unique_id=2071060309]
+[node name="Light_02" type="PointLight2D" parent="Lights" unique_id=2071060309 groups=["grid_lights"]]
 position = Vector2(163.2, 1747.2)
 color = Color(1, 0.72, 0.42, 1)
 energy = 0.85
 texture = ExtResource("3_ed5ae")
 texture_scale = 1.6554936
 
-[node name="Light_03" type="PointLight2D" parent="Lights" unique_id=384459914]
+[node name="Light_03" type="PointLight2D" parent="Lights" unique_id=384459914 groups=["grid_lights"]]
 position = Vector2(1036.8, 1152)
 color = Color(1, 0.85, 0.6, 1)
 energy = 0.8
 texture = ExtResource("3_ed5ae")
 texture_scale = 0.825
 
-[node name="Light_04" type="PointLight2D" parent="Lights" unique_id=806022358]
+[node name="Light_04" type="PointLight2D" parent="Lights" unique_id=806022358 groups=["grid_lights"]]
 position = Vector2(1944, 1296)
 color = Color(0.75, 0.88, 1, 1)
 energy = 0.9
@@ -13132,14 +13055,14 @@ mode = 1
 base_energy = 1.4
 amount = 0.22
 
-[node name="Light_06" type="PointLight2D" parent="Lights" unique_id=2021517752]
+[node name="Light_06" type="PointLight2D" parent="Lights" unique_id=2021517752 groups=["grid_lights"]]
 position = Vector2(2524.8, 1190.4)
 color = Color(1, 0.72, 0.42, 1)
 energy = 0.85
 texture = ExtResource("3_ed5ae")
 texture_scale = 1.7841036
 
-[node name="Light_07" type="PointLight2D" parent="Lights" unique_id=1949978393]
+[node name="Light_07" type="PointLight2D" parent="Lights" unique_id=1949978393 groups=["grid_lights"]]
 position = Vector2(3187.2, 1190.4)
 color = Color(1, 0.72, 0.42, 1)
 energy = 0.85
@@ -13149,28 +13072,28 @@ script = ExtResource("33_duktr")
 mode = 3
 base_energy = 0.85
 
-[node name="Light_08" type="PointLight2D" parent="Lights" unique_id=1503216732]
+[node name="Light_08" type="PointLight2D" parent="Lights" unique_id=1503216732 groups=["grid_lights"]]
 position = Vector2(2524.8, 1737.6)
 color = Color(1, 0.72, 0.42, 1)
 energy = 0.85
 texture = ExtResource("3_ed5ae")
 texture_scale = 1.8496678
 
-[node name="Light_09" type="PointLight2D" parent="Lights" unique_id=1392507502]
+[node name="Light_09" type="PointLight2D" parent="Lights" unique_id=1392507502 groups=["grid_lights"]]
 position = Vector2(3187.2, 1747.2)
 color = Color(1, 0.72, 0.42, 1)
 energy = 0.85
 texture = ExtResource("3_ed5ae")
 texture_scale = 1.7233511
 
-[node name="Light_10" type="PointLight2D" parent="Lights" unique_id=1033172136]
+[node name="Light_10" type="PointLight2D" parent="Lights" unique_id=1033172136 groups=["grid_lights"]]
 position = Vector2(3984, 1516.8)
 color = Color(0.75, 0.88, 1, 1)
 energy = 0.85
 texture = ExtResource("3_ed5ae")
 texture_scale = 1.9288124
 
-[node name="Light_11" type="PointLight2D" parent="Lights" unique_id=374237630]
+[node name="Light_11" type="PointLight2D" parent="Lights" unique_id=374237630 groups=["grid_lights"]]
 position = Vector2(5116.8, 1392)
 color = Color(0.75, 0.88, 1, 1)
 energy = 0.95
@@ -13202,7 +13125,7 @@ mode = 1
 base_energy = 1.4
 amount = 0.22
 
-[node name="Light_14" type="PointLight2D" parent="Lights" unique_id=64300956]
+[node name="Light_14" type="PointLight2D" parent="Lights" unique_id=64300956 groups=["grid_lights"]]
 position = Vector2(576, 3024)
 color = Color(1, 0.85, 0.5, 1)
 energy = 0.8
@@ -13273,7 +13196,7 @@ mode = 1
 base_energy = 1.4
 amount = 0.22
 
-[node name="Light_21" type="PointLight2D" parent="Lights" unique_id=752413118]
+[node name="Light_21" type="PointLight2D" parent="Lights" unique_id=752413118 groups=["grid_lights"]]
 position = Vector2(5107.2, 2640)
 color = Color(1, 0.15, 0.1, 1)
 energy = 1.2
@@ -13285,7 +13208,7 @@ base_energy = 1.2
 amount = 0.7
 speed = 1.4
 
-[node name="Light_22" type="PointLight2D" parent="Lights" unique_id=773692174]
+[node name="Light_22" type="PointLight2D" parent="Lights" unique_id=773692174 groups=["grid_lights"]]
 position = Vector2(5232, 3072)
 color = Color(0.75, 0.88, 1, 1)
 energy = 1.1
@@ -13344,49 +13267,49 @@ mode = 1
 base_energy = 1.4
 amount = 0.22
 
-[node name="Light_27" type="PointLight2D" parent="Lights" unique_id=256849799]
+[node name="Light_27" type="PointLight2D" parent="Lights" unique_id=256849799 groups=["grid_lights"]]
 position = Vector2(144, 573.6)
 color = Color(1, 0.72, 0.42, 1)
 energy = 0.85
 texture = ExtResource("3_ed5ae")
 texture_scale = 1.6441166
 
-[node name="Light_28" type="PointLight2D" parent="Lights" unique_id=640156446]
+[node name="Light_28" type="PointLight2D" parent="Lights" unique_id=640156446 groups=["grid_lights"]]
 position = Vector2(672, 573.6)
 color = Color(1, 0.72, 0.42, 1)
 energy = 0.85
 texture = ExtResource("3_ed5ae")
 texture_scale = 1.8620341
 
-[node name="Light_29" type="PointLight2D" parent="Lights" unique_id=1265663639]
+[node name="Light_29" type="PointLight2D" parent="Lights" unique_id=1265663639 groups=["grid_lights"]]
 position = Vector2(1728, 573.6)
 color = Color(1, 0.72, 0.42, 1)
 energy = 0.85
 texture = ExtResource("3_ed5ae")
 texture_scale = 1.7582017
 
-[node name="Light_30" type="PointLight2D" parent="Lights" unique_id=788707533]
+[node name="Light_30" type="PointLight2D" parent="Lights" unique_id=788707533 groups=["grid_lights"]]
 position = Vector2(2256, 573.6)
 color = Color(1, 0.72, 0.42, 1)
 energy = 0.85
 texture = ExtResource("3_ed5ae")
 texture_scale = 1.7616193
 
-[node name="Light_31" type="PointLight2D" parent="Lights" unique_id=393632023]
+[node name="Light_31" type="PointLight2D" parent="Lights" unique_id=393632023 groups=["grid_lights"]]
 position = Vector2(3312, 573.6)
 color = Color(1, 0.72, 0.42, 1)
 energy = 0.85
 texture = ExtResource("3_ed5ae")
 texture_scale = 1.8223718
 
-[node name="Light_32" type="PointLight2D" parent="Lights" unique_id=428425056]
+[node name="Light_32" type="PointLight2D" parent="Lights" unique_id=428425056 groups=["grid_lights"]]
 position = Vector2(3840, 573.6)
 color = Color(1, 0.72, 0.42, 1)
 energy = 0.85
 texture = ExtResource("3_ed5ae")
 texture_scale = 1.859291
 
-[node name="Light_33" type="PointLight2D" parent="Lights" unique_id=1834483910]
+[node name="Light_33" type="PointLight2D" parent="Lights" unique_id=1834483910 groups=["grid_lights"]]
 position = Vector2(4896, 573.6)
 color = Color(1, 0.72, 0.42, 1)
 energy = 0.85
@@ -13396,14 +13319,14 @@ script = ExtResource("33_duktr")
 mode = 3
 base_energy = 0.85
 
-[node name="Light_34" type="PointLight2D" parent="Lights" unique_id=397494810]
+[node name="Light_34" type="PointLight2D" parent="Lights" unique_id=397494810 groups=["grid_lights"]]
 position = Vector2(1992, 820.8)
 color = Color(1, 0.72, 0.42, 1)
 energy = 0.85
 texture = ExtResource("3_ed5ae")
 texture_scale = 1.8247552
 
-[node name="Light_35" type="PointLight2D" parent="Lights" unique_id=1443715797]
+[node name="Light_35" type="PointLight2D" parent="Lights" unique_id=1443715797 groups=["grid_lights"]]
 position = Vector2(3048, 820.8)
 color = Color(1, 0.72, 0.42, 1)
 energy = 0.85
@@ -13413,98 +13336,98 @@ script = ExtResource("33_duktr")
 mode = 3
 base_energy = 0.85
 
-[node name="Light_36" type="PointLight2D" parent="Lights" unique_id=1693161613]
+[node name="Light_36" type="PointLight2D" parent="Lights" unique_id=1693161613 groups=["grid_lights"]]
 position = Vector2(3576, 820.8)
 color = Color(1, 0.72, 0.42, 1)
 energy = 0.85
 texture = ExtResource("3_ed5ae")
 texture_scale = 1.670738
 
-[node name="Light_37" type="PointLight2D" parent="Lights" unique_id=573258058]
+[node name="Light_37" type="PointLight2D" parent="Lights" unique_id=573258058 groups=["grid_lights"]]
 position = Vector2(4104, 820.8)
 color = Color(1, 0.72, 0.42, 1)
 energy = 0.85
 texture = ExtResource("3_ed5ae")
 texture_scale = 1.972207
 
-[node name="Light_38" type="PointLight2D" parent="Lights" unique_id=890627190]
+[node name="Light_38" type="PointLight2D" parent="Lights" unique_id=890627190 groups=["grid_lights"]]
 position = Vector2(4632, 820.8)
 color = Color(1, 0.72, 0.42, 1)
 energy = 0.85
 texture = ExtResource("3_ed5ae")
 texture_scale = 1.9984685
 
-[node name="Light_39" type="PointLight2D" parent="Lights" unique_id=1593990213]
+[node name="Light_39" type="PointLight2D" parent="Lights" unique_id=1593990213 groups=["grid_lights"]]
 position = Vector2(5160, 820.8)
 color = Color(1, 0.72, 0.42, 1)
 energy = 0.85
 texture = ExtResource("3_ed5ae")
 texture_scale = 1.7252399
 
-[node name="Light_40" type="PointLight2D" parent="Lights" unique_id=184449030]
+[node name="Light_40" type="PointLight2D" parent="Lights" unique_id=184449030 groups=["grid_lights"]]
 position = Vector2(144, 2013.6)
 color = Color(1, 0.72, 0.42, 1)
 energy = 0.85
 texture = ExtResource("3_ed5ae")
 texture_scale = 1.853715
 
-[node name="Light_41" type="PointLight2D" parent="Lights" unique_id=73447633]
+[node name="Light_41" type="PointLight2D" parent="Lights" unique_id=73447633 groups=["grid_lights"]]
 position = Vector2(672, 2013.6)
 color = Color(1, 0.72, 0.42, 1)
 energy = 0.85
 texture = ExtResource("3_ed5ae")
 texture_scale = 1.9908689
 
-[node name="Light_42" type="PointLight2D" parent="Lights" unique_id=1475573341]
+[node name="Light_42" type="PointLight2D" parent="Lights" unique_id=1475573341 groups=["grid_lights"]]
 position = Vector2(1728, 2013.6)
 color = Color(1, 0.72, 0.42, 1)
 energy = 0.85
 texture = ExtResource("3_ed5ae")
 texture_scale = 1.8610448
 
-[node name="Light_43" type="PointLight2D" parent="Lights" unique_id=2110559766]
+[node name="Light_43" type="PointLight2D" parent="Lights" unique_id=2110559766 groups=["grid_lights"]]
 position = Vector2(2256, 2013.6)
 color = Color(1, 0.72, 0.42, 1)
 energy = 0.85
 texture = ExtResource("3_ed5ae")
 texture_scale = 1.5875013
 
-[node name="Light_44" type="PointLight2D" parent="Lights" unique_id=1150053097]
+[node name="Light_44" type="PointLight2D" parent="Lights" unique_id=1150053097 groups=["grid_lights"]]
 position = Vector2(3312, 2013.6)
 color = Color(1, 0.72, 0.42, 1)
 energy = 0.85
 texture = ExtResource("3_ed5ae")
 texture_scale = 1.7788873
 
-[node name="Light_45" type="PointLight2D" parent="Lights" unique_id=1418797359]
+[node name="Light_45" type="PointLight2D" parent="Lights" unique_id=1418797359 groups=["grid_lights"]]
 position = Vector2(3840, 2013.6)
 color = Color(1, 0.72, 0.42, 1)
 energy = 0.85
 texture = ExtResource("3_ed5ae")
 texture_scale = 1.9025507
 
-[node name="Light_46" type="PointLight2D" parent="Lights" unique_id=787165442]
+[node name="Light_46" type="PointLight2D" parent="Lights" unique_id=787165442 groups=["grid_lights"]]
 position = Vector2(4896, 2013.6)
 color = Color(1, 0.72, 0.42, 1)
 energy = 0.85
 texture = ExtResource("3_ed5ae")
 texture_scale = 1.8697237
 
-[node name="Light_47" type="PointLight2D" parent="Lights" unique_id=1125511707]
+[node name="Light_47" type="PointLight2D" parent="Lights" unique_id=1125511707 groups=["grid_lights"]]
 position = Vector2(5424, 2013.6)
 color = Color(1, 0.72, 0.42, 1)
 energy = 0.85
 texture = ExtResource("3_ed5ae")
 texture_scale = 1.7416084
 
-[node name="Light_48" type="PointLight2D" parent="Lights" unique_id=2089232262]
+[node name="Light_48" type="PointLight2D" parent="Lights" unique_id=2089232262 groups=["grid_lights"]]
 position = Vector2(408, 2448)
 color = Color(1, 0.72, 0.42, 1)
 energy = 0.85
 texture = ExtResource("3_ed5ae")
 texture_scale = 1.850747
 
-[node name="Light_49" type="PointLight2D" parent="Lights" unique_id=1278314493]
+[node name="Light_49" type="PointLight2D" parent="Lights" unique_id=1278314493 groups=["grid_lights"]]
 position = Vector2(936, 2448)
 color = Color(1, 0.72, 0.42, 1)
 energy = 0.85
@@ -13514,112 +13437,112 @@ script = ExtResource("33_duktr")
 mode = 3
 base_energy = 0.85
 
-[node name="Light_50" type="PointLight2D" parent="Lights" unique_id=1784219897]
+[node name="Light_50" type="PointLight2D" parent="Lights" unique_id=1784219897 groups=["grid_lights"]]
 position = Vector2(1992, 2448)
 color = Color(1, 0.72, 0.42, 1)
 energy = 0.85
 texture = ExtResource("3_ed5ae")
 texture_scale = 1.7694888
 
-[node name="Light_51" type="PointLight2D" parent="Lights" unique_id=1416810839]
+[node name="Light_51" type="PointLight2D" parent="Lights" unique_id=1416810839 groups=["grid_lights"]]
 position = Vector2(2520, 2448)
 color = Color(1, 0.72, 0.42, 1)
 energy = 0.85
 texture = ExtResource("3_ed5ae")
 texture_scale = 1.7666109
 
-[node name="Light_52" type="PointLight2D" parent="Lights" unique_id=1060093007]
+[node name="Light_52" type="PointLight2D" parent="Lights" unique_id=1060093007 groups=["grid_lights"]]
 position = Vector2(3576, 2448)
 color = Color(1, 0.72, 0.42, 1)
 energy = 0.85
 texture = ExtResource("3_ed5ae")
 texture_scale = 2.013443
 
-[node name="Light_53" type="PointLight2D" parent="Lights" unique_id=404604618]
+[node name="Light_53" type="PointLight2D" parent="Lights" unique_id=404604618 groups=["grid_lights"]]
 position = Vector2(4104, 2448)
 color = Color(1, 0.72, 0.42, 1)
 energy = 0.85
 texture = ExtResource("3_ed5ae")
 texture_scale = 1.9426626
 
-[node name="Light_54" type="PointLight2D" parent="Lights" unique_id=1700409193]
+[node name="Light_54" type="PointLight2D" parent="Lights" unique_id=1700409193 groups=["grid_lights"]]
 position = Vector2(4632, 2448)
 color = Color(1, 0.72, 0.42, 1)
 energy = 0.85
 texture = ExtResource("3_ed5ae")
 texture_scale = 2.0031903
 
-[node name="Light_55" type="PointLight2D" parent="Lights" unique_id=1172950509]
+[node name="Light_55" type="PointLight2D" parent="Lights" unique_id=1172950509 groups=["grid_lights"]]
 position = Vector2(5160, 2448)
 color = Color(1, 0.72, 0.42, 1)
 energy = 0.85
 texture = ExtResource("3_ed5ae")
 texture_scale = 1.6826996
 
-[node name="Light_56" type="PointLight2D" parent="Lights" unique_id=169901696]
+[node name="Light_56" type="PointLight2D" parent="Lights" unique_id=169901696 groups=["grid_lights"]]
 position = Vector2(672, 3549.6)
 color = Color(1, 0.72, 0.42, 1)
 energy = 0.85
 texture = ExtResource("3_ed5ae")
 texture_scale = 1.8105001
 
-[node name="Light_57" type="PointLight2D" parent="Lights" unique_id=1904516100]
+[node name="Light_57" type="PointLight2D" parent="Lights" unique_id=1904516100 groups=["grid_lights"]]
 position = Vector2(1728, 3549.6)
 color = Color(1, 0.72, 0.42, 1)
 energy = 0.85
 texture = ExtResource("3_ed5ae")
 texture_scale = 2.004764
 
-[node name="Light_58" type="PointLight2D" parent="Lights" unique_id=1845091410]
+[node name="Light_58" type="PointLight2D" parent="Lights" unique_id=1845091410 groups=["grid_lights"]]
 position = Vector2(3312, 3549.6)
 color = Color(1, 0.72, 0.42, 1)
 energy = 0.85
 texture = ExtResource("3_ed5ae")
 texture_scale = 1.9005721
 
-[node name="Light_59" type="PointLight2D" parent="Lights" unique_id=514933117]
+[node name="Light_59" type="PointLight2D" parent="Lights" unique_id=514933117 groups=["grid_lights"]]
 position = Vector2(3840, 3549.6)
 color = Color(1, 0.72, 0.42, 1)
 energy = 0.85
 texture = ExtResource("3_ed5ae")
 texture_scale = 1.6204182
 
-[node name="Light_60" type="PointLight2D" parent="Lights" unique_id=69950310]
+[node name="Light_60" type="PointLight2D" parent="Lights" unique_id=69950310 groups=["grid_lights"]]
 position = Vector2(4896, 3549.6)
 color = Color(1, 0.72, 0.42, 1)
 energy = 0.85
 texture = ExtResource("3_ed5ae")
 texture_scale = 1.6488832
 
-[node name="Light_61" type="PointLight2D" parent="Lights" unique_id=46282322]
+[node name="Light_61" type="PointLight2D" parent="Lights" unique_id=46282322 groups=["grid_lights"]]
 position = Vector2(5424, 3549.6)
 color = Color(1, 0.72, 0.42, 1)
 energy = 0.85
 texture = ExtResource("3_ed5ae")
 texture_scale = 1.6356626
 
-[node name="Light_62" type="PointLight2D" parent="Lights" unique_id=1795237670]
+[node name="Light_62" type="PointLight2D" parent="Lights" unique_id=1795237670 groups=["grid_lights"]]
 position = Vector2(936, 3792)
 color = Color(1, 0.72, 0.42, 1)
 energy = 0.85
 texture = ExtResource("3_ed5ae")
 texture_scale = 1.8049691
 
-[node name="Light_63" type="PointLight2D" parent="Lights" unique_id=966705363]
+[node name="Light_63" type="PointLight2D" parent="Lights" unique_id=966705363 groups=["grid_lights"]]
 position = Vector2(1992, 3792)
 color = Color(1, 0.72, 0.42, 1)
 energy = 0.85
 texture = ExtResource("3_ed5ae")
 texture_scale = 1.7938168
 
-[node name="Light_64" type="PointLight2D" parent="Lights" unique_id=1337682799]
+[node name="Light_64" type="PointLight2D" parent="Lights" unique_id=1337682799 groups=["grid_lights"]]
 position = Vector2(2520, 3792)
 color = Color(1, 0.72, 0.42, 1)
 energy = 0.85
 texture = ExtResource("3_ed5ae")
 texture_scale = 1.7099506
 
-[node name="Light_65" type="PointLight2D" parent="Lights" unique_id=573049369]
+[node name="Light_65" type="PointLight2D" parent="Lights" unique_id=573049369 groups=["grid_lights"]]
 position = Vector2(3576, 3792)
 color = Color(1, 0.72, 0.42, 1)
 energy = 0.85
@@ -13629,98 +13552,98 @@ script = ExtResource("33_duktr")
 mode = 3
 base_energy = 0.85
 
-[node name="Light_66" type="PointLight2D" parent="Lights" unique_id=2065790138]
+[node name="Light_66" type="PointLight2D" parent="Lights" unique_id=2065790138 groups=["grid_lights"]]
 position = Vector2(4104, 3792)
 color = Color(1, 0.72, 0.42, 1)
 energy = 0.85
 texture = ExtResource("3_ed5ae")
 texture_scale = 1.7867118
 
-[node name="Light_67" type="PointLight2D" parent="Lights" unique_id=1051703868]
+[node name="Light_67" type="PointLight2D" parent="Lights" unique_id=1051703868 groups=["grid_lights"]]
 position = Vector2(4632, 3792)
 color = Color(1, 0.72, 0.42, 1)
 energy = 0.85
 texture = ExtResource("3_ed5ae")
 texture_scale = 1.8605051
 
-[node name="Light_68" type="PointLight2D" parent="Lights" unique_id=2072794579]
+[node name="Light_68" type="PointLight2D" parent="Lights" unique_id=2072794579 groups=["grid_lights"]]
 position = Vector2(1214.4, 2817.6)
 color = Color(1, 0.72, 0.42, 1)
 energy = 0.85
 texture = ExtResource("3_ed5ae")
 texture_scale = 1.8583016
 
-[node name="Light_69" type="PointLight2D" parent="Lights" unique_id=69277695]
+[node name="Light_69" type="PointLight2D" parent="Lights" unique_id=69277695 groups=["grid_lights"]]
 position = Vector2(1473.6, 1137.6)
 color = Color(1, 0.72, 0.42, 1)
 energy = 0.85
 texture = ExtResource("3_ed5ae")
 texture_scale = 1.939335
 
-[node name="Light_70" type="PointLight2D" parent="Lights" unique_id=683549614]
+[node name="Light_70" type="PointLight2D" parent="Lights" unique_id=683549614 groups=["grid_lights"]]
 position = Vector2(1473.6, 1617.6)
 color = Color(1, 0.72, 0.42, 1)
 energy = 0.85
 texture = ExtResource("3_ed5ae")
 texture_scale = 1.9237759
 
-[node name="Light_71" type="PointLight2D" parent="Lights" unique_id=230167816]
+[node name="Light_71" type="PointLight2D" parent="Lights" unique_id=230167816 groups=["grid_lights"]]
 position = Vector2(1473.6, 3057.6)
 color = Color(1, 0.72, 0.42, 1)
 energy = 0.85
 texture = ExtResource("3_ed5ae")
 texture_scale = 1.9657764
 
-[node name="Light_72" type="PointLight2D" parent="Lights" unique_id=1305409083]
+[node name="Light_72" type="PointLight2D" parent="Lights" unique_id=1305409083 groups=["grid_lights"]]
 position = Vector2(4286.4, 897.6)
 color = Color(1, 0.72, 0.42, 1)
 energy = 0.85
 texture = ExtResource("3_ed5ae")
 texture_scale = 1.5841286
 
-[node name="Light_73" type="PointLight2D" parent="Lights" unique_id=286611]
+[node name="Light_73" type="PointLight2D" parent="Lights" unique_id=286611 groups=["grid_lights"]]
 position = Vector2(4286.4, 1377.6)
 color = Color(1, 0.72, 0.42, 1)
 energy = 0.85
 texture = ExtResource("3_ed5ae")
 texture_scale = 1.7558634
 
-[node name="Light_74" type="PointLight2D" parent="Lights" unique_id=2122573224]
+[node name="Light_74" type="PointLight2D" parent="Lights" unique_id=2122573224 groups=["grid_lights"]]
 position = Vector2(4286.4, 1857.6)
 color = Color(1, 0.72, 0.42, 1)
 energy = 0.85
 texture = ExtResource("3_ed5ae")
 texture_scale = 1.9516114
 
-[node name="Light_75" type="PointLight2D" parent="Lights" unique_id=235865333]
+[node name="Light_75" type="PointLight2D" parent="Lights" unique_id=235865333 groups=["grid_lights"]]
 position = Vector2(4286.4, 2817.6)
 color = Color(1, 0.72, 0.42, 1)
 energy = 0.85
 texture = ExtResource("3_ed5ae")
 texture_scale = 1.586512
 
-[node name="Light_76" type="PointLight2D" parent="Lights" unique_id=373292063]
+[node name="Light_76" type="PointLight2D" parent="Lights" unique_id=373292063 groups=["grid_lights"]]
 position = Vector2(4286.4, 3297.6)
 color = Color(1, 0.72, 0.42, 1)
 energy = 0.85
 texture = ExtResource("3_ed5ae")
 texture_scale = 1.6157415
 
-[node name="Light_77" type="PointLight2D" parent="Lights" unique_id=1207948821]
+[node name="Light_77" type="PointLight2D" parent="Lights" unique_id=1207948821 groups=["grid_lights"]]
 position = Vector2(4545.6, 1137.6)
 color = Color(1, 0.72, 0.42, 1)
 energy = 0.85
 texture = ExtResource("3_ed5ae")
 texture_scale = 1.8810557
 
-[node name="Light_78" type="PointLight2D" parent="Lights" unique_id=1585938983]
+[node name="Light_78" type="PointLight2D" parent="Lights" unique_id=1585938983 groups=["grid_lights"]]
 position = Vector2(4545.6, 1617.6)
 color = Color(1, 0.72, 0.42, 1)
 energy = 0.85
 texture = ExtResource("3_ed5ae")
 texture_scale = 1.9885305
 
-[node name="Light_79" type="PointLight2D" parent="Lights" unique_id=1396173662]
+[node name="Light_79" type="PointLight2D" parent="Lights" unique_id=1396173662 groups=["grid_lights"]]
 position = Vector2(4545.6, 2577.6)
 color = Color(1, 0.72, 0.42, 1)
 energy = 0.85
@@ -13730,14 +13653,14 @@ script = ExtResource("33_duktr")
 mode = 3
 base_energy = 0.85
 
-[node name="Light_80" type="PointLight2D" parent="Lights" unique_id=1935474161]
+[node name="Light_80" type="PointLight2D" parent="Lights" unique_id=1935474161 groups=["grid_lights"]]
 position = Vector2(4545.6, 3057.6)
 color = Color(1, 0.72, 0.42, 1)
 energy = 0.85
 texture = ExtResource("3_ed5ae")
 texture_scale = 1.6774383
 
-[node name="Light_81" type="PointLight2D" parent="Lights" unique_id=121068565]
+[node name="Light_81" type="PointLight2D" parent="Lights" unique_id=121068565 groups=["grid_lights"]]
 position = Vector2(2750.4, 3009.6)
 color = Color(1, 0.72, 0.42, 1)
 energy = 0.85
@@ -13747,7 +13670,7 @@ script = ExtResource("33_duktr")
 mode = 3
 base_energy = 0.85
 
-[node name="Light_82" type="PointLight2D" parent="Lights" unique_id=910348749]
+[node name="Light_82" type="PointLight2D" parent="Lights" unique_id=910348749 groups=["grid_lights"]]
 position = Vector2(3009.6, 2529.6)
 color = Color(1, 0.72, 0.42, 1)
 energy = 0.85

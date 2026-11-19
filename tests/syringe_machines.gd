@@ -39,6 +39,7 @@ func _run() -> void:
 	var hub := NetGame.new()
 	hub.name = "NetGame"
 	world.add_child(hub)
+	hub.power.sync_state(CityPower.Stage.ONLINE, PackedInt32Array([0, 1, 2, 3]))
 	hub.spawn_players(world, Vector2(500, 500))
 	var player := hub.local_player
 	player.set_physics_process(false)

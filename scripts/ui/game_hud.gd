@@ -56,6 +56,7 @@ var _info: Label
 var _points_label: Label
 var _points_pop: Label
 var _score_label: Label
+var _generator_goal: Label
 var _dash_box: VBoxContainer
 var _dash_label: Label
 var _dash_bar: Control
@@ -115,6 +116,9 @@ func _ready() -> void:
 		_director.purchase_failed.connect(func() -> void: _shake = 1.0)
 		_director.game_over.connect(_on_game_over)
 	_hub = NetGame.instance
+	if _hub:
+		_hub.power.changed.connect(_update_generator_goal)
+		_update_generator_goal()
 	if _director:
 		_director.team_points_changed.connect(_update_team)
 	await get_tree().process_frame
@@ -225,6 +229,8 @@ func _build() -> void:
 	_dash_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_dash_bar.draw.connect(_draw_dash)
 	_dash_box.add_child(_dash_bar)
+	_generator_goal = _label(19, GOLD)
+	box.add_child(_generator_goal)
 
 	# Bottom left: acquired syringes, in purchase order, and the application.
 	_perk_box = VBoxContainer.new()
@@ -701,6 +707,11 @@ func _draw_boss_bar() -> void:
 
 
 # --- Prompt and power-ups -----------------------------------------------------------
+
+func _update_generator_goal() -> void:
+	_generator_goal.text = _hub.power.objective()
+	_generator_goal.visible = not _generator_goal.text.is_empty()
+
 
 func _update_prompt() -> void:
 	var p: Dictionary = _interactor.prompt() if _interactor and not _over else {}

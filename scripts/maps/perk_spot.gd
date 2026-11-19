@@ -22,6 +22,7 @@ var _panel: Node2D
 var _title: Label
 var _price: Label
 var _flash := 0.0
+var _powered := true
 
 
 func _ready() -> void:
@@ -32,6 +33,8 @@ func _ready() -> void:
 		_build_dispenser(data)
 	if not Engine.is_editor_hint():
 		add_to_group(&"interactables")
+		if NetGame.instance:
+			set_powered(NetGame.instance.power.stage == CityPower.Stage.ONLINE)
 	_apply_color()
 
 
@@ -80,6 +83,8 @@ func _make_label(text: String, font_size: int, at: Vector2, color: Color) -> Lab
 
 func _draw_dispenser() -> void:
 	var tint := glow_color.lerp(Color.WHITE, _flash * 0.7)
+	if not _powered:
+		tint = Color("626961")
 	_panel.draw_rect(Rect2(-12, -42, 24, 25), Color(0.025, 0.035, 0.05))
 	_panel.draw_rect(Rect2(-11, -41, 22, 23), tint.darkened(0.7))
 	for x in [-7, 0, 7]:
@@ -115,6 +120,8 @@ func interact_prompt() -> Dictionary:
 	var player := NetGame.instance.local_player if NetGame.instance else null
 	if data.is_empty() or player == null:
 		return {}
+	if NetGame.instance.power.stage != CityPower.Stage.ONLINE:
+		return CityPower.LOCKED_PROMPT
 	if player.has_perk(data.id):
 		return {"text": "%s / ALREADY ACTIVE" % data.name, "price": 0, "info": true}
 	return {"text": "SYRINGE: %s\n%s" % [data.name, data.about], "price": int(data.price)}
@@ -126,6 +133,8 @@ func interact(actor: Player) -> void:
 	var director := get_tree().get_first_node_in_group(&"round_director") as RoundDirector
 	var data := syringe_data()
 	if hub == null or director == null or not Net.is_host() or data.is_empty() or not is_instance_valid(actor):
+		return
+	if hub.power.stage != CityPower.Stage.ONLINE:
 		return
 	if not actor.is_standing() or not actor.controls_enabled or actor.is_injecting() \
 			or actor.has_perk(data.id) or actor.global_position.distance_to(interact_point()) > purchase_radius:
@@ -161,3 +170,13 @@ func _apply_color() -> void:
 	var halo := get_node_or_null(^"FloorHalo") as PointLight2D
 	if halo:
 		halo.color = glow_color
+
+
+func set_powered(on: bool) -> void:
+	_powered = on
+	$Glow.enabled = on
+	$FloorHalo.enabled = on
+	if _panel:
+		_badge.visible = on
+		_price.text = "SYRINGE  /  %d" % int(syringe_data().price) if on else "NO POWER"
+		_panel.queue_redraw()

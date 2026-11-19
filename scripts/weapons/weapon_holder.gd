@@ -32,6 +32,8 @@ signal weapon_changed(data: Dictionary)
 signal ammo_changed(ammo: int, magazine: int, reserve: int)
 signal reload_changed(reloading: bool)
 
+const AlienUpgrade := preload("res://scripts/weapons/alien_upgrade.gd")
+
 ## Rifle-butt strike (melee key): reach from the player's feet to the
 ## zombie's (plus the zombie's size), cosine of the half-angle of the cone in
 ## front of the aim (70°), most zombies hit by one swing, seconds between
@@ -66,6 +68,10 @@ var index := 0
 var slots: Array[int] = []
 var slot := 0
 var reloading := false
+## Belongs to each carried gun, including the holstered one.
+var upgraded_weapons: Array[int] = []
+var loadout_revision := 0
+var inventory_revision := 1
 
 var _ammo := {}            # weapon index -> rounds in the magazine
 var _reserve := {}         # weapon index -> spare rounds
@@ -175,6 +181,8 @@ func _process(delta: float) -> void:
 func reset_loadout() -> void:
 	_cancel_reload()
 	_melee_t = 1.0
+	upgraded_weapons.clear()
+	inventory_revision += 1
 	_ammo.clear()
 	_reserve.clear()
 	slots.clear()
@@ -184,12 +192,25 @@ func reset_loadout() -> void:
 
 
 ## Puppet: the gun the owner holds, whether it is reloading, and what it carries.
-func net_update(weapon: int, is_reloading: bool, carried: PackedInt32Array) -> void:
+func net_update(weapon: int, is_reloading: bool, carried: PackedInt32Array,
+		upgrades := PackedInt32Array(), revision := -1, inventory := 1) -> void:
+	if revision >= 0 and revision < loadout_revision:
+		return
+	if revision >= 0:
+		loadout_revision = revision
+	inventory_revision = inventory
 	slots.clear()
 	for i in carried:
 		slots.append(i)
+	var before := is_alien_upgraded()
+	upgraded_weapons.clear()
+	for i in upgrades:
+		if i in slots and i not in upgraded_weapons:
+			upgraded_weapons.append(i)
 	if weapon != index or data.is_empty():
 		equip(weapon)
+	elif before != is_alien_upgraded():
+		_refresh_upgrade()
 	if is_reloading and not reloading:
 		reloading = true
 		_reload_time = float(data.reload)
@@ -217,11 +238,13 @@ func give_weapon(i: int) -> void:
 		slots.append(i)
 		slot = slots.size() - 1
 	else:
+		upgraded_weapons.erase(slots[slot])
 		_ammo.erase(slots[slot])
 		_reserve.erase(slots[slot])
 		slots[slot] = i
 	_ammo.erase(i)
 	_reserve.erase(i)
+	inventory_revision += 1
 	equip(i)
 
 
@@ -255,7 +278,7 @@ func ammo_full(i: int) -> bool:
 func equip(i: int) -> void:
 	_cancel_reload()
 	index = posmod(i, WeaponCatalog.count())
-	data = WeaponCatalog.get_weapon(index)
+	data = WeaponCatalog.get_weapon(index).duplicate()
 	if not _ammo.has(index):
 		_ammo[index] = data.mag
 		_reserve[index] = Arsenal.reserve_for(index)
@@ -277,8 +300,43 @@ func equip(i: int) -> void:
 	_swap = 0.0
 	_cooldown = 0.0
 	_pending_shell = -1.0
+	if player.is_local:
+		loadout_revision += 1
+	_refresh_upgrade(false)
 	weapon_changed.emit(data)
 	ammo_changed.emit(_ammo[index], data.mag, _reserve[index])
+
+
+func is_alien_upgraded() -> bool:
+	return index in upgraded_weapons
+
+
+## Inventory revision rejects a purchase overtaken by replacing a gun.
+## Merely switching slots does not invalidate the purchase or its upgrade.
+func apply_alien_upgrade(weapon: int, expected_inventory := -1) -> bool:
+	if not has_weapon(weapon) or weapon in upgraded_weapons \
+			or (expected_inventory >= 0 and expected_inventory != inventory_revision):
+		return false
+	upgraded_weapons.append(weapon)
+	if player.is_local:
+		loadout_revision += 1
+	if weapon == index:
+		_pending_shell = -1.0
+		_refresh_upgrade()
+	return true
+
+
+func _refresh_upgrade(notify := true) -> void:
+	data = WeaponCatalog.get_weapon(index).duplicate()
+	if is_alien_upgraded():
+		data.damage = float(data.damage) * AlienUpgrade.DAMAGE_MULT
+		data.texture = AlienUpgrade.texture(index)
+		data.name = "INFESTED " + String(data.name)
+		data["alien"] = true
+	gun.texture = data.texture
+	gun.material = AlienUpgrade.material() if is_alien_upgraded() else null
+	if notify:
+		weapon_changed.emit(data)
 
 
 ## Rounds left in the current magazine.
@@ -339,7 +397,7 @@ func _fire() -> void:
 	var base := to_mouse.normalized() if to_mouse.length() > 40.0 else Vector2.from_angle(global_rotation)
 	var exclude := _exclude()
 	var tracer_width: float = data.tracer
-	var glow := WeaponFX.TRACER_GLOW
+	var glow := AlienUpgrade.COLOR if is_alien_upgraded() else WeaponFX.TRACER_GLOW
 	# Where every bullet ended, for the other copies.
 	var ends := PackedVector2Array()
 	var walls := PackedByteArray()
@@ -356,21 +414,24 @@ func _fire() -> void:
 				walls.append(1 if end[1] else 0)
 				normals.append(end[2])
 		"rocket":
-			WeaponFX.rocket(from, base, data.range, exclude, float(data.damage), Net.local_id())
+			WeaponFX.rocket(from, base, data.range, exclude, float(data.damage), Net.local_id(), is_alien_upgraded())
 			if NetGame.online():
-				_net_explosive.rpc(&"rocket", from, base, float(data.damage), float(data.range))
+				_net_explosive.rpc(&"rocket", from, base, float(data.damage), float(data.range), is_alien_upgraded())
 		"grenade":
 			var target := from + to_mouse.limit_length(data.range)
-			WeaponFX.grenade(from, target, exclude, float(data.damage), Net.local_id())
+			WeaponFX.grenade(from, target, exclude, float(data.damage), Net.local_id(), is_alien_upgraded())
 			if NetGame.online():
-				_net_explosive.rpc(&"grenade", from, target, float(data.damage), float(data.range))
+				_net_explosive.rpc(&"grenade", from, target, float(data.damage), float(data.range), is_alien_upgraded())
 	if NetGame.online():
-		_net_fire.rpc(index, from, base.angle(), ends, walls, normals)
+		_net_fire.rpc(index, from, base.angle(), ends, walls, normals, is_alien_upgraded())
 
 	var big: bool = data.type in ["shotgun", "sawed_off", "sniper", "rocket", "revolver"]
 	var flash_size := gun_scale * clampf(data.scale * 1.4, 0.7, 1.1)
-	WeaponFX.muzzle_flash(from, base.angle(), flash_size, big, muzzle)
-	Sfx.shot(String(data.type))
+	if is_alien_upgraded():
+		WeaponFX.laser_muzzle(from, base.angle(), big)
+	else:
+		WeaponFX.muzzle_flash(from, base.angle(), flash_size, big, muzzle)
+	Sfx.shot(String(data.type), 0.0, is_alien_upgraded())
 	# Recoil: gun kicks back/up; heavy guns also push the player.
 	_kick = minf(_kick + data.kick, data.kick * 1.8)
 	_kick_rot = minf(_kick_rot + data.kick_rot * randf_range(0.8, 1.2), data.kick_rot * 2.0)
@@ -385,13 +446,13 @@ func _fire() -> void:
 		WeaponFX.screen_punch(0.45)
 	# Gun smoke: every heavy shot, every few shots on automatic guns.
 	_shots_fired += 1
-	if big or _shots_fired % 4 == 0:
+	if not is_alien_upgraded() and (big or _shots_fired % 4 == 0):
 		WeaponFX.muzzle_smoke(from, base, 4 if big else 2)
 	Cursor.pulse()
 	# Casings: shells come out on the pump, a moment later.
-	if data.casing == "brass":
+	if not is_alien_upgraded() and data.casing == "brass":
 		WeaponFX.casing(_port_position(), _eject_direction())
-	elif data.casing == "shell":
+	elif not is_alien_upgraded() and data.casing == "shell":
 		_pending_shell = 0.28 if data.type == "shotgun" else -1.0
 		if data.type == "sawed_off" and _ammo[index] == 0:
 			for k in 2:
@@ -555,10 +616,10 @@ func _hitscan(from: Vector2, dir: Vector2, reach: float, damage: float,
 	while true:
 		var hit := WeaponFX.cast(from, end, ignore)
 		if hit.is_empty():
-			WeaponFX.tracer(from, end, width, false, Vector2.ZERO, glow)
+			_draw_tracer(from, end, width, false, Vector2.ZERO, glow)
 			return [end, false, Vector2.ZERO]
 		if not hit.has("zombie"):
-			WeaponFX.tracer(from, hit.position, width, true, hit.normal, glow)
+			_draw_tracer(from, hit.position, width, true, hit.normal, glow)
 			return [hit.position, true, hit.normal]
 		if pierced == 0 and not Game.stats.is_empty():
 			Game.stats.shots_hit += 1
@@ -570,47 +631,59 @@ func _hitscan(from: Vector2, dir: Vector2, reach: float, damage: float,
 		pierced += 1
 		damage *= 0.7
 		if pierced >= int(data.pierce):
-			WeaponFX.tracer(from, hit.position, width, false, Vector2.ZERO, glow)
+			_draw_tracer(from, hit.position, width, false, Vector2.ZERO, glow)
 			return [hit.position, false, Vector2.ZERO]
 	return [end, false, Vector2.ZERO]
+
+
+func _draw_tracer(from: Vector2, to: Vector2, width: float, wall: bool, normal: Vector2, glow: Color) -> void:
+	if is_alien_upgraded():
+		WeaponFX.laser(from, to, width, wall, normal)
+	else:
+		WeaponFX.tracer(from, to, width, wall, normal, glow)
 
 
 ## A teammate's shot, played on this copy: flash, sound (quieter far away),
 ## tracers, casings, recoil of the gun.
 @rpc("authority", "call_remote", "unreliable_ordered")
 func _net_fire(weapon: int, from: Vector2, angle: float, ends: PackedVector2Array,
-		walls: PackedByteArray, normals: PackedVector2Array) -> void:
-	if weapon != index:
-		equip(weapon)
-		_swap = 1.0
-	var big: bool = data.type in ["shotgun", "sawed_off", "sniper", "rocket", "revolver"]
-	var flash_size := gun_scale * clampf(data.scale * 1.4, 0.7, 1.1)
-	WeaponFX.muzzle_flash(muzzle.global_position, angle, flash_size, big, muzzle)
+		walls: PackedByteArray, normals: PackedVector2Array, alien := false) -> void:
+	# A delayed shot must not re-equip a discarded gun or resurrect its upgrade.
+	var shot := WeaponCatalog.get_weapon(weapon)
+	var big: bool = shot.type in ["shotgun", "sawed_off", "sniper", "rocket", "revolver"]
+	var flash_size := gun_scale * clampf(shot.scale * 1.4, 0.7, 1.1)
+	if alien:
+		WeaponFX.laser_muzzle(from, angle, big)
+	else:
+		WeaponFX.muzzle_flash(from, angle, flash_size, big, muzzle if weapon == index else null)
 	var volume := 0.0
 	if NetGame.instance:
 		volume = NetGame.instance.volume_at(from, -3.0)
 	if not is_nan(volume):
-		Sfx.shot(String(data.type), volume)
+		Sfx.shot(String(shot.type), volume, alien)
 	for k in ends.size():
 		var wall := k < walls.size() and walls[k] == 1
-		WeaponFX.tracer(from, ends[k], data.tracer, wall, normals[k] if k < normals.size() else Vector2.ZERO,
-			WeaponFX.TRACER_GLOW)
+		var normal := normals[k] if k < normals.size() else Vector2.ZERO
+		if alien:
+			WeaponFX.laser(from, ends[k], shot.tracer, wall, normal)
+		else:
+			WeaponFX.tracer(from, ends[k], shot.tracer, wall, normal, WeaponFX.TRACER_GLOW)
 	_kick = minf(_kick + data.kick, data.kick * 1.8)
 	_kick_rot = minf(_kick_rot + data.kick_rot, data.kick_rot * 2.0)
-	if data.casing == "brass":
+	if not alien and shot.casing == "brass":
 		WeaponFX.casing(_port_position(), _eject_direction())
-	elif data.casing == "shell" and data.type == "shotgun":
+	elif not alien and shot.casing == "shell" and shot.type == "shotgun":
 		_pending_shell = 0.28
 
 
 ## A teammate's rocket or grenade: it flies on this copy too (only the host's
 ## copy hurts the zombies).
 @rpc("authority", "call_remote", "reliable")
-func _net_explosive(kind: StringName, from: Vector2, v: Vector2, damage: float, reach: float) -> void:
+func _net_explosive(kind: StringName, from: Vector2, v: Vector2, damage: float, reach: float, alien := false) -> void:
 	if kind == &"rocket":
-		WeaponFX.rocket(from, v, reach, _exclude(), damage, player.peer_id)
+		WeaponFX.rocket(from, v, reach, _exclude(), damage, player.peer_id, alien)
 	else:
-		WeaponFX.grenade(from, v, _exclude(), damage, player.peer_id)
+		WeaponFX.grenade(from, v, _exclude(), damage, player.peer_id, alien)
 
 
 func _update_pending_shell(delta: float) -> void:

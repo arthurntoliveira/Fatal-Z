@@ -16,6 +16,8 @@ const ENEMY_MASK := 4
 const MAX_SPLATS := 90
 ## Default tracer glow.
 const TRACER_GLOW := Color(1.0, 0.7, 0.3)
+const ALIEN_COLOR := Color(0.72, 0.32, 1.0)
+const ALIEN_CORE := Color(0.98, 0.76, 1.0)
 
 var overlay: CanvasLayer
 var _flash_textures: Array[Texture2D] = []
@@ -270,6 +272,24 @@ func tracer(from: Vector2, to: Vector2, width: float, hit: bool, normal := Vecto
 	overlay.add_child(tracer_node)
 
 
+## Instant energy beam with a bright core; ray-cast damage is still handled
+## by WeaponHolder, including shotgun spread and penetration.
+func laser(from: Vector2, to: Vector2, width: float, hit := false, normal := Vector2.ZERO) -> void:
+	var beam := LaserBeam.new()
+	beam.a = from
+	beam.b = to
+	beam.width = maxf(width, 1.5)
+	beam.material = _additive
+	overlay.add_child(beam)
+	if hit:
+		sparks(to, normal, 5, 100.0, 0.18, ALIEN_COLOR)
+
+
+func laser_muzzle(pos: Vector2, angle: float, big := false) -> void:
+	laser(pos, pos + Vector2.from_angle(angle) * (30.0 if big else 18.0), 3.0 if big else 2.0)
+	flash_light(pos, 1.5 if big else 0.9, 1.7, ALIEN_COLOR, 0.1)
+
+
 ## Bullet impact: sparks bouncing off the surface + a small dust puff.
 func impact(pos: Vector2, normal: Vector2) -> void:
 	sparks(pos, normal, 7, 160.0, 0.18)
@@ -376,8 +396,9 @@ func casing(pos: Vector2, dir: Vector2, shell := false) -> void:
 # --- Explosives -----------------------------------------------------------------
 
 ## by: peer id of the player who fired it (gets the points; see explosion()).
-func rocket(from: Vector2, dir: Vector2, max_range: float, exclude: Array[RID], damage := 320.0, by := 0) -> void:
+func rocket(from: Vector2, dir: Vector2, max_range: float, exclude: Array[RID], damage := 320.0, by := 0, alien := false) -> void:
 	var r := Rocket.new()
+	r.alien = alien
 	r.damage = damage
 	r.by = by
 	r.position = from
@@ -387,7 +408,7 @@ func rocket(from: Vector2, dir: Vector2, max_range: float, exclude: Array[RID], 
 	r.exclude = exclude
 	overlay.add_child(r)
 	# Smoke trail lives in the world (lit by the scene).
-	var smoke := _particles(_puff, 60, 0.9)
+	var smoke := _particles(_puff, 30 if alien else 60, 0.9)
 	smoke.one_shot = false
 	smoke.explosiveness = 0.0
 	smoke.emitting = true
@@ -396,7 +417,7 @@ func rocket(from: Vector2, dir: Vector2, max_range: float, exclude: Array[RID], 
 	smoke.initial_velocity_max = 20.0
 	smoke.scale_amount_min = 0.35
 	smoke.scale_amount_max = 0.7
-	smoke.color_ramp = _fade(Color(0.72, 0.7, 0.66, 0.6))
+	smoke.color_ramp = _fade(Color(ALIEN_COLOR, 0.4) if alien else Color(0.72, 0.7, 0.66, 0.6))
 	_spawn_world(smoke, from, false)
 	r.smoke = smoke
 	# Exhaust light: lights the smoke trail and the ground as it flies.
@@ -405,15 +426,16 @@ func rocket(from: Vector2, dir: Vector2, max_range: float, exclude: Array[RID], 
 		var l := PointLight2D.new()
 		l.texture = _light_texture
 		l.texture_scale = 1.4
-		l.color = Color(1.0, 0.65, 0.3)
+		l.color = ALIEN_COLOR if alien else Color(1.0, 0.65, 0.3)
 		l.energy = 1.4
 		w.add_child(l)
 		l.global_position = from
 		r.light = l
 
 
-func grenade(from: Vector2, to: Vector2, exclude: Array[RID], damage := 150.0, by := 0) -> void:
+func grenade(from: Vector2, to: Vector2, exclude: Array[RID], damage := 150.0, by := 0, alien := false) -> void:
 	var g := Grenade.new()
+	g.alien = alien
 	g.damage = damage
 	g.by = by
 	g.start = from
@@ -426,7 +448,10 @@ func grenade(from: Vector2, to: Vector2, exclude: Array[RID], damage := 150.0, b
 ## damage: at the center of the blast (falls off toward the edge). Only the
 ## host hurts the zombies (every copy plays the blast); by = peer id of the
 ## player whose explosive it was.
-func explosion(pos: Vector2, radius: float, damage := 250.0, by := 0) -> void:
+func explosion(pos: Vector2, radius: float, damage := 250.0, by := 0, alien := false) -> void:
+	if alien:
+		_plasma_explosion(pos, radius, damage, by)
+		return
 	var near := 1.0
 	if NetGame.instance and is_instance_valid(NetGame.instance.local_player):
 		near = 1.0 - clampf((NetGame.instance.local_player.global_position.distance_to(pos) - 250.0) / 900.0, 0.0, 0.85)
@@ -507,6 +532,36 @@ func explosion(pos: Vector2, radius: float, damage := 250.0, by := 0) -> void:
 
 
 # --- Helpers ----------------------------------------------------------------------
+
+func _plasma_explosion(pos: Vector2, radius: float, damage: float, by: int) -> void:
+	var volume := NetGame.instance.volume_at(pos, 0.0) if NetGame.instance else 0.0
+	if not is_nan(volume):
+		Sfx.play(&"laser_heavy", volume + 1.0, 0.6)
+	if Net.is_host():
+		get_tree().call_group(&"zombies", &"explosion_hit", pos, radius, damage, by)
+	flash_light(pos, 2.8, radius / 24.0, ALIEN_COLOR, 0.42)
+	var ring := Shockwave.new()
+	ring.position = pos
+	ring.radius = radius
+	ring.color = ALIEN_COLOR
+	ring.core = ALIEN_CORE
+	ring.material = _additive
+	overlay.add_child(ring)
+	var cloud := _particles(_puff, 26, 0.55)
+	cloud.material = _additive
+	cloud.spread = 180.0
+	cloud.initial_velocity_min = radius * 0.4
+	cloud.initial_velocity_max = radius * 1.6
+	cloud.damping_min = radius * 2.0
+	cloud.damping_max = radius * 3.0
+	cloud.scale_amount_min = 0.7
+	cloud.scale_amount_max = 1.8
+	cloud.color_ramp = _fade(Color(ALIEN_COLOR, 0.8))
+	overlay.add_child(cloud)
+	cloud.global_position = pos
+	_auto_free(cloud)
+	sparks(pos, Vector2.ZERO, 18, radius * 2.4, 0.35, ALIEN_CORE)
+	get_tree().call_group(&"player_camera", &"add_trauma", 0.35)
 
 func _particles(tex: Texture2D, amount: int, life: float) -> CPUParticles2D:
 	var p := CPUParticles2D.new()
@@ -615,6 +670,24 @@ func _make_splat_texture(size: int, seed_value: int) -> Texture2D:
 
 # --- Effect nodes ------------------------------------------------------------------
 
+class LaserBeam extends Node2D:
+	var a := Vector2.ZERO
+	var b := Vector2.ZERO
+	var width := 2.0
+	var _age := 0.0
+
+	func _process(delta: float) -> void:
+		_age += delta
+		if _age >= 0.14:
+			queue_free()
+		queue_redraw()
+
+	func _draw() -> void:
+		var alpha := clampf(1.0 - _age / 0.14, 0.0, 1.0)
+		draw_line(a, b, Color(ALIEN_COLOR, alpha * 0.13), width * 6.0)
+		draw_line(a, b, Color(ALIEN_COLOR, alpha * 0.65), width * 2.5)
+		draw_line(a, b, Color(ALIEN_CORE, alpha), maxf(width * 0.7, 1.0))
+
 ## Bright streak that travels from a to b.
 class Tracer extends Node2D:
 	const SPEED := 3400.0
@@ -688,6 +761,8 @@ class Sparks extends Node2D:
 ## Expanding ring.
 class Shockwave extends Node2D:
 	var radius := 100.0
+	var color := Color(1.0, 0.7, 0.35)
+	var core := Color(1.0, 0.9, 0.65)
 	var _t := 0.0
 
 	func _process(delta: float) -> void:
@@ -700,8 +775,8 @@ class Shockwave extends Node2D:
 		var k := clampf(_t, 0.0, 1.0)
 		var e := 1.0 - pow(1.0 - k, 3.0)
 		var r := lerpf(8.0, radius, e)
-		PixelArt.ring(self, Vector2.ZERO, r, Color(1.0, 0.7, 0.35, (1.0 - k) * 0.35), PixelArt.FX_PIXEL, 3 if k < 0.4 else 2)
-		PixelArt.ring(self, Vector2.ZERO, r, Color(1.0, 0.9, 0.65, (1.0 - k) * 0.7))
+		PixelArt.ring(self, Vector2.ZERO, r, Color(color, (1.0 - k) * 0.35), PixelArt.FX_PIXEL, 3 if k < 0.4 else 2)
+		PixelArt.ring(self, Vector2.ZERO, r, Color(core, (1.0 - k) * 0.7))
 
 
 ## Bullet casing / shell with a fake height, bouncing and resting on the ground.
@@ -749,6 +824,7 @@ class Casing extends Node2D:
 
 ## Rocket: accelerates, leaves a smoke trail and explodes on contact / at range.
 class Rocket extends Node2D:
+	var alien := false
 	var velocity := Vector2.ZERO
 	var dir := Vector2.RIGHT
 	var max_range := 1400.0
@@ -781,10 +857,15 @@ class Rocket extends Node2D:
 		if is_instance_valid(smoke):
 			smoke.emitting = false
 			smoke.get_tree().create_timer(smoke.lifetime + 0.2, false).timeout.connect(smoke.queue_free)
-		WeaponFX.explosion(at, 110.0, damage, by)
+		WeaponFX.explosion(at, 110.0, damage, by, alien)
 		queue_free()
 
 	func _draw() -> void:
+		if alien:
+			draw_line(Vector2(-34, 0), Vector2(6, 0), Color(ALIEN_COLOR, 0.3), 10.0)
+			draw_line(Vector2(-25, 0), Vector2(6, 0), ALIEN_COLOR, 5.0)
+			draw_line(Vector2(-12, 0), Vector2(6, 0), ALIEN_CORE, 2.0)
+			return
 		draw_rect(Rect2(-6, -1.5, 9, 3), Color(0.35, 0.36, 0.3))
 		draw_rect(Rect2(3, -1.5, 2, 3), Color(0.6, 0.15, 0.1))
 		var f := randf_range(5.0, 11.0)
@@ -794,6 +875,7 @@ class Rocket extends Node2D:
 
 ## Lobbed grenade: arcs to the target, explodes there (or on a wall).
 class Grenade extends Node2D:
+	var alien := false
 	var start: Vector2
 	var target: Vector2
 	var exclude: Array[RID] = []
@@ -813,13 +895,13 @@ class Grenade extends Node2D:
 		var next := start.lerp(target, minf(_t, 1.0))
 		var hit := WeaponFX.cast(_ground, next, exclude, false)
 		if not hit.is_empty():
-			WeaponFX.explosion(hit.position, 95.0, damage, by)
+			WeaponFX.explosion(hit.position, 95.0, damage, by, alien)
 			queue_free()
 			return
 		_ground = next
 		_blink += delta
 		if _t >= 1.0:
-			WeaponFX.explosion(_ground, 95.0, damage, by)
+			WeaponFX.explosion(_ground, 95.0, damage, by, alien)
 			queue_free()
 			return
 		queue_redraw()
@@ -829,6 +911,12 @@ class Grenade extends Node2D:
 		var g := PixelArt.snap(_ground)
 		draw_rect(Rect2(g - Vector2(4, 2), Vector2(8, 4)), Color(0, 0, 0, 0.35))
 		var p := PixelArt.snap(_ground - Vector2(0, h))
+		if alien:
+			var direction := (target - start).normalized()
+			draw_line(p - direction * 28.0, p, Color(ALIEN_COLOR, 0.3), 9.0)
+			draw_line(p - direction * 18.0, p, ALIEN_COLOR, 5.0)
+			draw_rect(Rect2(p - Vector2(2, 2), Vector2(4, 4)), ALIEN_CORE)
+			return
 		draw_rect(Rect2(p - Vector2(4, 4), Vector2(8, 8)), Color(0.08, 0.09, 0.07))
 		draw_rect(Rect2(p - Vector2(2, 4), Vector2(4, 8)), Color(0.28, 0.3, 0.22))
 		draw_rect(Rect2(p - Vector2(4, 2), Vector2(8, 4)), Color(0.28, 0.3, 0.22))

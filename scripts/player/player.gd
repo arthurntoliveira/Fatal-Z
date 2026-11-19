@@ -789,12 +789,16 @@ func _send_state(delta: float) -> void:
 	var holder := aim_pivot as WeaponHolder
 	_net_state.rpc(global_position, velocity, aim_direction.angle(), state, _slide_direction,
 		holder.index if holder else 0, holder.reloading if holder else false,
-		PackedInt32Array(holder.slots) if holder else PackedInt32Array(), health, max_health, bleed)
+		PackedInt32Array(holder.slots) if holder else PackedInt32Array(),
+		PackedInt32Array(holder.upgraded_weapons) if holder else PackedInt32Array(),
+		holder.loadout_revision if holder else 0, holder.inventory_revision if holder else 0,
+		health, max_health, bleed)
 
 
 @rpc("authority", "call_remote", "unreliable_ordered")
 func _net_state(pos: Vector2, vel: Vector2, aim: float, s: int, slide_dir: Vector2,
-		weapon: int, reloading: bool, slots: PackedInt32Array, hp: float, max_hp: float, bleed_left: float) -> void:
+		weapon: int, reloading: bool, slots: PackedInt32Array, upgrades: PackedInt32Array,
+		loadout_revision: int, inventory_revision: int, hp: float, max_hp: float, bleed_left: float) -> void:
 	_net_pos = pos
 	_net_vel = vel
 	_net_age = 0.0
@@ -808,7 +812,7 @@ func _net_state(pos: Vector2, vel: Vector2, aim: float, s: int, slide_dir: Vecto
 	bleed = bleed_left
 	var holder := aim_pivot as WeaponHolder
 	if holder:
-		holder.net_update(weapon, reloading, slots)
+		holder.net_update(weapon, reloading, slots, upgrades, loadout_revision, inventory_revision)
 	var new_state := s as State
 	if new_state != state:
 		var old := state

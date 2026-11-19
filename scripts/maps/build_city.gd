@@ -24,8 +24,17 @@ const Props := preload("res://scripts/maps/city_props.gd")
 const AmbientLightScript := preload("res://scripts/maps/ambient_light.gd")
 const PerkSpotScript := preload("res://scripts/maps/perk_spot.gd")
 const BoxSpawnScript := preload("res://scripts/maps/mystery_box_spawn.gd")
+const PowerAnnexScene := preload("res://scenes/maps/poi/power_annex.tscn")
+const GeneratorPartsScene := preload("res://scenes/maps/poi/generator_parts.tscn")
+const WeaponUpgradeScene := preload("res://scenes/maps/poi/weapon_upgrade_machine.tscn")
 
 const T := 48
+## Planned utility lot on the dirt, southeast of the scrapyard Mystery Box.
+const FACTORY_POWER_POSITION := Vector2(17.4, 67.8)
+const FACTORY_POWER_CLEARANCE := Rect2(14.8, 64.0, 5.8, 6.6)
+## Equipment bay against the west side of the checkpoint bunker.
+const WEAPON_UPGRADE_POSITION := Vector2(101.5, 58.8)
+const WEAPON_UPGRADE_CLEARANCE := Rect2(98.0, 55.5, 6.0, 5.0)
 const MAP_W := 120
 const MAP_H := 88
 ## Base line of the south rim buildings (end of the visible map area).
@@ -1036,9 +1045,15 @@ func lamp(id: String, x: float, y: float, on := 1, color := C_SODIUM) -> void:
 	p(id, x, y)
 	if on == 0:
 		return
-	var l := light(x, y + 0.2, color, 4.2 + _h01(int(x * 7), int(y * 3)) * 1.2, 0.85)
+	var l := grid_light(x, y + 0.2, color, 4.2 + _h01(int(x * 7), int(y * 3)) * 1.2, 0.85)
 	if on == 2:
 		_set_light_mode(l, 3)
+
+
+func grid_light(x: float, y: float, color: Color, radius: float, energy: float) -> PointLight2D:
+	var fixture := light(x, y, color, radius, energy)
+	fixture.add_to_group(&"grid_lights", true)
+	return fixture
 
 
 func light(x: float, y: float, color: Color, radius: float, energy: float, parent: Node = null) -> PointLight2D:
@@ -1103,6 +1118,10 @@ func decal(id: String, x: float, y: float, s := -1.0, flip := false) -> void:
 
 
 func _near_poi(x: float, y: float, dist: float) -> bool:
+	if FACTORY_POWER_CLEARANCE.grow(dist).has_point(Vector2(x, y)):
+		return true
+	if WEAPON_UPGRADE_CLEARANCE.grow(dist).has_point(Vector2(x, y)):
+		return true
 	for q in _poi_positions:
 		if q.distance_to(Vector2(x, y)) < dist:
 			return true
@@ -1115,6 +1134,10 @@ func _near_poi(x: float, y: float, dist: float) -> bool:
 
 func _layout() -> void:
 	# POIs come first: the automatic sidewalk furniture avoids them.
+	var parts := GeneratorPartsScene.instantiate()
+	_own(world, parts)
+	for pickup: Node2D in parts.get_children():
+		_poi_positions.append(pickup.position / T)
 	_district_residential()
 	_district_apartments()
 	_district_plaza()
@@ -1349,7 +1372,7 @@ func _district_residential() -> void:
 			["grass_dry_f", 16.0, 21.4], ["blood_b", 10.6, 32.2], ["grass_patch", 22.0, 21.6]]:
 		decal(d[0], d[1], d[2])
 	perk("residential", "Perk — Green House Porch", 21.8, 24.9)
-	light(21.6, 24.0, Color(1.0, 0.85, 0.6), 2.2, 0.8)   # porch light
+	grid_light(21.6, 24.0, Color(1.0, 0.85, 0.6), 2.2, 0.8)   # porch light
 	box_spawn("playground", "Mystery Box — Playground", 12.6, 35.2)
 
 
@@ -1369,7 +1392,7 @@ func _district_apartments() -> void:
 	p("debris_wood2", 39.8, 37.2)
 	p("planks_pile", 39.6, 20.2)
 	p("bricks_d", 45.2, 31.4)
-	var alley := light(40.5, 27.0, C_COLD, 3.0, 0.9)
+	var alley := grid_light(40.5, 27.0, C_COLD, 3.0, 0.9)
 	_set_light_mode(alley, 3)
 	decal("manhole_open", 40.4, 21.4)
 	box_spawn("alley", "Mystery Box — Apartment Alley", 40.5, 29.0)
@@ -1442,7 +1465,7 @@ func _district_gas_station() -> void:
 	p("barrel_wood", 97.8, 26.4)
 	p("sign_warn", 96.8, 29.4)
 	p("crates_stack", 117.0, 21.6)
-	var canopy := light(106.6, 29.0, C_COLD, 4.6, 0.95)
+	var canopy := grid_light(106.6, 29.0, C_COLD, 4.6, 0.95)
 	_set_light_mode(canopy, 3)
 	fire(97.8, 26.0, 0.6)
 	perk("gas_station", "Perk — Convenience Store", 106.2, 23.5)
@@ -1458,8 +1481,8 @@ func _district_industrial() -> void:
 	p("junk_heap", 4.6, 66.2, {"m": 1.0})
 	p("car_flip", 8.4, 64.2)
 	p("car_wreck_blue", 8.6, 66.6, {"flip": true})
-	p("garbage_heap", 21.0, 68.2)
-	p("crane_truck", 17.6, 71.2)
+	# The east half of this dirt yard is a maintained electrical lot.
+	# Leave the generator's approach clear instead of filling it with scrap.
 	p("bulldozer", 5.6, 71.4)
 	p("machine_conveyor", 17.0, 63.8)
 	p("crates_a", 22.4, 61.4)
@@ -1471,10 +1494,21 @@ func _district_industrial() -> void:
 	for d in [["grass_dry_b", 9.0, 70.4], ["grass_tall2", 13.6, 69.6], ["crater_a", 3.6, 63.6]]:
 		decal(d[0], d[1], d[2])
 	fire(21.6, 64.4, 0.6)
-	var work := light(12.0, 63.0, Color(1.0, 0.85, 0.5), 3.4, 0.8)
+	var work := grid_light(12.0, 63.0, Color(1.0, 0.85, 0.5), 3.4, 0.8)
 	_set_light_mode(work, 1, 0.12, 0.6)
 	perk("factory", "Perk — Factory Yard", 12.0, 60.7)
 	box_spawn("scrapyard", "Mystery Box — Scrapyard", 12.6, 65.4)
+	_factory_power_annex()
+
+
+func _factory_power_annex() -> void:
+	# A dedicated dirt-yard utility bay to the right of the Mystery Box.
+	var annex := PowerAnnexScene.instantiate()
+	annex.position = (FACTORY_POWER_POSITION * T).round()
+	# Editable instance: geometry and collision stay in the companion scene.
+	cur.add_child(annex)
+	annex.owner = city
+	_poi_positions.append(FACTORY_POWER_POSITION)
 
 
 func _district_hospital() -> void:
@@ -1647,15 +1681,20 @@ func _district_military() -> void:
 	p("humvee_b", 111.0, 70.8)
 	p("mil_truck_canvas", 102.0, 71.0)
 	p("crates_d", 113.4, 66.2)
-	p("crates_b", 97.6, 57.8)
+	p("crates_b", 99.0, 59.7)
+	var upgrade := WeaponUpgradeScene.instantiate()
+	upgrade.position = (WEAPON_UPGRADE_POSITION * T).round()
+	cur.add_child(upgrade)
+	upgrade.owner = city
+	_poi_positions.append(WEAPON_UPGRADE_POSITION)
 	p("crates_mil", 112.6, 60.4)
 	p("tent_green_low", 114.6, 70.8)
 	p("barrels_pair", 108.8, 71.0)
 	decal("crater_b", 104.0, 67.6)
-	var alarm := light(106.4, 55.0, Color(1.0, 0.15, 0.1), 3.2, 1.2)
+	var alarm := grid_light(106.4, 55.0, Color(1.0, 0.15, 0.1), 3.2, 1.2)
 	_set_light_mode(alarm, 2, 0.7, 1.4)
 	# Tower searchlight sweeping the yard.
-	var spot := light(109.0, 64.0, C_COLD, 3.0, 1.1)
+	var spot := grid_light(109.0, 64.0, C_COLD, 3.0, 1.1)
 	_set_light_mode(spot, 5, 0.0, 1.0)
 	spot.set(&"sweep_radius", Vector2(6.0 * T, 3.5 * T))
 	perk("military", "Perk — Checkpoint Bunker", 110.6, 60.5)

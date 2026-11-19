@@ -57,7 +57,10 @@ func play(id: StringName, volume_db := 0.0, pitch := 1.0, vary := 0.06) -> void:
 
 
 ## The shot of a weapon type (volume_db: quieter for a teammate far away).
-func shot(weapon_type: String, volume_db := 0.0) -> void:
+func shot(weapon_type: String, volume_db := 0.0, alien := false) -> void:
+	if alien:
+		play(&"laser_heavy" if weapon_type in ["shotgun", "sawed_off", "sniper", "rocket", "grenade", "revolver"] else &"laser_light", volume_db)
+		return
 	var id := &"shot_light"
 	match weapon_type:
 		"revolver", "sniper":
@@ -72,6 +75,17 @@ func shot(weapon_type: String, volume_db := 0.0) -> void:
 # --- Synthesis -----------------------------------------------------------------------
 
 func _build() -> void:
+	_streams[&"laser_light"] = _render(0.24, func(t: float, _s: Dictionary) -> float:
+		var phase := _sweep(t, 1800.0, 160.0, 19.0)
+		var carrier := sin(TAU * phase + sin(TAU * 87.0 * t) * 2.3)
+		return carrier * exp(-t * 21.0) + sin(TAU * 110.0 * t) * exp(-t * 32.0) * 0.3)
+	_streams[&"laser_heavy"] = _render(0.48, func(t: float, _s: Dictionary) -> float:
+		var phase := _sweep(t, 1300.0, 65.0, 12.0)
+		var carrier := sin(TAU * phase + sin(TAU * 43.0 * t) * 3.7)
+		return _shape(carrier * exp(-t * 11.0) + sin(TAU * 70.0 * t) * exp(-t * 15.0) * 0.6, 1.3))
+	_streams[&"alien_upgrade"] = _render(0.9, func(t: float, _s: Dictionary) -> float:
+		var rise := sin(TAU * _sweep(t, 90.0, 800.0, 3.0) + sin(t * 47.0) * 2.0)
+		return rise * sin(PI * minf(t / 0.9, 1.0)) * exp(-t * 1.5) * 0.6)
 	_streams[&"shot_light"] = _render(0.2, func(t: float, s: Dictionary) -> float:
 		var crack := _noise(s) * exp(-t * 60.0) * 0.9
 		var thump := sin(TAU * _sweep(t, 220.0, 70.0, 25.0)) * exp(-t * 22.0) * 0.8

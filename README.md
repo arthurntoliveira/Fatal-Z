@@ -22,7 +22,7 @@ A musician is on the way to a show when the tour bus crashes. He falls into a co
 6. **Power-ups** drop from kills now and then (at most four a round): MAX AMMO, INSTA-KILL (30 s), DOUBLE POINTS (30 s) and NUKE (every zombie on the map dies, +400 points).
 7. **Game over** when the player dies: the round reached, the score and the stats of the game (kills, points earned, accuracy, barricades cleared, box rolls, mini-bosses killed, time), and NEW RECORD when it beat the best game on that map at that difficulty.
 
-The **score** (records) is every point earned, times the difficulty. Not in the game yet: the perk machines (their effects are already in `scripts/game/perks.gd`, see `Game.has_perk()`), the upgrade machine, multiplayer, and the rhythm and music.
+The **score** (records) is every point earned, times the difficulty. Rhythm and music gameplay are planned.
 
 | Difficulty | Zombie health | Damage taken | Horde | Speed | Score |
 |---|---|---|---|---|---|
@@ -97,6 +97,22 @@ Zombies come out of the dark doorways around the player (a pair of eyes lights u
 
 Health regenerates after a few seconds without damage.
 
+## Restore city power
+
+Use **F** (pad X) to collect four generator parts. The whole team shares
+them for the match, including when a player goes down or disconnects.
+
+| Part | Location |
+|---|---|
+| Fuse | Apartment alley, near the dumpster |
+| Wiring loom | School, beside the discarded computer desk |
+| Drive belt | Survivor camp, next to the supply crates |
+| Fuel filter | Gas station, outside the garage |
+
+With all four parts, use the diesel engine in the factory scrapyard to
+repair it, then use the breaker on the right of the engine to turn on the
+streetlights, syringe machines and INFESTOR. Repair and activation are free.
+
 ## Syringe machines
 
 Approach a colored machine and press **F** (pad X) to buy its syringe with
@@ -123,6 +139,32 @@ Behavior checks (Godot 4.7):
 
 ```sh
 godot --headless --path . --fixed-fps 60 tests/syringe_machines.tscn
+```
+
+## Weapon Infestor
+
+The **INFESTOR** stands on the sand along the military bunker's left wall,
+slightly behind the supply crates. Press **F** (pad X) and spend
+**15,000 points** to double the current gun's
+damage and coat it in living purple tissue with pulsing veins. Bullets become
+laser beams with electronic shot sounds; launchers retain their explosive
+behavior with glowing plasma projectiles and purple energy blasts.
+
+The upgrade belongs to that carried weapon. Switching slots, reloading and
+refilling ammunition preserve it. Replacing/discarding the gun at a wall or
+the Mystery Box removes that gun's upgrade; acquiring it again starts normal.
+Both carried weapons may be improved, once each. Purchases are validated by
+the host; a delayed purchase invalidated by a changed inventory is refunded.
+
+```sh
+godot --headless --path . --fixed-fps 60 tests/weapon_upgrade.tscn
+```
+
+Network checks run two copies in separate terminals (localhost port 24741):
+
+```sh
+godot --headless --path . --max-fps 120 tests/weapon_upgrade_network.tscn -- --upgrade-host
+godot --headless --path . --max-fps 120 tests/weapon_upgrade_network.tscn -- --upgrade-client
 ```
 
 ## Project structure

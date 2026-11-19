@@ -1,0 +1,135 @@
+[gd_scene load_steps=11 format=3]
+
+[ext_resource type="Script" path="res://scripts/maps/power_annex_art.gd" id="1_art"]
+[ext_resource type="Texture2D" path="res://scenes/maps/fx/light_radial.tres" id="2_light"]
+[ext_resource type="Script" path="res://scripts/maps/generator_control.gd" id="3_control"]
+
+[sub_resource type="RectangleShape2D" id="Shape_back"]
+size = Vector2(180, 18)
+
+[sub_resource type="RectangleShape2D" id="Shape_engine"]
+size = Vector2(112, 28)
+
+[sub_resource type="RectangleShape2D" id="Shape_side"]
+size = Vector2(14, 78)
+
+[sub_resource type="RectangleShape2D" id="Shape_front"]
+size = Vector2(54, 10)
+
+[sub_resource type="CanvasItemMaterial" id="Material_indicator"]
+light_mode = 1
+
+[sub_resource type="Gradient" id="Exhaust_fade"]
+colors = PackedColorArray(0.40, 0.38, 0.34, 0.65, 0.33, 0.32, 0.31, 0)
+
+[sub_resource type="LabelSettings" id="Label_settings"]
+font_size = 12
+font_color = Color(0.72, 0.67, 0.5, 1)
+outline_size = 3
+outline_color = Color(0.1, 0.12, 0.11, 1)
+
+[node name="PowerAnnex" type="Node2D" groups=["power_annex"]]
+y_sort_enabled = true
+texture_filter = 1
+
+[node name="ConcreteBase" type="Node2D" parent="."]
+position = Vector2(0, -136)
+script = ExtResource("1_art")
+piece = 0
+
+[node name="CableRun" type="Node2D" parent="."]
+position = Vector2(40, 18)
+script = ExtResource("1_art")
+piece = 5
+
+[node name="UtilityWall" type="Node2D" parent="."]
+position = Vector2(0, -52)
+script = ExtResource("1_art")
+piece = 1
+
+[node name="Body" type="StaticBody2D" parent="UtilityWall"]
+
+[node name="Shape" type="CollisionShape2D" parent="UtilityWall/Body"]
+position = Vector2(0, -2)
+shape = SubResource("Shape_back")
+
+[node name="Nameplate" type="Label" parent="UtilityWall"]
+offset_left = -74.0
+offset_top = -51.0
+offset_right = -34.0
+offset_bottom = -33.0
+text = "PWR-01"
+label_settings = SubResource("Label_settings")
+
+[node name="EmergencyLight" type="PointLight2D" parent="UtilityWall"]
+position = Vector2(-22, -88)
+texture = ExtResource("2_light")
+texture_scale = 1.25
+color = Color(1, 0.79, 0.48, 1)
+energy = 0.65
+
+[node name="StatusLamp" type="Polygon2D" parent="UtilityWall"]
+material = SubResource("Material_indicator")
+polygon = PackedVector2Array(32, -24, 38, -24, 38, -18, 32, -18)
+color = Color(0.67, 0.19, 0.1, 1)
+
+[node name="DieselGenerator" type="Node2D" parent="."]
+position = Vector2(-22, -6)
+script = ExtResource("1_art")
+piece = 2
+
+[node name="Body" type="StaticBody2D" parent="DieselGenerator"]
+
+[node name="Shape" type="CollisionShape2D" parent="DieselGenerator/Body"]
+position = Vector2(-2, -12)
+shape = SubResource("Shape_engine")
+
+[node name="RightFence" type="Node2D" parent="."]
+position = Vector2(82, 10)
+script = ExtResource("1_art")
+piece = 3
+
+[node name="Body" type="StaticBody2D" parent="RightFence"]
+
+[node name="Shape" type="CollisionShape2D" parent="RightFence/Body"]
+position = Vector2(7, -23)
+shape = SubResource("Shape_side")
+
+[node name="BrokenFrontFence" type="Node2D" parent="."]
+position = Vector2(0, 34)
+script = ExtResource("1_art")
+piece = 4
+
+[node name="Body" type="StaticBody2D" parent="BrokenFrontFence"]
+
+[node name="Shape" type="CollisionShape2D" parent="BrokenFrontFence/Body"]
+position = Vector2(-63, 0)
+shape = SubResource("Shape_front")
+
+[node name="SwitchPoint" type="Marker2D" parent="."]
+position = Vector2(52, -22)
+script = ExtResource("3_control")
+breaker = true
+
+[node name="RepairPoint" type="Marker2D" parent="."]
+position = Vector2(-12, 13)
+script = ExtResource("3_control")
+
+[node name="ApproachPoint" type="Marker2D" parent="."]
+position = Vector2(32, 62)
+
+[node name="ExhaustPoint" type="Marker2D" parent="DieselGenerator"]
+position = Vector2(32, -86)
+
+[node name="Smoke" type="CPUParticles2D" parent="DieselGenerator/ExhaustPoint"]
+emitting = false
+amount = 7
+lifetime = 1.15
+direction = Vector2(-0.18, -1)
+spread = 12.0
+gravity = Vector2(-5, -8)
+initial_velocity_min = 18.0
+initial_velocity_max = 25.0
+scale_amount_min = 3.0
+scale_amount_max = 6.0
+color_ramp = SubResource("Exhaust_fade")
