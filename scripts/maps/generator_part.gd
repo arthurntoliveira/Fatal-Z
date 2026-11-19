@@ -63,7 +63,7 @@ func interact_radius() -> float:
 func interact_prompt() -> Dictionary:
 	if not visible or not NetGame.instance or part in NetGame.instance.power.collected:
 		return {}
-	return {"text": "TAKE %s / GENERATOR PART" % CityPower.PART_NAMES[part]}
+	return {"text": "TAKE THE %s  ·  GENERATOR PART" % CityPower.PART_NAMES[part]}
 
 
 func interact(actor: Player) -> void:

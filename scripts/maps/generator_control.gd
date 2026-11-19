@@ -21,11 +21,11 @@ func interact_prompt() -> Dictionary:
 		return {}
 	var grid := hub.power
 	if breaker:
-		return {"text": "SWITCH ON CITY POWER"} if grid.stage == CityPower.Stage.REPAIRED else {}
+		return {"text": "THROW THE BREAKER"} if grid.stage == CityPower.Stage.REPAIRED else {}
 	if grid.stage != CityPower.Stage.BROKEN:
 		return {}
 	if grid.collected.size() == CityPower.PART_NAMES.size():
-		return {"text": "INSTALL PARTS / REPAIR GENERATOR"}
+		return {"text": "INSTALL THE PARTS  ·  REPAIR THE GENERATOR"}
 	return {"text": grid.objective(), "info": true}
 
 

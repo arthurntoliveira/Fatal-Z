@@ -62,8 +62,10 @@ func _build_dispenser(data: Dictionary) -> void:
 	var unshaded := CanvasItemMaterial.new()
 	unshaded.light_mode = CanvasItemMaterial.LIGHT_MODE_UNSHADED
 	_badge.material = unshaded
+	# Name and price, for laying out the map in the editor only: in the game
+	# the prompt at the bottom of the screen says both.
 	_title = _make_label(String(data.name), 14, Vector2(-100, -91), data.color)
-	_price = _make_label("SYRINGE  /  %d" % int(data.price), 12, Vector2(-100, -76), Color(0.91, 0.86, 0.74))
+	_price = _make_label("SYRINGE  ·  %d" % int(data.price), 12, Vector2(-100, -76), Color(0.91, 0.86, 0.74))
 
 
 func _make_label(text: String, font_size: int, at: Vector2, color: Color) -> Label:
@@ -147,10 +149,6 @@ func _process(delta: float) -> void:
 	_badge.position.y = -52.0 + roundf(sin(_t * 2.2) * 1.5)
 	_badge.self_modulate = Color.WHITE.lerp(glow_color.lightened(0.6), 0.25 + 0.25 * sin(_t * 3.1) + _flash * 0.5)
 	_panel.queue_redraw()
-	var player := NetGame.instance.local_player if NetGame.instance else null
-	var near := is_instance_valid(player) and player.global_position.distance_to(interact_point()) < 150.0
-	_title.visible = near
-	_price.visible = near
 
 
 func interact_point() -> Vector2:
@@ -169,8 +167,8 @@ func interact_prompt() -> Dictionary:
 	if NetGame.instance.power.stage != CityPower.Stage.ONLINE:
 		return CityPower.LOCKED_PROMPT
 	if player.has_perk(data.id):
-		return {"text": "%s / ALREADY ACTIVE" % data.name, "price": 0, "info": true}
-	return {"text": "SYRINGE: %s\n%s" % [data.name, data.about], "price": int(data.price)}
+		return {"text": "%s  ·  ALREADY ACTIVE" % data.name, "price": 0, "info": true}
+	return {"text": "%s SYRINGE  ·  %s" % [data.name, data.about], "price": int(data.price)}
 
 
 ## The host validates distance, state, inventory and points before charging.
@@ -202,7 +200,8 @@ func _dispense() -> void:
 	WeaponFX.flash_light(global_position + Vector2(0, -32), 1.4, 1.2, glow_color, 0.4)
 	if _badge:
 		_badge.scale = Vector2.ONE * 1.15
-		create_tween().tween_property(_badge, "scale", Vector2.ONE * 0.8, 0.35) 			.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		create_tween().tween_property(_badge, "scale", Vector2.ONE * 0.8, 0.35) \
+			.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -232,5 +231,4 @@ func set_powered(on: bool) -> void:
 	$FloorHalo.enabled = on
 	if _panel:
 		_badge.visible = on
-		_price.text = "SYRINGE  /  %d" % int(syringe_data().price) if on else "NO POWER"
 		_panel.queue_redraw()

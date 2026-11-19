@@ -7,7 +7,7 @@ extends CanvasLayer
 ##   zombies left, the health bar with a beating pixel heart (Pulse), the
 ##   points (the money: "+N" when earned, "-N" when spent) and the
 ##   score.
-## - Below the score: dash availability, cooldown seconds and a recharge bar.
+## - Below the score: the slide recharge (seconds and a bar), only while it recharges.
 ## - Bottom center: what F does right now (buy a wall weapon, roll the box,
 ##   take a gun) with its price (gold when affordable, red when not), and the
 ##   timed power-ups running (INSTA-KILL, DOUBLE POINTS) with their seconds.
@@ -60,6 +60,8 @@ var _generator_goal: Label
 var _dash_box: VBoxContainer
 var _dash_label: Label
 var _dash_bar: Control
+## Seconds since the slide came back (SLIDE READY shows for a moment).
+var _dash_ready_t := INF
 var _perk_box: VBoxContainer
 var _perk_row: HBoxContainer
 var _inject_label: Label
@@ -221,10 +223,10 @@ func _build() -> void:
 	_dash_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_dash_box.visible = false
 	box.add_child(_dash_box)
-	_dash_label = _label(22, GOLD)
+	_dash_label = _label(19, GOLD)
 	_dash_box.add_child(_dash_label)
 	_dash_bar = Control.new()
-	_dash_bar.custom_minimum_size = Vector2(bar_width, 10)
+	_dash_bar.custom_minimum_size = Vector2(bar_width * 0.6, 6)
 	_dash_bar.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	_dash_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_dash_bar.draw.connect(_draw_dash)
@@ -472,21 +474,25 @@ func _on_round_ended(n: int) -> void:
 
 # --- Dash -------------------------------------------------------------------------
 
+## Only while the slide recharges (and a moment after, to say it is back).
 func _update_dash() -> void:
-	_dash_box.visible = is_instance_valid(_player) and _player.armed and not _over
-	if not _dash_box.visible:
+	var shown := is_instance_valid(_player) and _player.armed and not _over and _player.is_standing()
+	if not shown:
+		_dash_box.visible = false
 		return
-	if not _player.is_standing() or _player.is_injecting():
-		_dash_label.text = "DASH [SPACE]  UNAVAILABLE"
-		_dash_label.label_settings.font_color = BONE_DIM
-	elif _player.slide_cooldown_remaining > 0.0:
-		# Round up so the HUD never says 0.0 seconds before the dash is ready.
+	var delta := get_process_delta_time()
+	if _player.slide_cooldown_remaining > 0.0:
+		_dash_ready_t = 0.0
+		# Round up so the HUD never says 0.0 seconds before the slide is ready.
 		var seconds := ceilf(_player.slide_cooldown_remaining * 10.0) / 10.0
-		_dash_label.text = "DASH [SPACE]  %.1f s" % seconds
+		_dash_label.text = "SLIDE  %.1f s" % seconds
 		_dash_label.label_settings.font_color = RUST
+		_dash_box.visible = true
 	else:
-		_dash_label.text = "DASH [SPACE]  READY"
+		_dash_ready_t += delta
+		_dash_label.text = "SLIDE READY"
 		_dash_label.label_settings.font_color = GOLD
+		_dash_box.visible = _dash_ready_t < 0.8
 	_dash_bar.queue_redraw()
 
 
@@ -497,7 +503,7 @@ func _draw_dash() -> void:
 	if not _player.is_standing():
 		progress = 0.0
 	_dash_bar.draw_rect(Rect2(Vector2.ZERO, _dash_bar.size), INK)
-	var inner := Rect2(Vector2(2, 2), _dash_bar.size - Vector2(4, 4))
+	var inner := Rect2(Vector2(1, 1), _dash_bar.size - Vector2(2, 2))
 	_dash_bar.draw_rect(inner, Color(BONE_DIM, 0.3))
 	inner.size.x *= progress
 	_dash_bar.draw_rect(inner, _dash_label.label_settings.font_color)

@@ -7,7 +7,7 @@ signal changed
 enum Stage { BROKEN, REPAIRED, ONLINE }
 enum Part { FUSE, WIRING, BELT, FILTER }
 const PART_NAMES := ["FUSE", "WIRING LOOM", "DRIVE BELT", "FUEL FILTER"]
-const LOCKED_PROMPT := {"text": "NO POWER / RESTORE THE FACTORY GENERATOR", "info": true}
+const LOCKED_PROMPT := {"text": "NO POWER  ·  RESTORE THE FACTORY GENERATOR", "info": true}
 ## Power-on wave: how fast the power spreads from the generator (px/s), and
 ## how long each light or machine flickers before it stays on.
 const WAVE_SPEED := 1700.0
@@ -41,21 +41,21 @@ func collect(part: Part) -> void:
 	if not Net.is_host() or stage != Stage.BROKEN or part in collected:
 		return
 	collected.append(part)
-	_publish("%s FOUND  /  %d OF %d" % [PART_NAMES[part], collected.size(), PART_NAMES.size()])
+	_publish("%s FOUND  ·  %d OF %d" % [PART_NAMES[part], collected.size(), PART_NAMES.size()])
 
 
 func repair() -> void:
 	if not Net.is_host() or stage != Stage.BROKEN or collected.size() != PART_NAMES.size():
 		return
 	stage = Stage.REPAIRED
-	_publish("GENERATOR REPAIRED  /  USE THE BREAKER")
+	_publish("GENERATOR REPAIRED  ·  THROW THE BREAKER")
 
 
 func switch_on() -> void:
 	if not Net.is_host() or stage != Stage.REPAIRED:
 		return
 	stage = Stage.ONLINE
-	_publish("POWER ONLINE  /  SYRINGES AND INFESTOR READY")
+	_publish("THE POWER IS BACK ON")
 
 
 func _publish(message: String) -> void:

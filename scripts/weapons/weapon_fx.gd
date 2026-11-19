@@ -707,9 +707,11 @@ class LaserBeam extends Node2D:
 			var swing := sin(d * 0.22 - _age * 70.0) * w * 1.4 * minf(d / 10.0, 1.0)
 			coil.append(a + along * d + side * swing)
 		draw_polyline(coil, Color(ALIEN_CORE, alpha * 0.55), 1.0)
-		# Glowing ends.
-		draw_circle(a, w * 1.6, Color(ALIEN_COLOR, alpha * 0.5))
-		draw_circle(b, w * 2.0 * (1.0 + k), Color(ALIEN_CORE, alpha * 0.6))
+		# Glowing ends, on the pixel grid like the other effects.
+		var start := roundf(w * 1.6)
+		var end := roundf(w * 2.0 * (1.0 + k))
+		draw_rect(Rect2(PixelArt.snap(a) - Vector2.ONE * start, Vector2.ONE * start * 2.0), Color(ALIEN_COLOR, alpha * 0.4))
+		draw_rect(Rect2(PixelArt.snap(b) - Vector2.ONE * end, Vector2.ONE * end * 2.0), Color(ALIEN_CORE, alpha * 0.5))
 
 ## Bright streak that travels from a to b.
 class Tracer extends Node2D:

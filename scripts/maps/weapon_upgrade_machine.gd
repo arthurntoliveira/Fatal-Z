@@ -20,7 +20,10 @@ var _boot := INF
 
 
 func _ready() -> void:
-	_caption.text = "INFESTOR\n%d / 2X DAMAGE" % Upgrade.PRICE
+	# Name and price, for laying out the map in the editor only: in the game
+	# the prompt at the bottom of the screen says both.
+	_caption.text = "INFESTOR\n%d" % Upgrade.PRICE
+	_caption.visible = Engine.is_editor_hint()
 	add_to_group(&"weapon_upgrade_machines", true)
 	if not Engine.is_editor_hint():
 		add_to_group(&"interactables")
@@ -37,7 +40,6 @@ func set_powered(on: bool) -> void:
 	_powered = on
 	_glow.enabled = on
 	_preview.visible = on
-	_caption.text = "INFESTOR\n%d / 2X DAMAGE" % Upgrade.PRICE if on else "INFESTOR\nNO POWER"
 	queue_redraw()
 
 
@@ -57,8 +59,6 @@ func _process(delta: float) -> void:
 	_preview.position = Vector2(0, -70 + roundf(sin(_time * 1.7) * 2.0))
 	_preview.self_modulate = Color.WHITE.lerp(Upgrade.CORE, _flash * 0.8)
 	var actor := NetGame.instance.local_player if NetGame.instance else null
-	_caption.visible = Engine.is_editor_hint() or (is_instance_valid(actor) \
-		and actor.global_position.distance_to(interact_point()) < 155.0)
 	if is_instance_valid(actor):
 		var holder := actor.aim_pivot as WeaponHolder
 		if holder and holder.index != _preview_weapon:
@@ -94,8 +94,8 @@ func interact_prompt() -> Dictionary:
 	if holder == null or holder.slots.is_empty():
 		return {}
 	if holder.is_alien_upgraded():
-		return {"text": "INFESTOR / WEAPON ALREADY UPGRADED", "info": true, "price": 0}
-	return {"text": "INFEST CURRENT WEAPON\n2X DAMAGE / LIVING LASER WEAPON\nLOST WHEN THIS GUN IS DISCARDED", "price": Upgrade.PRICE}
+		return {"text": "INFESTOR  ·  THIS GUN IS ALREADY INFESTED", "info": true, "price": 0}
+	return {"text": "INFEST %s  ·  2X DAMAGE" % String(holder.data.name).to_upper(), "price": Upgrade.PRICE}
 
 
 func interact(actor: Player, weapon_context := Vector2i(-1, -1)) -> void:

@@ -72,7 +72,7 @@ Open the project in Godot and press F5. The game starts at the name screen on th
 |---|---|
 | Move | WASD / arrows / left stick |
 | Aim | Mouse (hold right button to zoom in) |
-| Slide (5-second cooldown; timer and recharge bar below the score) | Space / pad A |
+| Slide (5-second cooldown, shown below the score while it recharges) | Space / pad A |
 | Shoot | Left mouse button |
 | Rifle butt (melee) | V / pad B |
 | Reload | R |
@@ -117,7 +117,7 @@ streetlights, syringe machines and INFESTOR. Repair and activation are free.
 
 Approach a colored machine and press **F** (pad X) to buy its syringe with
 points. The character raises the syringe and applies it for 1.6 seconds;
-shooting, reloading, buying and dashing are unavailable during application,
+shooting, reloading, buying and sliding are unavailable during application,
 and walking is slower. The buff activates when the animation finishes.
 Purchased syringes appear as colored badges at the bottom left. Each can be
 owned once; all are lost when going down or dying and can then be bought again.
@@ -129,7 +129,7 @@ owned once; all are lost when going down or dying and can then be bought again.
 | DOUBLE DOSE | School court / yellow | 10000 | Double bullet damage, 33% higher fire rate |
 | ENDURANCE | Residential porch / green | 6000 | 25% faster movement |
 | RECOVERY | Hospital / white | 5000 | Half regeneration delay, faster healing, half teammate revive time |
-| REFLEX | Military checkpoint / purple | 7000 | Dash cooldown reduced from 5 to 2 seconds |
+| REFLEX | Military checkpoint / purple | 7000 | Slide cooldown cut from 5 to 2 seconds |
 
 Effects and prices are in `scripts/game/perks.gd`. A machine's `perk_id`
 overrides the existing map spot assignment. Multiplayer purchases and

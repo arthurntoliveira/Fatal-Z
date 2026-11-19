@@ -103,7 +103,8 @@ func _build() -> void:
 		return _shape(v, 1.4))
 	_streams[&"power_on"] = _render(2.4, func(t: float, s: Dictionary) -> float:
 		# The breaker clunks, the diesel coughs a few times and catches.
-		var clunk := sin(TAU * _sweep(t, 130.0, 40.0, 16.0)) * exp(-t * 14.0) * 1.2 			+ _lowpass(s, _noise(s), 0.3, "c") * exp(-t * 40.0) * 0.8
+		var clunk := sin(TAU * _sweep(t, 130.0, 40.0, 16.0)) * exp(-t * 14.0) * 1.2 \
+			+ _lowpass(s, _noise(s), 0.3, "c") * exp(-t * 40.0) * 0.8
 		var motor := 0.0
 		if t > 0.3:
 			var mt := t - 0.3

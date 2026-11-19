@@ -25,6 +25,12 @@ const BONE := Color("c3b999")
 const YELLOW := Color("b39a55")
 
 const LAMP_COLORS := [Color("ad3525"), Color("ebbe4f"), Color("8cdd7d")]
+## 3x5 stencil letters for the plate.
+const STENCIL := {
+	"2": ["XXX", "..X", "XXX", "X..", "XXX"],
+	"0": ["XXX", "X.X", "X.X", "X.X", "XXX"],
+	"V": ["X.X", "X.X", "X.X", "X.X", ".X."],
+}
 
 var _online := false
 var _stage := CityPower.Stage.BROKEN
@@ -219,6 +225,15 @@ func _backboard() -> void:
 	_rect(-20, -45, 18, 2, Color("a79d79"))
 	_rect(-38, -26, 20, 9, INK)
 	_rect(-37, -25, 18, 7, BONE.darkened(0.25))
+	# Stenciled voltage, worn at the edges.
+	var x := -36
+	for ch in "220V":
+		var rows: Array = STENCIL[ch]
+		for gy in 5:
+			for gx in 3:
+				if rows[gy][gx] == "X" and posmod(gx + gy + x, 7) != 3:
+					_rect(x + gx, -24 + gy, 1, 1, Color("3d3a33"))
+		x += 4
 
 
 func _engine() -> void:

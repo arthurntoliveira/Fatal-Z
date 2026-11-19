@@ -135,7 +135,8 @@ func _power_on_fx(annex: Node2D) -> void:
 	if switch:
 		WeaponFX.sparks(switch.global_position + Vector2(0, -20), Vector2.UP, 10, 130.0, 0.35)
 	var hub := NetGame.instance
-	if hub and is_instance_valid(hub.local_player) 			and hub.local_player.global_position.distance_to(at) < 500.0:
+	if hub and is_instance_valid(hub.local_player) \
+			and hub.local_player.global_position.distance_to(at) < 500.0:
 		get_tree().call_group(&"player_camera", &"add_trauma", 0.25)
 
 

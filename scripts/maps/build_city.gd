@@ -25,6 +25,7 @@ const AmbientLightScript := preload("res://scripts/maps/ambient_light.gd")
 const PerkSpotScript := preload("res://scripts/maps/perk_spot.gd")
 const BoxSpawnScript := preload("res://scripts/maps/mystery_box_spawn.gd")
 const HospitalSignScript := preload("res://scripts/maps/hospital_sign.gd")
+const HelipadScript := preload("res://scripts/maps/helipad.gd")
 const PowerAnnexScene := preload("res://scenes/maps/poi/power_annex.tscn")
 const GeneratorPartsScene := preload("res://scenes/maps/poi/generator_parts.tscn")
 const WeaponUpgradeScene := preload("res://scenes/maps/poi/weapon_upgrade_machine.tscn")
@@ -1572,45 +1573,16 @@ func _red_cross(building: Sprite2D, at_tiles: Vector2) -> void:
 	_own(building, sign)
 
 
-## Helipad drawn on the ground (circle + "H").
+## Weathered helipad painted on the ground (helipad.gd), radius in tiles.
 func _helipad(center_tiles: Vector2, radius_tiles: float) -> void:
-	var holder := Node2D.new()
-	holder.name = _unique(decals, "Helipad")
-	holder.position = center_tiles * T
-	_own(decals, holder)
-	var r := radius_tiles * T
-	var pad := Polygon2D.new()
-	pad.name = "Pad"
-	var pts := PackedVector2Array()
-	for i in 40:
-		pts.append(Vector2.from_angle(TAU * i / 40.0) * r * Vector2(1, 0.62))
-	pad.polygon = pts
-	pad.color = Color(0.42, 0.43, 0.45, 0.9)
-	_own(holder, pad)
-	var ring := Line2D.new()
-	ring.name = "Ring"
-	var rp := PackedVector2Array()
-	for i in 40:
-		rp.append(Vector2.from_angle(TAU * i / 40.0) * (r - 10) * Vector2(1, 0.62))
-	ring.points = rp
-	ring.closed = true
-	ring.width = 5.0
-	ring.default_color = Color(0.85, 0.78, 0.3, 0.85)
-	_own(holder, ring)
-	var hcol := Color(0.9, 0.9, 0.86, 0.9)
-	var h := r * 0.32
-	for part in [[Vector2(-h, -h * 0.7), Vector2(h * 0.35, h * 1.4)],
-			[Vector2(h * 0.65, -h * 0.7), Vector2(h * 0.35, h * 1.4)],
-			[Vector2(-h * 0.65, -h * 0.12), Vector2(h * 1.3, h * 0.24)]]:
-		var poly := Polygon2D.new()
-		poly.name = _unique(holder, "H")
-		poly.polygon = _rect_poly(part[0], part[1])
-		poly.color = hcol
-		_own(holder, poly)
-
-
-func _rect_poly(pos: Vector2, size: Vector2) -> PackedVector2Array:
-	return PackedVector2Array([pos, pos + Vector2(size.x, 0), pos + size, pos + Vector2(0, size.y)])
+	var pad := Node2D.new()
+	pad.name = _unique(decals, "Helipad")
+	pad.position = center_tiles * T
+	pad.set_script(HelipadScript)
+	# Art pixels are 2 world px; the map is seen at a slant (0.62 high).
+	var r := roundf(radius_tiles * T / 2.0)
+	pad.set(&"radius", Vector2(r, roundf(r * 0.62)))
+	_own(decals, pad)
 
 
 func _district_camp() -> void:

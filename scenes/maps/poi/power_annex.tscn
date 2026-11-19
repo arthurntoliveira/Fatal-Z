@@ -1,4 +1,4 @@
-[gd_scene load_steps=11 format=3]
+[gd_scene load_steps=10 format=3]
 
 [ext_resource type="Script" path="res://scripts/maps/power_annex_art.gd" id="1_art"]
 [ext_resource type="Texture2D" path="res://scenes/maps/fx/light_radial.tres" id="2_light"]
@@ -21,12 +21,6 @@ light_mode = 1
 
 [sub_resource type="Gradient" id="Exhaust_fade"]
 colors = PackedColorArray(0.40, 0.38, 0.34, 0.65, 0.33, 0.32, 0.31, 0)
-
-[sub_resource type="LabelSettings" id="Label_settings"]
-font_size = 12
-font_color = Color(0.72, 0.67, 0.5, 1)
-outline_size = 3
-outline_color = Color(0.1, 0.12, 0.11, 1)
 
 [node name="PowerAnnex" type="Node2D" groups=["power_annex"]]
 y_sort_enabled = true
@@ -52,14 +46,6 @@ piece = 1
 [node name="Shape" type="CollisionShape2D" parent="UtilityWall/Body"]
 position = Vector2(0, -2)
 shape = SubResource("Shape_back")
-
-[node name="Nameplate" type="Label" parent="UtilityWall"]
-offset_left = -74.0
-offset_top = -51.0
-offset_right = -34.0
-offset_bottom = -33.0
-text = "PWR-01"
-label_settings = SubResource("Label_settings")
 
 [node name="EmergencyLight" type="PointLight2D" parent="UtilityWall"]
 position = Vector2(-22, -88)
