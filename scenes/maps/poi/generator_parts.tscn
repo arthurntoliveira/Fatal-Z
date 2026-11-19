@@ -1,0 +1,33 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/maps/generator_part.gd" id="1_part"]
+
+[sub_resource type="CanvasItemMaterial" id="Salvage"]
+light_mode = 1
+
+[node name="GeneratorParts" type="Node2D"]
+y_sort_enabled = true
+texture_filter = 1
+
+[node name="AlleyFuse" type="Node2D" parent="."]
+position = Vector2(1680, 1360)
+material = SubResource("Salvage")
+script = ExtResource("1_part")
+
+[node name="SchoolWiring" type="Node2D" parent="."]
+position = Vector2(4050, 1455)
+material = SubResource("Salvage")
+script = ExtResource("1_part")
+part = 1
+
+[node name="CampBelt" type="Node2D" parent="."]
+position = Vector2(3400, 3140)
+material = SubResource("Salvage")
+script = ExtResource("1_part")
+part = 2
+
+[node name="GarageFilter" type="Node2D" parent="."]
+position = Vector2(5470, 1298)
+material = SubResource("Salvage")
+script = ExtResource("1_part")
+part = 3

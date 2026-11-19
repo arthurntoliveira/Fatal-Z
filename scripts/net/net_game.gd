@@ -29,6 +29,7 @@ const PLAYER_SCENE := preload("res://scenes/player/player.tscn")
 const ZOMBIE_RATE := 20.0
 ## Floats per zombie in a snapshot.
 const ZSTRIDE := 20
+const AlienUpgrade := preload("res://scripts/weapons/alien_upgrade.gd")
 ## Where the players start, around the start point of the map.
 const START_OFFSETS := [Vector2(0, 0), Vector2(44, 6), Vector2(-44, 6), Vector2(0, 40)]
 
@@ -40,6 +41,7 @@ var local_player: Player
 ## Network id -> Zombie (host: every zombie; others: their copies).
 var zombies := {}
 var is_started := false
+var power := CityPower.new()
 var _began := false
 
 var _next_zid := 1
@@ -47,6 +49,8 @@ var _next_zid := 1
 var _asked := {}
 var _gone := {}
 var _loaded := {}
+var _upgrade_tickets := {}
+var _next_upgrade_ticket := 1
 var _snap_t := 0.0
 
 
@@ -61,6 +65,8 @@ func _exit_tree() -> void:
 
 
 func _ready() -> void:
+	power.name = "CityPower"
+	add_child(power)
 	multiplayer.peer_disconnected.connect(_on_peer_disconnected)
 
 
@@ -136,6 +142,9 @@ func can_revive() -> bool:
 
 
 func _on_peer_disconnected(id: int) -> void:
+	for ticket in _upgrade_tickets.keys():
+		if int(_upgrade_tickets[ticket].peer) == id:
+			_upgrade_tickets.erase(ticket)
 	var p := get_player(id)
 	players.erase(id)
 	_loaded.erase(id)
@@ -178,6 +187,7 @@ func _client_loaded() -> void:
 	if _began:
 		# Late (slow computer): the game already started without them.
 		_begin.rpc_id(id)
+		power.sync_state.rpc_id(id, power.stage, power.collected)
 		return
 	_check_all_loaded()
 
@@ -212,19 +222,29 @@ func _begin() -> void:
 func interact(thing: Node) -> void:
 	if not is_instance_valid(local_player):
 		return
+	var weapon_context := Vector2i(-1, -1)
+	if thing.is_in_group(&"weapon_upgrade_machines"):
+		var holder := local_player.aim_pivot as WeaponHolder
+		weapon_context = Vector2i(holder.index, holder.inventory_revision)
 	if Net.is_host():
-		thing.call(&"interact", local_player)
+		if thing.is_in_group(&"weapon_upgrade_machines"):
+			thing.call(&"interact", local_player, weapon_context)
+		else:
+			thing.call(&"interact", local_player)
 		return
-	_request_interact.rpc_id(1, get_tree().current_scene.get_path_to(thing))
+	_request_interact.rpc_id(1, get_tree().current_scene.get_path_to(thing), weapon_context)
 
 
 @rpc("any_peer", "call_remote", "reliable")
-func _request_interact(path: NodePath) -> void:
+func _request_interact(path: NodePath, weapon_context := Vector2i(-1, -1)) -> void:
 	var actor := get_player(multiplayer.get_remote_sender_id())
 	var thing := get_tree().current_scene.get_node_or_null(path)
 	if actor == null or thing == null or not thing.has_method(&"interact"):
 		return
-	thing.call(&"interact", actor)
+	if thing.is_in_group(&"weapon_upgrade_machines"):
+		thing.call(&"interact", actor, weapon_context)
+	else:
+		thing.call(&"interact", actor)
 
 
 ## Runs a method of player on the copy that owns it (give a gun, refill ammo,
@@ -247,6 +267,97 @@ func _owner_call(id: int, method: StringName, args: Array) -> void:
 	var p := get_player(id)
 	if p and p.is_local and method in OWNER_METHODS:
 		p.callv(method, args)
+
+
+## The host starts the purchased syringe animation on all copies. Inventory
+## and effects remain individual; the owner synchronizes changes reliably.
+func give_syringe(p: Player, id: String) -> void:
+	if not Net.is_host():
+		return
+	if online():
+		_give_syringe.rpc(p.peer_id, id)
+	else:
+		_give_syringe(p.peer_id, id)
+
+
+@rpc("authority", "call_local", "reliable")
+func _give_syringe(peer: int, id: String) -> void:
+	var p := get_player(peer)
+	if p:
+		p.inject_syringe(id)
+
+
+## Host purchases target a carried weapon, not whichever gun is held when a
+## delayed reply arrives. A discarded/replaced inventory causes a refund.
+func weapon_upgrade_pending(peer: int) -> bool:
+	for purchase in _upgrade_tickets.values():
+		if int(purchase.peer) == peer:
+			return true
+	return false
+
+
+func buy_weapon_upgrade(actor: Player, weapon_context := Vector2i(-1, -1)) -> bool:
+	if not Net.is_host() or power.stage != CityPower.Stage.ONLINE or weapon_upgrade_pending(actor.peer_id):
+		return false
+	var holder := actor.aim_pivot as WeaponHolder
+	var director := get_tree().get_first_node_in_group(&"round_director") as RoundDirector
+	if holder == null or director == null:
+		return false
+	var weapon := weapon_context.x if weapon_context.x >= 0 else holder.index
+	var inventory := weapon_context.y if weapon_context.y >= 0 else holder.inventory_revision
+	if not holder.has_weapon(weapon) or weapon in holder.upgraded_weapons \
+			or inventory != holder.inventory_revision:
+		return false
+	if not director.spend(AlienUpgrade.PRICE, actor.peer_id):
+		to_owner(actor, &"feedback", [&"ui_error"])
+		return false
+	if actor.is_local:
+		if not holder.apply_alien_upgrade(weapon, inventory):
+			director.refund(AlienUpgrade.PRICE, actor.peer_id)
+			return false
+		actor.feedback(&"alien_upgrade")
+		return true
+	var ticket := _next_upgrade_ticket
+	_next_upgrade_ticket += 1
+	_upgrade_tickets[ticket] = {"peer": actor.peer_id, "weapon": weapon, "inventory": inventory}
+	_offer_weapon_upgrade.rpc_id(actor.peer_id, ticket, weapon, inventory)
+	return true
+
+
+@rpc("authority", "call_remote", "reliable")
+func _offer_weapon_upgrade(ticket: int, weapon: int, inventory: int) -> void:
+	var holder := local_player.aim_pivot as WeaponHolder if is_instance_valid(local_player) else null
+	var applied := holder != null and local_player.is_standing() \
+		and local_player.controls_enabled and not local_player.is_injecting() \
+		and holder.apply_alien_upgrade(weapon, inventory)
+	if local_player:
+		local_player.feedback(&"alien_upgrade" if applied else &"ui_error")
+	_upgrade_reply.rpc_id(1, ticket, applied, holder.loadout_revision if holder else 0)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _upgrade_reply(ticket: int, applied: bool, revision: int) -> void:
+	_finish_weapon_upgrade(ticket, multiplayer.get_remote_sender_id(), applied, revision)
+
+
+func _finish_weapon_upgrade(ticket: int, peer: int, applied: bool, revision: int) -> void:
+	if not Net.is_host() or not _upgrade_tickets.has(ticket):
+		return
+	var purchase: Dictionary = _upgrade_tickets[ticket]
+	if int(purchase.peer) != peer:
+		return
+	_upgrade_tickets.erase(ticket)
+	if not applied:
+		var director := get_tree().get_first_node_in_group(&"round_director") as RoundDirector
+		if director:
+			director.refund(AlienUpgrade.PRICE, peer)
+		return
+	var actor := get_player(peer)
+	if actor:
+		var holder := actor.aim_pivot as WeaponHolder
+		if holder and holder.inventory_revision == int(purchase.inventory):
+			holder.apply_alien_upgrade(int(purchase.weapon), int(purchase.inventory))
+			holder.loadout_revision = maxi(holder.loadout_revision, revision)
 
 
 # --- Damage to players --------------------------------------------------------------------

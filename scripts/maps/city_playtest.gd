@@ -41,6 +41,8 @@ func _ready() -> void:
 	var hub := NetGame.new()
 	hub.name = "NetGame"
 	add_child(hub)
+	hub.power.changed.connect(_refresh_power.bind(hub.power))
+	_refresh_power(hub.power)
 	if world:
 		_spawn_players.call_deferred(hub, world)
 	_close_off(map.bounds)
@@ -69,6 +71,18 @@ func _ready() -> void:
 		ash.set_script(AshFallScript)
 		world.add_child(ash)
 	_fade_in()
+
+
+func _refresh_power(grid: CityPower) -> void:
+	var on := grid.stage == CityPower.Stage.ONLINE
+	get_tree().set_group(&"grid_lights", &"enabled", on)
+	get_tree().call_group(&"perk_spots", &"set_powered", on)
+	get_tree().call_group(&"weapon_upgrade_machines", &"set_powered", on)
+	for part in get_tree().get_nodes_in_group(&"generator_parts"):
+		part.visible = part.part not in grid.collected
+	for annex in get_tree().get_nodes_in_group(&"power_annex"):
+		annex.get_node("UtilityWall").set_power_stage(grid.stage)
+		annex.get_node("DieselGenerator/ExhaustPoint/Smoke").emitting = on
 
 
 func _spawn_players(hub: NetGame, world: Node) -> void:

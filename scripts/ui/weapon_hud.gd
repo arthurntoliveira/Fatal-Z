@@ -6,6 +6,7 @@ extends CanvasLayer
 const BONE := Color(0.91, 0.86, 0.74)
 const BONE_DIM := Color(0.58, 0.55, 0.49)
 const RUST := Color(0.86, 0.47, 0.18)
+const AlienUpgrade := preload("res://scripts/weapons/alien_upgrade.gd")
 
 @export var holder_path: NodePath = ^"../AimPivot"
 
@@ -97,6 +98,7 @@ func _on_weapon_changed(data: Dictionary) -> void:
 	atlas.atlas = data.texture
 	atlas.region = Rect2(data.used)
 	_icon.texture = atlas
+	_icon.material = AlienUpgrade.material() if bool(data.get("alien", false)) else null
 	# Whole-number zoom, so every art pixel is the same size on screen.
 	var used: Vector2 = Rect2(data.used).size
 	var zoom := maxf(1.0, minf(floorf(192.0 / used.x), floorf(64.0 / used.y)))
@@ -104,6 +106,7 @@ func _on_weapon_changed(data: Dictionary) -> void:
 	_icon.size = used * zoom
 	_icon.pivot_offset = used * zoom / 2.0
 	_name.text = String(data.name).to_upper()
+	_name.label_settings.font_color = AlienUpgrade.COLOR if bool(data.get("alien", false)) else BONE
 	var h := get_node_or_null(holder_path)
 	var count: int = h.slots.size() if h else 1
 	var at: int = h.slot + 1 if h else 1

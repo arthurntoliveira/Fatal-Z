@@ -667,15 +667,13 @@ func _on_player_left(id: int) -> void:
 	team_points_changed.emit()
 
 
-## Perks that change the player (Perks params, read through Game).
+## Player effects are recalculated from the player's own syringe inventory.
 func _apply_player_perks() -> void:
 	if _hub == null or not is_instance_valid(_hub.local_player):
 		return
 	var p := _hub.local_player
-	p.max_health = Game.perk_param("thick_skin", "max_health", p.max_health)
+	p.refresh_perks()
 	p.health = p.max_health
-	p.regen_delay = Game.perk_param("adrenaline", "regen_delay", p.regen_delay)
-	p.regen_rate = Game.perk_param("adrenaline", "regen_rate", p.regen_rate)
 
 
 ## The first games teach the basics with a few notices (on each copy).

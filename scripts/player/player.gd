@@ -8,11 +8,9 @@ extends CharacterBody2D
 ## gun pivot (AimPivot) rotates 360° toward it. The aim line starts at the
 ## Muzzle; the camera leans toward the aim (see player_camera.gd).
 ##
-## Slide (as in the prototype, without charges/cooldown): launches in the input
-## direction, starts fast and loses speed until the player is running again.
-## It can be chained in the middle of another slide: changes direction and
-## speeds up. While sliding the body faces the slide direction. Effects live in
-## slide_fx.gd.
+## Slide: launches in the input direction, starts fast and loses speed until
+## the player is running again. Each use starts a five-second cooldown.
+## While sliding the body faces the slide direction. Effects live in slide_fx.gd.
 ##
 ## Controls: WASD or arrows; mouse to aim; Space to slide.
 ##
@@ -34,6 +32,7 @@ signal died
 signal downed
 signal revived
 signal state_changed(old: int, new: int)
+signal perks_changed
 
 enum State { MOVE, SLIDE, DEAD, DOWNED }
 
@@ -67,10 +66,10 @@ const NET_RATE := 30.0
 ## Prototype values multiplied by 1.6 (running speed here is 240 versus 150
 ## there), so the slide has the same duration and feel.
 @export_group("Slide")
+## Seconds between slide activations, counted from the start of each slide.
+@export_range(0.1, 60.0, 0.1, "or_greater") var slide_cooldown: float = 5.0
 ## Initial slide speed.
 @export var slide_speed: float = 528.0
-## Extra speed when chaining one slide into another.
-@export var slide_chain_bonus: float = 80.0
 @export var slide_max_speed: float = 736.0
 ## Deceleration while sliding.
 @export var slide_friction: float = 832.0
@@ -105,6 +104,8 @@ var _base_shape_size := Vector2.ZERO
 var _hand_base := Vector2.ZERO ## hand position when aiming sideways
 var _hand_side := 1.0 ## shoulder used when aiming up (1 right, -1 left)
 var _slide_direction := Vector2.ZERO
+## Read by the HUD; only the local player's physics tick advances the cooldown.
+var slide_cooldown_remaining := 0.0
 var _since_slide := INF ## time since the last slide ended
 var _squash := Vector2.ONE ## sprite squash & stretch (start/stop)
 var _squash_tween: Tween
@@ -129,10 +130,22 @@ var _net_vel := Vector2.ZERO
 var _net_age := 0.0
 var _net_synced := false
 var _tag: Label
+## Each player owns their own syringes, including in multiplayer.
+var perks: Array[String] = []
+var pending_perk := ""
+var injection_remaining := 0.0
+var _perk_base := {}
+var _syringe_fx: SyringeFX
 
 
 func _ready() -> void:
 	add_to_group(&"player")
+	_perk_base = {"max_health": max_health, "max_speed": max_speed,
+		"regen_delay": regen_delay, "regen_rate": regen_rate, "slide_cooldown": slide_cooldown}
+	_syringe_fx = SyringeFX.new()
+	_syringe_fx.name = "SyringeFX"
+	_syringe_fx.visible = false
+	add_child(_syringe_fx)
 	health = max_health
 	sprite.sprite_frames.set_animation_loop(&"death", false)
 	_base_shape_size = (shape.shape as RectangleShape2D).size
@@ -162,9 +175,11 @@ func _ready() -> void:
 
 
 func _physics_process(delta: float) -> void:
+	_update_injection(delta)
 	if not is_local:
 		_puppet_physics(delta)
 		return
+	slide_cooldown_remaining = maxf(slide_cooldown_remaining - delta, 0.0)
 	_update_health(delta)
 	_send_state(delta)
 	if state == State.DEAD:
@@ -174,7 +189,7 @@ func _physics_process(delta: float) -> void:
 	var input := Vector2.ZERO
 	if controls_enabled:
 		input = Input.get_vector(&"move_left", &"move_right", &"move_up", &"move_down")
-	var wants_slide := controls_enabled and state != State.DOWNED \
+	var wants_slide := can_slide() \
 		and Input.is_action_just_pressed(&"slide") and input != Vector2.ZERO
 
 	match state:
@@ -191,11 +206,7 @@ func _physics_process(delta: float) -> void:
 			else:
 				_move_state(input, delta)
 		State.SLIDE:
-			# Chaining: a new slide during another one changes direction and speeds up.
-			if wants_slide:
-				_start_slide(input)
-			else:
-				_slide_state(delta)
+			_slide_state(delta)
 
 	move_and_slide()
 	_update_aim()
@@ -213,22 +224,28 @@ func _process(_delta: float) -> void:
 
 func _move_state(input: Vector2, delta: float) -> void:
 	if input != Vector2.ZERO:
-		velocity = velocity.move_toward(input * max_speed * _slow, acceleration * delta)
+		var injecting_speed := 0.45 if is_injecting() else 1.0
+		velocity = velocity.move_toward(input * max_speed * _slow * injecting_speed, acceleration * delta)
 	else:
 		velocity = velocity.move_toward(Vector2.ZERO, friction * delta)
 
 
+func can_slide() -> bool:
+	return is_local and controls_enabled and state == State.MOVE \
+		and not is_injecting() and slide_cooldown_remaining <= 0.0
+
+
 func _start_slide(direction: Vector2) -> void:
-	var chained := state == State.SLIDE
+	if not can_slide() or direction == Vector2.ZERO:
+		return
+	slide_cooldown_remaining = slide_cooldown
 	_iframes = maxf(_iframes, slide_iframes)
 	_slide_direction = direction
 	state = State.SLIDE
 	var start_speed := maxf(slide_speed, velocity.length())
-	if chained:
-		start_speed += slide_chain_bonus
 	velocity = _slide_direction * minf(start_speed, slide_max_speed)
-	slide_fx.start(_slide_direction, chained)
-	Sfx.play(&"slide", -6.0, 1.15 if chained else 1.0)
+	slide_fx.start(_slide_direction, false)
+	Sfx.play(&"slide", -6.0, 1.0)
 	# Start: the body stretches horizontally and "sinks" a little.
 	_play_squash(Vector2(1.16, 0.86), 0.22)
 	get_tree().call_group(&"player_camera", &"add_trauma", 0.08)
@@ -322,6 +339,14 @@ func _update_animation(input: Vector2) -> void:
 		# Stretches along the slide, breathes slightly with the squash.
 		var stretch := Vector2(1.35, 0.85) if state == State.SLIDE else Vector2.ONE
 		_shadow.scale = _shadow.scale.lerp(stretch * Vector2(_squash.x, 1.0), 0.3)
+	if is_injecting() and is_standing():
+		_face(aim_direction.x)
+		sprite.play(&"idle")
+		var progress := 1.0 - injection_remaining / Perks.INJECTION_TIME
+		var lean := sin(progress * PI)
+		sprite.rotation = lean * 0.08 * (1.0 if sprite.flip_h else -1.0)
+		sprite.scale *= Vector2(1.0 - lean * 0.04, 1.0 + lean * 0.03)
+		return
 	match state:
 		State.MOVE:
 			# Always faces where it is aiming.
@@ -414,6 +439,7 @@ func _hurt_fx(from_dir: Vector2) -> void:
 
 ## Down: crawls and can still shoot; a teammate can revive them.
 func _go_down() -> void:
+	clear_perks()
 	if state == State.SLIDE:
 		slide_fx.stop(_slide_direction)
 		camera.set(&"slide_zoom", 0.0)
@@ -447,7 +473,9 @@ func revive() -> void:
 func respawn(pos: Vector2) -> void:
 	if state != State.DEAD:
 		return
+	clear_perks()
 	_set_state(State.MOVE)
+	slide_cooldown_remaining = 0.0
 	global_position = pos
 	velocity = Vector2.ZERO
 	health = max_health
@@ -508,6 +536,116 @@ func add_stat(key: String, amount: float) -> void:
 		Game.stats[key] += amount
 
 
+# --- Syringes ------------------------------------------------------------------------
+
+func has_perk(id: String) -> bool:
+	return id in perks
+
+
+func perk_param(id: String, key: String, default: float) -> float:
+	return float(Perks.get_perk(id).params.get(key, default)) if has_perk(id) else default
+
+
+func is_injecting() -> bool:
+	return pending_perk != ""
+
+
+## Called on every copy by the host after a successful purchase.
+func inject_syringe(id: String) -> void:
+	if not is_standing() or is_injecting() or has_perk(id) or Perks.get_perk(id).is_empty():
+		return
+	if state == State.SLIDE:
+		_end_slide()
+	pending_perk = id
+	injection_remaining = Perks.INJECTION_TIME
+	var holder := aim_pivot as WeaponHolder
+	if holder:
+		holder._cancel_reload()
+	aim_pivot.visible = false
+	var aim_layer := get_node_or_null(^"AimLayer") as CanvasLayer
+	if aim_layer:
+		aim_layer.visible = false
+	_syringe_fx.pose(0.0, aim_direction.x, visual_scale, Perks.get_perk(id).color)
+	if is_local:
+		Sfx.play(&"reload", -6.0, 1.35)
+	perks_changed.emit()
+
+
+func _update_injection(delta: float) -> void:
+	if not is_injecting():
+		return
+	if not is_standing():
+		_cancel_injection()
+		return
+	injection_remaining = maxf(injection_remaining - delta, 0.0)
+	var id := pending_perk
+	_syringe_fx.pose(1.0 - injection_remaining / Perks.INJECTION_TIME,
+		aim_direction.x, visual_scale, Perks.get_perk(id).color)
+	if injection_remaining > 0.0:
+		return
+	if not has_perk(id):
+		perks.append(id)
+	_cancel_injection()
+	refresh_perks(true)
+	if is_local:
+		Sfx.play(&"heal", -4.0, 1.15)
+		if NetGame.online():
+			_net_perks.rpc(PackedStringArray(perks))
+	perks_changed.emit()
+
+
+func _cancel_injection() -> void:
+	pending_perk = ""
+	injection_remaining = 0.0
+	if _syringe_fx:
+		_syringe_fx.visible = false
+	if is_instance_valid(aim_pivot):
+		aim_pivot.visible = armed and not is_dead()
+	var aim_layer := get_node_or_null(^"AimLayer") as CanvasLayer
+	if aim_layer:
+		aim_layer.visible = armed and not is_dead()
+
+
+## Recalculate from original values so effects never stack with themselves.
+func refresh_perks(add_health := false) -> void:
+	if _perk_base.is_empty():
+		return
+	var old_health := max_health
+	var old_cooldown := slide_cooldown
+	max_health = perk_param("thick_skin", "max_health", float(_perk_base.max_health))
+	max_speed = float(_perk_base.max_speed) * perk_param("endurance", "speed_mult", 1.0)
+	regen_delay = float(_perk_base.regen_delay) * perk_param("adrenaline", "regen_delay_mult", 1.0)
+	regen_rate = perk_param("adrenaline", "regen_rate", float(_perk_base.regen_rate))
+	slide_cooldown = perk_param("reflex", "slide_cooldown", float(_perk_base.slide_cooldown))
+	if old_cooldown != slide_cooldown:
+		slide_cooldown_remaining = clampf(slide_cooldown_remaining / maxf(old_cooldown, 0.001), 0.0, 1.0) * slide_cooldown
+	health = minf(max_health, health + (maxf(max_health - old_health, 0.0) if add_health else 0.0))
+	if is_local:
+		Game.perks.assign(perks)
+		health_changed.emit(health, max_health)
+
+
+func clear_perks(sync := true) -> void:
+	_cancel_injection()
+	perks.clear()
+	refresh_perks()
+	perks_changed.emit()
+	if sync and is_local and NetGame.online():
+		_net_perks.rpc(PackedStringArray())
+
+
+@rpc("authority", "call_remote", "reliable")
+func _net_perks(ids: PackedStringArray) -> void:
+	perks.clear()
+	for id in ids:
+		if not Perks.get_perk(id).is_empty() and not has_perk(id):
+			perks.append(id)
+	if ids.is_empty():
+		_cancel_injection()
+	refresh_perks()
+	perks_changed.emit()
+
+
 # --- Reviving (teammates hold F next to a downed player) -------------------------
 
 func interact_point() -> Vector2:
@@ -521,7 +659,9 @@ func interact_radius() -> float:
 func interact_prompt() -> Dictionary:
 	if is_local or state != State.DOWNED:
 		return {}
-	return {"text": "REVIVE %s" % Net.player_name(peer_id), "price": 0, "hold": REVIVE_TIME}
+	var actor := NetGame.instance.local_player if NetGame.instance else null
+	var duration := REVIVE_TIME * (actor.perk_param("adrenaline", "revive_mult", 1.0) if actor else 1.0)
+	return {"text": "REVIVE %s" % Net.player_name(peer_id), "price": 0, "hold": duration}
 
 
 ## Host: actor finished reviving this player.
@@ -568,6 +708,7 @@ func _update_health(delta: float) -> void:
 
 
 func _die() -> void:
+	clear_perks()
 	if state == State.SLIDE:
 		slide_fx.stop(_slide_direction)
 		camera.set(&"slide_zoom", 0.0)
@@ -648,12 +789,16 @@ func _send_state(delta: float) -> void:
 	var holder := aim_pivot as WeaponHolder
 	_net_state.rpc(global_position, velocity, aim_direction.angle(), state, _slide_direction,
 		holder.index if holder else 0, holder.reloading if holder else false,
-		PackedInt32Array(holder.slots) if holder else PackedInt32Array(), health, max_health, bleed)
+		PackedInt32Array(holder.slots) if holder else PackedInt32Array(),
+		PackedInt32Array(holder.upgraded_weapons) if holder else PackedInt32Array(),
+		holder.loadout_revision if holder else 0, holder.inventory_revision if holder else 0,
+		health, max_health, bleed)
 
 
 @rpc("authority", "call_remote", "unreliable_ordered")
 func _net_state(pos: Vector2, vel: Vector2, aim: float, s: int, slide_dir: Vector2,
-		weapon: int, reloading: bool, slots: PackedInt32Array, hp: float, max_hp: float, bleed_left: float) -> void:
+		weapon: int, reloading: bool, slots: PackedInt32Array, upgrades: PackedInt32Array,
+		loadout_revision: int, inventory_revision: int, hp: float, max_hp: float, bleed_left: float) -> void:
 	_net_pos = pos
 	_net_vel = vel
 	_net_age = 0.0
@@ -667,7 +812,7 @@ func _net_state(pos: Vector2, vel: Vector2, aim: float, s: int, slide_dir: Vecto
 	bleed = bleed_left
 	var holder := aim_pivot as WeaponHolder
 	if holder:
-		holder.net_update(weapon, reloading, slots)
+		holder.net_update(weapon, reloading, slots, upgrades, loadout_revision, inventory_revision)
 	var new_state := s as State
 	if new_state != state:
 		var old := state
@@ -676,11 +821,13 @@ func _net_state(pos: Vector2, vel: Vector2, aim: float, s: int, slide_dir: Vecto
 			State.SLIDE:
 				slide_fx.start(_slide_direction, old == State.SLIDE)
 			State.DEAD:
+				clear_perks(false)
 				_show_dead()
 			State.DOWNED:
+				clear_perks(false)
 				sprite.play(&"knocked")
 			State.MOVE:
-				aim_pivot.visible = true
+				aim_pivot.visible = armed and not is_injecting()
 		if old == State.SLIDE:
 			slide_fx.stop(_slide_direction)
 

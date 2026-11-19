@@ -22,7 +22,7 @@ var map: MapData
 ## Stats of the current game (see reset_stats()); last_result after it ends.
 var stats := {}
 var last_result := {}
-## Perks the player holds in this game (perk machines will add them).
+## Mirror of the local player's syringe inventory (remote players own theirs).
 var perks: Array[String] = []
 
 var _finished := true
