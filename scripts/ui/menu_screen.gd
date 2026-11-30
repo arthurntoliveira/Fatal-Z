@@ -5,8 +5,8 @@ extends Control
 ## - Background: near-black, edges that pulse red with a heartbeat (dithered
 ##   shader), falling ash and a heart monitor trace (Pulse: a fixed heart
 ##   rate, purely visual).
-## - Header: title + subtitle on the left; the player (account) name and the
-##   best round on the right.
+## - Header: title + subtitle on the left; the player (account) name on the
+##   right. Best runs are shown per mode (solo, multiplayer) in the panels.
 ## - A list of rows (left) and a detail panel (right).
 ## - Controls: W/S or arrows choose a row, A/D or arrows change its value,
 ##   Enter / F accepts, Esc or right click goes back. Mouse: hover selects,
@@ -173,8 +173,7 @@ func _rebuild_rows() -> void:
 
 
 func _refresh() -> void:
-	var best := int(Save.data.lifetime.best_round)
-	_profile.text = String(Save.data.player_name).to_upper() + ("\nBEST ROUND  %d" % best if best > 0 else "")
+	_profile.text = String(Save.data.player_name).to_upper()
 	for i in _keys.size():
 		var on := i == row
 		var value := _row_value(i)
@@ -422,6 +421,13 @@ func _draw_ecg() -> void:
 
 
 ## 12345 -> "12,345".
+## A best run (Game.best_for / best_run) as one line: round and score.
+static func run_text(run: Dictionary) -> String:
+	if run.is_empty():
+		return "NONE YET"
+	return "ROUND %d   ·   SCORE %s" % [int(run.round), thousands(int(run.score))]
+
+
 static func thousands(n: int) -> String:
 	var s := str(absi(n))
 	var out := ""

@@ -11,8 +11,8 @@ A man is heading off on vacation when he has an accident. He falls into a coma. 
 ## How a game works
 
 1. **First launch** asks the hero's name: the player names the character (it is also the account name, shown in the top right corner of the menus and over the player in multiplayer).
-2. **Main menu:** SOLO, MULTIPLAYER, CREDITS, QUIT.
-3. **Solo:** pick the MAP and START. The panel shows the map and its record (best round and score).
+2. **Main menu:** SOLO, MULTIPLAYER, CREDITS, QUIT. SOLO and MULTIPLAYER each show the player's **best run** in that mode: the highest round reached and its score.
+3. **Solo:** pick the MAP and START. The panel shows the map and the solo best run on it.
 4. **The game.** The player wakes up at the hospital with 500 points and the Service Pistol; the rest of the city is closed off by barricades. Zombies come out of the dark doorways of the buildings in rounds that get harder and harder: more zombies, more health, faster, and new kinds as the rounds go by (leapers from round 3, spitters from round 5, tanks from round 7). Every 10th round PATIENT ZERO, the mini-boss, joins the horde; the round only ends when it falls, and it drops a Max Ammo. There are 10 seconds between rounds.
 5. **Points are the money:** 10 per hit and 60 to 250 per kill (by kind, 1500 for PATIENT ZERO). They buy:
    - **Wall weapons:** guns chalked on the building walls (walk up and press F). Buying one you already carry refills its ammo for half the price.
@@ -20,7 +20,7 @@ A man is heading off on vacation when he has an accident. He falls into a coma. 
    - **The Mystery Box** (950): it spins through the weapons and lands on a random one; press F to take it. A pillar of light shows where it is from afar; when it is off screen, a marker on the screen edge and a small arrow around the player point at it. After a few rolls a bear may come out instead: the points come back and the box moves to another open spot.
    The player carries two guns; taking a third one replaces the gun in the hands. Every gun has a magazine and a limited reserve of ammo. V (pad B) swings the rifle butt (it cuts a reload short): it hits the zombies right in front, knocks them back and staggers them (tanks and PATIENT ZERO only get pushed), and a few strikes kill a walker at any round (the damage grows with the zombie health).
 6. **Power-ups** drop from kills now and then (at most four a round): MAX AMMO, INSTA-KILL (30 s), DOUBLE POINTS (30 s) and NUKE (every zombie on the map dies, +400 points).
-7. **Game over** when the player dies: the round reached, the score and the stats of the game (kills, points earned, accuracy, barricades cleared, box rolls, mini-bosses killed, time), and NEW RECORD when it beat the best game on that map.
+7. **Game over** when the player dies: the round reached, the score and the stats of the game (kills, points earned, accuracy, barricades cleared, box rolls, mini-bosses killed, time), the best run of that mode on that map, and NEW BEST RUN when the game beat it.
 
 There is one difficulty, HARD, in solo and multiplayer. It multiplies the round numbers (`scripts/rounds/rounds.gd`), and its table is `scripts/game/difficulty.gd`:
 
@@ -28,7 +28,7 @@ There is one difficulty, HARD, in solo and multiplayer. It multiplies the round 
 |---|---|---|---|---|---|
 | ×1.3 | ×1.3 | ×1.25 | ×1.12 | 25% more often | ×1.5 |
 
-The **score** (records) is every point earned, times 1.5. Everything permanent (name, records, lifetime stats) is saved in `user://save.cfg`.
+The **score** is every point earned, times 1.5. **Best runs** are kept per mode (solo and multiplayer) and per map: a higher round wins, and on the same round the higher score. Everything permanent (name, best runs, lifetime stats) is saved in `user://save.cfg`.
 
 ### The map
 
@@ -53,7 +53,7 @@ Up to 4 players on the same network: a LAN, or a virtual LAN like Radmin VPN to 
 - **Joining:** open games show up in the MULTIPLAYER list by themselves (the host broadcasts on the network every second). If one does not, **JOIN BY IP** connects to the host's address.
 - The game is the same as solo, for the whole team: zombies go after the nearest player on their feet, and there are more of them the more players there are. **Points are each player's own** (kills and hits pay the player who shot; the Nuke pays everyone). Power-ups count for everyone (Max Ammo fills every player's guns). Only the player who rolled the Mystery Box can take its gun.
 - **Down, not out:** a player who loses all health goes down: they crawl and can still shoot. A teammate holds F next to them for 3 seconds to revive them (half health). After 30 seconds they bleed out and watch a teammate until the next round, when they come back with the starting pistol. The game is over when nobody is left standing.
-- Escape opens a menu but does not stop the game (resume or leave). If the host leaves, the game ends for everyone. Games cannot be joined once started. Records are for solo games; multiplayer games count in the lifetime stats.
+- Escape opens a menu but does not stop the game (resume or leave). If the host leaves, the game ends for everyone. Games cannot be joined once started. Multiplayer games have their own best runs, apart from solo: the round the team reached and the player's own score.
 - Network: ENet on UDP port 24680 (games are found on UDP 24681). The first time, Windows may ask to let Godot through the firewall: allow it on private networks.
 
 How it works: the host runs the game (the Round Director, the zombies, points, the Mystery Box, barricades, power-ups) and the other copies follow it. Each player runs their own character and gun: movement, aim and shots are local, so there is no input lag, and the hits are sent to the host. See `scripts/net/net.gd` (session, lobby, finding games) and `scripts/net/net_game.gd` (what is sent during a game).
@@ -205,8 +205,8 @@ Feedback while playing: zombies flash on every hit, damage numbers rise from the
 
 ### Autoloads
 
-- `Save` (`scripts/game/save_manager.gd`): permanent profile (name, last map, the record on each map, lifetime stats).
-- `Game` (`scripts/game/game.gd`): session: map of the next game, game stats, perks held, finishing a game once (records), scene changes.
+- `Save` (`scripts/game/save_manager.gd`): permanent profile (name, last map, the best run on each map in each mode, lifetime stats).
+- `Game` (`scripts/game/game.gd`): session: map of the next game, game stats, perks held, finishing a game once (best runs), scene changes.
 - `Net` (`scripts/net/net.gd`): multiplayer session: hosting and joining (ENet), the players, the lobby settings, finding games on the network.
 - `Cursor` (`scenes/ui/cursor.tscn`): animated crosshair and reload ring.
 - `WeaponFX` (`scripts/weapons/weapon_fx.gd`): muzzle flashes, tracers, casings, explosions and screen punch.

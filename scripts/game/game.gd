@@ -17,6 +17,10 @@ const CREDITS_SCENE := "res://scenes/ui/credits.tscn"
 const RUN_SCENE := "res://scenes/maps/city_playtest.tscn"
 const RESULTS_SCENE := "res://scenes/ui/results.tscn"
 
+## The modes that keep their own best runs (Save.data.best[mode]).
+const SOLO := "solo"
+const MULTIPLAYER := "multiplayer"
+
 ## Map of the next / current game.
 var map: MapData
 ## Stats of the current game (see reset_stats()); last_result after it ends.
@@ -83,9 +87,11 @@ func finish_game() -> Dictionary:
 	result["accuracy"] = accuracy(stats)
 	result["map"] = map.title
 	result["map_id"] = map.id
-	# Records are for solo games; multiplayer games count in the lifetime stats.
+	# Solo and multiplayer keep their own best runs. In multiplayer the round
+	# is the team's and the score this player's own.
 	result["multiplayer"] = Net.in_session()
-	result["new_best"] = false if Net.in_session() else _record_best(result)
+	result["mode"] = mode()
+	result["new_best"] = _record_best(result)
 	var life: Dictionary = Save.data.lifetime
 	life.games = int(life.games) + 1
 	life.kills = int(life.kills) + int(stats.kills)
@@ -97,19 +103,40 @@ func finish_game() -> Dictionary:
 	return result
 
 
-## Best game on a map ({} if none): {round, score, kills, time}.
-func best_for(map_id: String) -> Dictionary:
-	return Save.data.best.get(map_id, {})
+## The mode of the current game: MULTIPLAYER in a session, else SOLO.
+func mode() -> String:
+	return MULTIPLAYER if Net.in_session() else SOLO
 
 
-## A higher round wins; on the same round, the higher score.
+## Best run of a mode on a map ({} if none): {round, score, kills, time}.
+func best_for(game_mode: String, map_id: String) -> Dictionary:
+	var runs: Dictionary = Save.data.best.get(game_mode, {})
+	return runs.get(map_id, {})
+
+
+## Best run of a mode on any map ({} if none).
+func best_run(game_mode: String) -> Dictionary:
+	var top := {}
+	var runs: Dictionary = Save.data.best.get(game_mode, {})
+	for map_id in runs:
+		if beats(runs[map_id], top):
+			top = runs[map_id]
+	return top
+
+
+## A higher round wins; on the same round, the higher score. Anything beats
+## no run at all.
+static func beats(run: Dictionary, other: Dictionary) -> bool:
+	return other.is_empty() or int(run.round) > int(other.get("round", 0)) \
+		or (int(run.round) == int(other.get("round", 0)) and int(run.score) > int(other.get("score", 0)))
+
+
 func _record_best(result: Dictionary) -> bool:
-	var old := best_for(map.id)
-	var better: bool = old.is_empty() or int(result.round) > int(old.get("round", 0)) \
-		or (int(result.round) == int(old.get("round", 0)) and int(result.score) > int(old.get("score", 0)))
-	if not better:
+	if not beats(result, best_for(mode(), map.id)):
 		return false
-	Save.data.best[map.id] = {"round": int(result.round), "score": int(result.score),
+	if not Save.data.best.has(mode()):
+		Save.data.best[mode()] = {}
+	Save.data.best[mode()][map.id] = {"round": int(result.round), "score": int(result.score),
 		"kills": int(result.kills), "time": float(result.time)}
 	return true
 

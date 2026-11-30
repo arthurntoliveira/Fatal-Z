@@ -1,8 +1,8 @@
 extends MenuScreen
 ## Main menu: SOLO (the map, then the game), MULTIPLAYER (host or
 ## join a game on the local network, see Net), CREDITS, QUIT. The player name
-## sits in the top right corner (MenuScreen header); QUIT shows the lifetime
-## stats.
+## sits in the top right corner (MenuScreen header). SOLO and MULTIPLAYER show
+## the best run of their mode; QUIT shows the lifetime stats.
 
 const ITEMS := ["SOLO", "MULTIPLAYER", "CREDITS", "QUIT"]
 
@@ -60,10 +60,10 @@ func _refresh_detail() -> void:
 	match ITEMS[row]:
 		"SOLO":
 			detail_title.text = "SOLO"
-			detail_text.text = "Pick a map, then hold out against the horde for as many rounds as you can.\n\nBuy weapons off the walls, try your luck at the Mystery Box and clear the barricades to open the city: every 10 rounds, PATIENT ZERO rises.\n\nBEST ROUND  %d" % int(life.best_round)
+			detail_text.text = "Pick a map, then hold out against the horde for as many rounds as you can.\n\nBuy weapons off the walls, try your luck at the Mystery Box and clear the barricades to open the city: every 10 rounds, PATIENT ZERO rises.\n\nBEST RUN\n%s" % run_text(Game.best_run(Game.SOLO))
 		"MULTIPLAYER":
 			detail_title.text = "MULTIPLAYER"
-			detail_text.text = "Survive the night together: up to %d players on the same network (LAN, or Radmin VPN over the internet).\n\nHost a game or join one, then hold out side by side. Points are each player's own; hold F next to a fallen friend to revive them." % Net.MAX_PLAYERS
+			detail_text.text = "Survive the night together: up to %d players on the same network (LAN, or Radmin VPN over the internet).\n\nHost a game or join one, then hold out side by side. Points are each player's own; hold F next to a fallen friend to revive them.\n\nBEST RUN\n%s" % [Net.MAX_PLAYERS, run_text(Game.best_run(Game.MULTIPLAYER))]
 		"CREDITS":
 			detail_title.text = "CREDITS"
 			detail_text.text = "The people behind Fatal Z."

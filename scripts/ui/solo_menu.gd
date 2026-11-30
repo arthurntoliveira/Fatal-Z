@@ -1,5 +1,5 @@
 extends MenuScreen
-## Solo game setup: pick the MAP (A / D), see its record (best round and
+## Solo game setup: pick the MAP (A / D), see its solo best run (round and
 ## score), then START. The game has one difficulty (see Difficulty).
 ## The map picture is a prop of the city.
 
@@ -71,12 +71,5 @@ func _refresh_detail() -> void:
 		show_icon(load(Props.sheet_path(d[0])), d[1], Vector2(396, 90))
 		detail_icon.modulate = Color.WHITE
 	detail_title.text = m.title
-	detail_text.text = "%s\n%s\n\nRECORD\n%s" % [m.subtitle.to_upper(), m.description, _record(m)]
-
-
-## Best round and score on a map.
-func _record(m: MapData) -> String:
-	var b := Game.best_for(m.id)
-	if b.is_empty():
-		return "NONE YET"
-	return "ROUND %d   ·   SCORE %s" % [int(b.round), thousands(int(b.score))]
+	detail_text.text = "%s\n%s\n\nBEST RUN\n%s" % [m.subtitle.to_upper(), m.description,
+		run_text(Game.best_for(Game.SOLO, m.id))]

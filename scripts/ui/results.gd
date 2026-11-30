@@ -1,11 +1,12 @@
 extends MenuScreen
 ## Game over (Game.last_result): the round reached, the score and the stats
 ## of the game (kills, points earned, accuracy, barricades cleared, Mystery
-## Box rolls, mini-bosses killed, time), and NEW RECORD when it beat the best
-## game on that map. The record was already saved by Game.finish_game().
+## Box rolls, mini-bosses killed, time), the best run of the mode (solo or
+## multiplayer) on that map, and NEW BEST RUN when this game beat it. The run
+## was already saved by Game.finish_game().
 ##
 ## Multiplayer: the host takes everyone back to the lobby (or leaves); the
-## others wait for the host or leave. Records are for solo games.
+## others wait for the host or leave.
 
 const ITEMS := ["PLAY AGAIN", "SOLO", "MENU"]
 const ITEMS_HOST := ["BACK TO THE LOBBY", "LEAVE"]
@@ -37,7 +38,7 @@ func _setup() -> void:
 	add_child(unit)
 	if r.get("new_best", false):
 		var best := label(30, GOLD)
-		best.text = "NEW RECORD"
+		best.text = "NEW BEST RUN"
 		best.position = Vector2(66, 520)
 		add_child(best)
 	# The number slams in.
@@ -94,10 +95,8 @@ func _refresh_detail() -> void:
 	if r.is_empty():
 		return
 	detail_title.text = "SCORE  %s" % thousands(int(r.score))
-	var best := Game.best_for(String(r.map_id))
-	var record := "RECORD HERE  ROUND %d  ·  %s" % [int(best.get("round", 0)), thousands(int(best.get("score", 0)))]
-	if bool(r.get("multiplayer", false)):
-		record = "MULTIPLAYER GAME: RECORDS ARE FOR SOLO"
+	var mode := String(r.get("mode", Game.SOLO))
+	var record := "BEST %s RUN\n%s" % [mode.to_upper(), run_text(Game.best_for(mode, String(r.map_id)))]
 	detail_text.text = "TIME  %s\nKILLS  %d\nPOINTS EARNED  %s\nACCURACY  %d%%\nBARRICADES CLEARED  %d\nMYSTERY BOX ROLLS  %d\nPATIENT ZERO KILLED  %d\n\n%s" % [
 		clock(float(r.time)), int(r.kills), thousands(int(r.points_earned)), roundi(float(r.accuracy) * 100.0),
 		int(r.get("barricades", 0)), int(r.boxes), int(r.bosses), record]
