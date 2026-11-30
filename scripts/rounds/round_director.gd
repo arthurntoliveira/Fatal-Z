@@ -7,7 +7,7 @@ extends Node
 ##   players (in the open areas of the map), one every few seconds, a few at a
 ##   time (Rounds.max_alive()). They get tougher, faster and more varied every
 ##   round (Rounds). The last ones run at the players. Every 10th round a
-##   mini-boss (THE HEADLINER) joins the horde; the round only ends when it
+##   mini-boss (PATIENT ZERO) joins the horde; the round only ends when it
 ##   falls, and it drops a Max Ammo.
 ## - BREAK: a few seconds between rounds. Players who died come back.
 ## - OVER: nobody is left standing. Game.finish_game() records the game.
@@ -426,7 +426,7 @@ func _c_eyes(pos: Vector2, duration: float, big: bool, sound: float) -> void:
 func _spawn_boss() -> void:
 	if phase != Phase.ROUND or not _boss_pending:
 		return
-	announce("THE HEADLINER IS COMING", Color(0.74, 0.08, 0.06))
+	announce("PATIENT ZERO IS COMING", Color(0.74, 0.08, 0.06))
 	Sfx.play(&"boss_roar", 0.0, 1.0, 0.0)
 	spawner.spawn_boss("boss", _setup_boss)
 
@@ -444,7 +444,7 @@ func _setup_boss(z: Zombie, door: Dictionary) -> void:
 func _on_boss_down(z: Zombie) -> void:
 	for id in points:
 		_award_stat(id, "bosses", 1)
-	announce("THE HEADLINER FALLS", Color(1.0, 0.8, 0.4))
+	announce("PATIENT ZERO FALLS", Color(1.0, 0.8, 0.4))
 	drop_power_up("max_ammo", z.global_position, true)
 	if NetGame.online():
 		return

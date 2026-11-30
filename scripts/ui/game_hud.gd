@@ -266,7 +266,7 @@ func _build() -> void:
 	_boss_box.visible = false
 	root.add_child(_boss_box)
 	var boss_name := _label(40, BLOOD)
-	boss_name.text = "THE HEADLINER"
+	boss_name.text = "PATIENT ZERO"
 	boss_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_boss_box.add_child(boss_name)
 	_boss_bar = Control.new()
@@ -462,7 +462,7 @@ func _on_round_started(n: int) -> void:
 	_round = n
 	_between = false
 	if Rounds.is_boss_round(n):
-		_show_callout("ROUND %d" % n, BLOOD, "THE HEADLINER IS ON TONIGHT")
+		_show_callout("ROUND %d" % n, BLOOD, "PATIENT ZERO IS NEAR")
 	else:
 		_show_callout("ROUND %d" % n, BLOOD, "")
 
@@ -833,7 +833,7 @@ func _on_power_up(kind: String, _duration: float) -> void:
 
 func _on_boss_spawned(b: Zombie) -> void:
 	_boss = b
-	_show_callout("THE HEADLINER", BLOOD, "the show must go on")
+	_show_callout("PATIENT ZERO", BLOOD, "where it all began")
 
 
 func _on_game_over() -> void:

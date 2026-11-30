@@ -13,12 +13,12 @@ A man is on the road when his bus crashes. He falls into a coma. While he is out
 1. **First launch** asks the player's name (the account name, shown in the top right corner of the menus).
 2. **Main menu:** SOLO, MULTIPLAYER, CREDITS, QUIT.
 3. **Solo:** pick the MAP and the DIFFICULTY (EASY, MEDIUM or HARD). The panel shows the map and its records at every difficulty (best round and score).
-4. **The game.** The player wakes up at the hospital with 500 points and the Service Pistol; the rest of the city is closed off by barricades. Zombies come out of the dark doorways of the buildings in rounds that get harder and harder: more zombies, more health, faster, and new kinds as the rounds go by (leapers from round 3, spitters from round 5, tanks from round 7). Every 10th round THE HEADLINER, the mini-boss, joins the horde; the round only ends when it falls, and it drops a Max Ammo. There are 10 seconds between rounds.
-5. **Points are the money:** 10 per hit and 60 to 250 per kill (by kind, 1500 for THE HEADLINER). They buy:
+4. **The game.** The player wakes up at the hospital with 500 points and the Service Pistol; the rest of the city is closed off by barricades. Zombies come out of the dark doorways of the buildings in rounds that get harder and harder: more zombies, more health, faster, and new kinds as the rounds go by (leapers from round 3, spitters from round 5, tanks from round 7). Every 10th round PATIENT ZERO, the mini-boss, joins the horde; the round only ends when it falls, and it drops a Max Ammo. There are 10 seconds between rounds.
+5. **Points are the money:** 10 per hit and 60 to 250 per kill (by kind, 1500 for PATIENT ZERO). They buy:
    - **Wall weapons:** guns chalked on the building walls (walk up and press F). Buying one you already carry refills its ammo for half the price.
    - **Barricades:** lines of junk piled across the streets (concrete blocks, sandbags, barbed wire, wrecked cars, barrels, crates, rubble) close off each area of the city. Walk up to one and press F to clear it (750 to 1500): it collapses and the area behind it opens. A barricade between two areas already opened another way comes down by itself. Zombies only come out of the doorways of open areas, and the Mystery Box only moves to spots in open areas.
    - **The Mystery Box** (950): it spins through the weapons and lands on a random one; press F to take it. A pillar of light shows where it is from afar; when it is off screen, a marker on the screen edge and a small arrow around the player point at it. After a few rolls a bear may come out instead: the points come back and the box moves to another open spot.
-   The player carries two guns; taking a third one replaces the gun in the hands. Every gun has a magazine and a limited reserve of ammo. V (pad B) swings the rifle butt (it cuts a reload short): it hits the zombies right in front, knocks them back and staggers them (tanks and THE HEADLINER only get pushed), and a few strikes kill a walker at any round (the damage grows with the zombie health).
+   The player carries two guns; taking a third one replaces the gun in the hands. Every gun has a magazine and a limited reserve of ammo. V (pad B) swings the rifle butt (it cuts a reload short): it hits the zombies right in front, knocks them back and staggers them (tanks and PATIENT ZERO only get pushed), and a few strikes kill a walker at any round (the damage grows with the zombie health).
 6. **Power-ups** drop from kills now and then (at most four a round): MAX AMMO, INSTA-KILL (30 s), DOUBLE POINTS (30 s) and NUKE (every zombie on the map dies, +400 points).
 7. **Game over** when the player dies: the round reached, the score and the stats of the game (kills, points earned, accuracy, barricades cleared, box rolls, mini-bosses killed, time), and NEW RECORD when it beat the best game on that map at that difficulty.
 
@@ -93,7 +93,7 @@ Zombies come out of the dark doorways around the player (a pair of eyes lights u
 | Leaper | `Zombie4` | Fast and fragile; crouches and pounces. Shoot it in the air to knock it down. From round 3. |
 | Spitter | `Zombie3` | Keeps its distance and spits goo that leaves a burning, slowing acid pool. From round 5. |
 | Tank | `Zombie2` | Big and tough; winds up and charges. Hitting a wall stuns it. From round 7, one or two at a time. |
-| THE HEADLINER | `Zombie2` | The mini-boss of every 10th round, tougher each time. Charges, and every few seconds slams the ground (a red ring warns a second ahead). Drops a Max Ammo. |
+| PATIENT ZERO | `Zombie2` | The mini-boss of every 10th round, tougher each time. Charges, and every few seconds slams the ground (a red ring warns a second ahead). Drops a Max Ammo. |
 
 Health regenerates after a few seconds without damage.
 

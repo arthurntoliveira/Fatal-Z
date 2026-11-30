@@ -5,7 +5,7 @@ extends RefCounted
 ## BOSS_EVERY rounds. All the numbers are here; the Round Director only reads
 ## them (and the difficulty multiplies them).
 
-## A mini-boss (THE HEADLINER) joins every 10th round.
+## A mini-boss (PATIENT ZERO) joins every 10th round.
 const BOSS_EVERY := 10
 ## The horde is lighter on mini-boss rounds.
 const BOSS_ROUND_HORDE := 0.6

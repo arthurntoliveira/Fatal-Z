@@ -99,6 +99,6 @@ func _refresh_detail() -> void:
 	var record := "RECORD HERE  ROUND %d  ·  %s" % [int(best.get("round", 0)), thousands(int(best.get("score", 0)))]
 	if bool(r.get("multiplayer", false)):
 		record = "MULTIPLAYER GAME: RECORDS ARE FOR SOLO"
-	detail_text.text = "TIME  %s\nKILLS  %d\nPOINTS EARNED  %s\nACCURACY  %d%%\nBARRICADES CLEARED  %d\nMYSTERY BOX ROLLS  %d\nHEADLINERS KILLED  %d\n\n%s" % [
+	detail_text.text = "TIME  %s\nKILLS  %d\nPOINTS EARNED  %s\nACCURACY  %d%%\nBARRICADES CLEARED  %d\nMYSTERY BOX ROLLS  %d\nPATIENT ZERO KILLED  %d\n\n%s" % [
 		clock(float(r.time)), int(r.kills), thousands(int(r.points_earned)), roundi(float(r.accuracy) * 100.0),
 		int(r.get("barricades", 0)), int(r.boxes), int(r.bosses), record]

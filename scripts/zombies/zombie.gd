@@ -13,7 +13,7 @@ extends CharacterBody2D
 ## - leaper:  fast and fragile; crouches and POUNCES on the player. Shooting
 ##            it in the air knocks it down.
 ## - spitter: keeps its distance and SPITS goo that leaves an acid pool.
-## - boss:    THE HEADLINER, the mini-boss of every 10th round. Charges like a
+## - boss:    PATIENT ZERO, the mini-boss of every 10th round. Charges like a
 ##            tank, and every few seconds raises its fists and SLAMS the
 ##            ground: a red ring warns a second ahead. Enraged below half
 ##            health (faster, slams more often).
