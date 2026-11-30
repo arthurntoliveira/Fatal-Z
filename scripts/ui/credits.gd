@@ -1,5 +1,5 @@
 extends MenuScreen
-## Credits: the people and the assets behind Fatal Beat.
+## Credits: the people and the assets behind Fatal Z.
 
 const CREDITS := [
 	["GAME DESIGN AND DIRECTION", "Arthur Oliveira"],
@@ -11,7 +11,7 @@ const CREDITS := [
 
 
 func _setup() -> void:
-	set_header("CREDITS", "EVERY BEAT IS YOUR LAST", "ESC  back")
+	set_header("CREDITS", "HOW LONG CAN YOU LAST?", "ESC  back")
 	show_panel(false)
 	var box := VBoxContainer.new()
 	box.position = Vector2(66, 200)

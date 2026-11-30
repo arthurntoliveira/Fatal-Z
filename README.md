@@ -1,12 +1,12 @@
-# Fatal-Beat
+# Fatal Z
 
-EVERY BEAT IS YOUR LAST.
+HOW LONG CAN YOU LAST?
 
-A top-down zombie survival game set in a post-apocalyptic city, in the style of Call of Duty: Zombies. Built with Godot 4.7. Rhythm and music elements are planned, but not in the game for now.
+A top-down zombie survival game set in a post-apocalyptic city, in the style of Call of Duty: Zombies. Built with Godot 4.7.
 
 ## Story
 
-A musician is on the way to a show when the tour bus crashes. He falls into a coma. While he is out, a zombie virus spreads and infects humanity. He wakes up in an abandoned hospital, in a city that has fallen, and the only thing he still has is his music. To survive the apocalypse he has to fight to the beat.
+A man is on the road when his bus crashes. He falls into a coma. While he is out, a zombie virus spreads and infects humanity. He wakes up in an abandoned hospital, in a city that has fallen, with a pistol and nowhere left to run. To survive the apocalypse he has to hold out, one round at a time.
 
 ## How a game works
 
@@ -22,7 +22,7 @@ A musician is on the way to a show when the tour bus crashes. He falls into a co
 6. **Power-ups** drop from kills now and then (at most four a round): MAX AMMO, INSTA-KILL (30 s), DOUBLE POINTS (30 s) and NUKE (every zombie on the map dies, +400 points).
 7. **Game over** when the player dies: the round reached, the score and the stats of the game (kills, points earned, accuracy, barricades cleared, box rolls, mini-bosses killed, time), and NEW RECORD when it beat the best game on that map at that difficulty.
 
-The **score** (records) is every point earned, times the difficulty. Rhythm and music gameplay are planned.
+The **score** (records) is every point earned, times the difficulty.
 
 | Difficulty | Zombie health | Damage taken | Horde | Speed | Score |
 |---|---|---|---|---|---|
@@ -175,7 +175,6 @@ assets/
   guns/            weapon sprites (one static image per gun, facing right)
   maps/            tile and prop sheets for the city
     generated/     textures produced by the city generator (do not edit)
-  music/           songs kept for the future rhythm mode (not used by the game now)
   player/          player animation sheets
   zombies/         zombie animation sheets (one folder per type)
   shaders/         canvas shaders (fog, edge fog, vignette, screen punch, edge pulse, hit flash, chalk)

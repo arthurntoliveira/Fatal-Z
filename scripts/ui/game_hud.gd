@@ -16,7 +16,7 @@ extends CanvasLayer
 ##   Mystery Box, plus a small arrow around the player pointing to the box.
 ## - The mini-boss health bar while it is alive.
 ## - The screen edges bleed as health drops; at low health they throb with the
-##   beat ("every beat is your last").
+##   heartbeat.
 ## - Multiplayer: the teammates (name, points, down / dead) in the top right,
 ##   name tags over their heads (Player), edge markers for teammates who are
 ##   down, the revive bar while holding F, and while down or dead a banner
@@ -379,7 +379,7 @@ func _build_damage_layer() -> void:
 	_damage_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_damage_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_damage_mat = ShaderMaterial.new()
-	_damage_mat.shader = preload("res://assets/shaders/beat_pulse.gdshader")
+	_damage_mat.shader = preload("res://assets/shaders/edge_pulse.gdshader")
 	_damage_mat.set_shader_parameter(&"tint", Color(0.42, 0.0, 0.01))
 	_damage_mat.set_shader_parameter(&"inner", 0.42)
 	_damage_rect.material = _damage_mat

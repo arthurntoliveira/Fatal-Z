@@ -8,7 +8,7 @@ const ITEMS := ["SOLO", "MULTIPLAYER", "CREDITS", "QUIT"]
 
 
 func _setup() -> void:
-	set_header("FATAL BEAT", "EVERY BEAT IS YOUR LAST", "W / S  select      ENTER  open      ESC  quit")
+	set_header("FATAL Z", "HOW LONG CAN YOU LAST?", "W / S  select      ENTER  open      ESC  quit")
 	# Command line testing (see Net): straight to the multiplayer screen.
 	if (Net.arg("mp-host") != "" or Net.arg("mp-join") != "") and not Net.has_meta(&"auto_done"):
 		Game.go.call_deferred(Game.MULTI_SCENE)
@@ -66,7 +66,7 @@ func _refresh_detail() -> void:
 			detail_text.text = "Survive the night together: up to %d players on the same network (LAN, or Radmin VPN over the internet).\n\nHost a game or join one, then hold out side by side. Points are each player's own; hold F next to a fallen friend to revive them." % Net.MAX_PLAYERS
 		"CREDITS":
 			detail_title.text = "CREDITS"
-			detail_text.text = "The people behind Fatal Beat."
+			detail_text.text = "The people behind Fatal Z."
 		"QUIT":
 			detail_title.text = String(Save.data.player_name).to_upper()
 			detail_text.text = "GAMES  %d\nBEST ROUND  %d\nROUNDS SURVIVED  %d\nZOMBIES KILLED  %d\nTIME PLAYED  %s" % [

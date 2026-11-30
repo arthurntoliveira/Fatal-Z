@@ -1,6 +1,6 @@
 shader_type canvas_item;
 render_mode unshaded;
-// Heartbeat rush on the screen edges (Frenzy tiers). A smoky band that hugs
+// Heartbeat rush on the screen edges (low health, menus). A smoky band that hugs
 // the screen border, broken up by slow noise and dithered on a 3 px grid so it
 // matches the pixel art instead of looking like a smooth glow.
 

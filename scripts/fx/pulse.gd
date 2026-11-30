@@ -2,8 +2,7 @@ class_name Pulse
 extends RefCounted
 ## A resting heartbeat for the game's look (the beating heart by the health
 ## bar, the heart monitor in the menus, glowing things that throb): a strong
-## "lub" and a softer "dub" at a fixed rate. Purely visual: nothing in the
-## game follows music.
+## "lub" and a softer "dub" at a fixed rate. Purely visual.
 
 ## Beats per minute of the heart.
 const RATE := 72.0

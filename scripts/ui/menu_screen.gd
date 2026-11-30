@@ -299,7 +299,7 @@ func _build_background() -> void:
 	pulse.set_anchors_preset(Control.PRESET_FULL_RECT)
 	pulse.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_pulse_mat = ShaderMaterial.new()
-	_pulse_mat.shader = preload("res://assets/shaders/beat_pulse.gdshader")
+	_pulse_mat.shader = preload("res://assets/shaders/edge_pulse.gdshader")
 	_pulse_mat.set_shader_parameter(&"tint", Color(0.45, 0.03, 0.03))
 	_pulse_mat.set_shader_parameter(&"inner", 0.5)
 	pulse.material = _pulse_mat

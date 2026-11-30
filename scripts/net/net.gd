@@ -37,7 +37,7 @@ const DISCOVERY_PORT := 24681
 const MAX_PLAYERS := 4
 ## Bumped when the network messages change: other versions cannot join.
 const PROTOCOL := 4
-const GAME_ID := "fatal-beat"
+const GAME_ID := "fatal-z"
 const BROADCAST_EVERY := 1.0
 ## A game not heard of for this long leaves the list.
 const GAME_TIMEOUT := 3.5

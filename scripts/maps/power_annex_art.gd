@@ -286,7 +286,7 @@ func _engine() -> void:
 	_rect(15, -43, 4, 11, INK)
 	_rect(16, -42, 2, 9, STEEL)
 	_rect(16, -38, 1, 4, RUST)
-	# The rain cap flaps open on every beat of the running engine.
+	# The rain cap flaps open on every stroke of the running engine.
 	var flap := -1.0 if _online and _shake.y < 0.0 else 0.0
 	_rect(13, -44 + flap, 7, 2, INK)
 	_rect(14, -44 + flap, 5, 1, EDGE)

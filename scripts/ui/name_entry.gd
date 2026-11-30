@@ -13,10 +13,10 @@ func _setup() -> void:
 		_done = true
 		Game.go.call_deferred(Game.MENU_SCENE)
 		return
-	set_header("FATAL BEAT", "EVERY BEAT IS YOUR LAST", "TYPE YOUR NAME      ENTER  confirm")
+	set_header("FATAL Z", "HOW LONG CAN YOU LAST?", "TYPE YOUR NAME      ENTER  confirm")
 	show_panel(false)
 	var lore := label(30, BONE_DIM)
-	lore.text = "He was on his way to a show.\nHe woke up in a hospital, and the world had ended.\n\nWhat was his name?"
+	lore.text = "The crash put him in a coma.\nHe woke up in a hospital, and the world had ended.\n\nWhat was his name?"
 	lore.position = Vector2(66, 200)
 	add_child(lore)
 	_field = LineEdit.new()
