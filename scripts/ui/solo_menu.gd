@@ -13,7 +13,7 @@ func _setup() -> void:
 	_maps = MapCatalog.all()
 	if Game.map == null or not (Game.map in _maps):
 		Game.map = _maps[0]
-	set_header("SOLO", "HOW LONG CAN YOU LAST",
+	set_header("SOLO", "HOW LONG CAN YOU LAST?",
 		"W / S  select      A / D  change      ENTER  start      ESC  back")
 	row = ROWS.find("START")
 
