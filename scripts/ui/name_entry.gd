@@ -16,7 +16,7 @@ func _setup() -> void:
 	set_header("FATAL Z", "HOW LONG CAN YOU LAST?", "TYPE YOUR NAME      ENTER  confirm")
 	show_panel(false)
 	var lore := label(30, BONE_DIM)
-	lore.text = "The crash put him in a coma.\nHe woke up in a hospital, and the world had ended.\n\nWhat was his name?"
+	lore.text = "On his way to a vacation, an accident put him in a coma.\nHe woke up in a hospital, and the world had ended.\n\nWhat was his name?"
 	lore.position = Vector2(66, 200)
 	add_child(lore)
 	_field = LineEdit.new()

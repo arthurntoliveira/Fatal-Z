@@ -6,11 +6,11 @@ A top-down zombie survival game set in a post-apocalyptic city, in the style of 
 
 ## Story
 
-A man is on the road when his bus crashes. He falls into a coma. While he is out, a zombie virus spreads and infects humanity. He wakes up in an abandoned hospital, in a city that has fallen, with a pistol and nowhere left to run. To survive the apocalypse he has to hold out, one round at a time.
+A man is heading off on vacation when he has an accident. He falls into a coma. While he is out, a zombie virus spreads and infects humanity. He wakes up in an abandoned hospital, in a city that has fallen, with a pistol and nowhere left to run. To survive the apocalypse he has to hold out, one round at a time.
 
 ## How a game works
 
-1. **First launch** asks the player's name (the account name, shown in the top right corner of the menus).
+1. **First launch** asks the hero's name: the player names the character (it is also the account name, shown in the top right corner of the menus and over the player in multiplayer).
 2. **Main menu:** SOLO, MULTIPLAYER, CREDITS, QUIT.
 3. **Solo:** pick the MAP and the DIFFICULTY (EASY, MEDIUM or HARD). The panel shows the map and its records at every difficulty (best round and score).
 4. **The game.** The player wakes up at the hospital with 500 points and the Service Pistol; the rest of the city is closed off by barricades. Zombies come out of the dark doorways of the buildings in rounds that get harder and harder: more zombies, more health, faster, and new kinds as the rounds go by (leapers from round 3, spitters from round 5, tanks from round 7). Every 10th round PATIENT ZERO, the mini-boss, joins the horde; the round only ends when it falls, and it drops a Max Ammo. There are 10 seconds between rounds.
