@@ -1,6 +1,6 @@
 extends Node
-## Session state, registered as the "Game" autoload: the map and difficulty
-## picked for the next game, the stats of the game being played, the perks
+## Session state, registered as the "Game" autoload: the map picked for the
+## next game, the stats of the game being played, the perks
 ## the player holds in it, and the game life cycle (start, finish once,
 ## retry, back to the menus). Scene changes go through here.
 ##
@@ -32,24 +32,9 @@ func _ready() -> void:
 	map = MapCatalog.get_map(String(Save.data.get("last_map", "")))
 
 
-## The difficulty of the next / current game: the saved one, or in a
-## multiplayer session the one the host picked (Net.difficulty).
-var difficulty: int:
-	get:
-		if Net.in_session():
-			return clampi(Net.difficulty, 0, Difficulty.count() - 1)
-		return int(Save.data.get("difficulty", Difficulty.MEDIUM))
-	set(value):
-		Save.data.difficulty = clampi(value, 0, Difficulty.count() - 1)
-		Save.save()
-
-
-func difficulty_data() -> Dictionary:
-	return Difficulty.get_level(difficulty)
-
-
+## A difficulty multiplier (the game has one difficulty, see Difficulty).
 func diff(key: String) -> float:
-	return Difficulty.value(difficulty, key)
+	return Difficulty.value(key)
 
 
 # --- Perks in the game ----------------------------------------------------------------
@@ -98,7 +83,6 @@ func finish_game() -> Dictionary:
 	result["accuracy"] = accuracy(stats)
 	result["map"] = map.title
 	result["map_id"] = map.id
-	result["difficulty"] = difficulty_data().name
 	# Records are for solo games; multiplayer games count in the lifetime stats.
 	result["multiplayer"] = Net.in_session()
 	result["new_best"] = false if Net.in_session() else _record_best(result)
@@ -113,22 +97,19 @@ func finish_game() -> Dictionary:
 	return result
 
 
-## Best game on a map at a difficulty ({} if none): {round, score, kills, time}.
-func best_for(map_id: String, level: int) -> Dictionary:
-	var per_map: Dictionary = Save.data.best.get(map_id, {})
-	return per_map.get(str(level), {})
+## Best game on a map ({} if none): {round, score, kills, time}.
+func best_for(map_id: String) -> Dictionary:
+	return Save.data.best.get(map_id, {})
 
 
 ## A higher round wins; on the same round, the higher score.
 func _record_best(result: Dictionary) -> bool:
-	var old := best_for(map.id, difficulty)
+	var old := best_for(map.id)
 	var better: bool = old.is_empty() or int(result.round) > int(old.get("round", 0)) \
 		or (int(result.round) == int(old.get("round", 0)) and int(result.score) > int(old.get("score", 0)))
 	if not better:
 		return false
-	if not Save.data.best.has(map.id):
-		Save.data.best[map.id] = {}
-	Save.data.best[map.id][str(difficulty)] = {"round": int(result.round), "score": int(result.score),
+	Save.data.best[map.id] = {"round": int(result.round), "score": int(result.score),
 		"kills": int(result.kills), "time": float(result.time)}
 	return true
 

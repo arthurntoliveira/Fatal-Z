@@ -29,14 +29,14 @@ signal games_changed
 signal joined
 ## Joining failed, or the session ended (host gone, kicked, ...).
 signal session_ended(reason: String)
-## The host changed the map or the difficulty in the lobby.
+## The host changed the map in the lobby.
 signal settings_changed
 
 const PORT := 24680
 const DISCOVERY_PORT := 24681
 const MAX_PLAYERS := 4
 ## Bumped when the network messages change: other versions cannot join.
-const PROTOCOL := 4
+const PROTOCOL := 5
 const GAME_ID := "fatal-z"
 const BROADCAST_EVERY := 1.0
 ## A game not heard of for this long leaves the list.
@@ -50,9 +50,8 @@ var players := {}
 ## Games found on the network: "ip" -> {"ip", "name", "map", "players", "max",
 ## "playing", "seen"}
 var games := {}
-## Map id and difficulty picked in the lobby (the host decides).
+## Map id picked in the lobby (the host decides).
 var map_id := ""
-var difficulty := 1
 ## True while the game (not the lobby) is being played.
 var playing := false
 ## Why the last session ended (shown by the menus), then cleared.
@@ -149,7 +148,6 @@ func host() -> String:
 	players = {1: {"name": local_name()}}
 	if map_id == "":
 		map_id = Game.map.id if Game.map else MapCatalog.all()[0].id
-		difficulty = Game.difficulty
 	_open_beacon()
 	stop_browsing()
 	players_changed.emit()
@@ -188,13 +186,12 @@ func leave() -> void:
 	multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
 
 
-## Host: changes the map and the difficulty of the lobby for everyone.
-func set_settings(new_map: String, new_difficulty: int) -> void:
+## Host: changes the map of the lobby for everyone.
+func set_settings(new_map: String) -> void:
 	if not is_host():
 		return
 	map_id = new_map
-	difficulty = new_difficulty
-	_settings.rpc(map_id, difficulty)
+	_settings.rpc(map_id)
 	settings_changed.emit()
 
 
@@ -202,7 +199,7 @@ func set_settings(new_map: String, new_difficulty: int) -> void:
 func start_game() -> void:
 	if not (is_host() and _session):
 		return
-	_start.rpc(map_id, difficulty, players)
+	_start.rpc(map_id, players)
 
 
 ## Host: the game is over, everyone may go back to the lobby.
@@ -216,16 +213,14 @@ func arg(key: String, default := "") -> String:
 
 
 @rpc("authority", "call_remote", "reliable")
-func _settings(new_map: String, new_difficulty: int) -> void:
+func _settings(new_map: String) -> void:
 	map_id = new_map
-	difficulty = new_difficulty
 	settings_changed.emit()
 
 
 @rpc("authority", "call_local", "reliable")
-func _start(new_map: String, new_difficulty: int, roster: Dictionary) -> void:
+func _start(new_map: String, roster: Dictionary) -> void:
 	map_id = new_map
-	difficulty = new_difficulty
 	players = roster
 	playing = true
 	Game.start_game(MapCatalog.get_map(map_id))
@@ -270,7 +265,7 @@ func _register(player: String, protocol: int) -> void:
 	var enet := multiplayer.multiplayer_peer as ENetMultiplayerPeer
 	if enet and enet.get_peer(id):
 		enet.get_peer(id).set_timeout(0, TIMEOUT_MIN_MS, TIMEOUT_MAX_MS)
-	_welcome.rpc_id(id, map_id, difficulty)
+	_welcome.rpc_id(id, map_id)
 	_roster.rpc(players)
 	players_changed.emit()
 
@@ -290,9 +285,8 @@ func _unique_name(n: String) -> String:
 
 
 @rpc("authority", "call_remote", "reliable")
-func _welcome(new_map: String, new_difficulty: int) -> void:
+func _welcome(new_map: String) -> void:
 	map_id = new_map
-	difficulty = new_difficulty
 	joined.emit()
 
 

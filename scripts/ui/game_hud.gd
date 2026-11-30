@@ -3,8 +3,7 @@ extends CanvasLayer
 ##
 ## - Top left: the round (chalk tally marks for rounds 1 to 5, then the
 ##   number, in blood red; it blinks between rounds), the area the player is
-##   in (or the map), difficulty and
-##   zombies left, the health bar with a beating pixel heart (Pulse), the
+##   in (or the map) and zombies left, the health bar with a beating pixel heart (Pulse), the
 ##   points (the money: "+N" when earned, "-N" when spent) and the
 ##   score.
 ## - Below the score: the slide recharge (seconds and a bar), only while it recharges.
@@ -444,7 +443,7 @@ func _update_round_label() -> void:
 
 
 func _update_info() -> void:
-	var parts := [Game.map.title, Game.difficulty_data().name]
+	var parts := [Game.map.title]
 	var areas := get_tree().get_first_node_in_group(&"map_areas") as MapAreas
 	if areas and _player:
 		var here := areas.area_at(_player.global_position)
@@ -946,7 +945,7 @@ func _build_pause() -> void:
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(title)
 	var where := _label(20, BONE_DIM)
-	where.text = "%s   ·   %s   ·   ROUND %d" % [Game.map.title, Game.difficulty_data().name, maxi(_round, 1)]
+	where.text = "%s   ·   ROUND %d" % [Game.map.title, maxi(_round, 1)]
 	if NetGame.online():
 		where.text += "\nTHE GAME GOES ON"
 	where.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER

@@ -1,19 +1,21 @@
 extends Node
 ## The player profile, registered as the "Save" autoload: the player name, the
-## last choices in the menus (map, difficulty), the records per map and
-## difficulty, and lifetime stats. A game is only written here when it ends
-## (see Game.finish_game()).
+## last map played, the record on each map, and lifetime stats. A game is only
+## written here when it ends (see Game.finish_game()).
 ##
 ## Stored in user://save.cfg (ConfigFile keeps the value types). Everything
 ## loaded is validated: unknown maps are dropped and missing keys get
 ## defaults, so a broken or old file never breaks the game. Profiles from the
-## stage-based version (VERSION 1) keep the name, the difficulty and the
-## lifetime kills and play time.
+## stage-based version (VERSION 1) keep the name and the lifetime kills and
+## play time. Profiles from VERSION 2 (three difficulties) keep the HARD
+## record of each map, the one difficulty the game has now.
 
 signal changed
 
 const PATH := "user://save.cfg"
-const VERSION := 2
+const VERSION := 3
+## In VERSION 2 records were per difficulty; HARD was level 2.
+const V2_HARD := "2"
 
 var data := {}
 
@@ -27,10 +29,9 @@ func defaults() -> Dictionary:
 		"version": VERSION,
 		"player_name": "",
 		"last_map": "",
-		"difficulty": Difficulty.MEDIUM,
 		## Last address typed in MULTIPLAYER > JOIN BY IP.
 		"last_ip": "",
-		## best[map_id][str(difficulty)] = {round, score, kills, time}
+		## best[map_id] = {round, score, kills, time}
 		"best": {},
 		"lifetime": {"games": 0, "kills": 0, "rounds": 0, "best_round": 0, "play_time": 0.0},
 	}
@@ -71,7 +72,6 @@ func reset() -> void:
 func _validate(raw: Dictionary) -> Dictionary:
 	var d := defaults()
 	d.player_name = String(raw.get("player_name", "")).strip_edges().left(16)
-	d.difficulty = clampi(int(raw.get("difficulty", d.difficulty)), 0, Difficulty.count() - 1)
 	var ip := String(raw.get("last_ip", "")).strip_edges()
 	d.last_ip = ip if ip.is_valid_ip_address() else ""
 	var map_ids := []
@@ -87,14 +87,13 @@ func _validate(raw: Dictionary) -> Dictionary:
 		for map_id in best:
 			if not (String(map_id) in map_ids) or not (best[map_id] is Dictionary):
 				continue
-			var per_map := {}
-			for level in best[map_id]:
-				var b: Variant = best[map_id][level]
-				if b is Dictionary and clampi(int(level), 0, Difficulty.count() - 1) == int(level):
-					per_map[str(int(level))] = {"round": maxi(int(b.get("round", 0)), 0),
-						"score": maxi(int(b.get("score", 0)), 0), "kills": maxi(int(b.get("kills", 0)), 0),
-						"time": maxf(float(b.get("time", 0.0)), 0.0)}
-			d.best[String(map_id)] = per_map
+			var b: Variant = best[map_id]
+			if old_version == 2:
+				b = (best[map_id] as Dictionary).get(V2_HARD, {})
+			if b is Dictionary and not (b as Dictionary).is_empty():
+				d.best[String(map_id)] = {"round": maxi(int(b.get("round", 0)), 0),
+					"score": maxi(int(b.get("score", 0)), 0), "kills": maxi(int(b.get("kills", 0)), 0),
+					"time": maxf(float(b.get("time", 0.0)), 0.0)}
 
 	var life: Variant = raw.get("lifetime", {})
 	if life is Dictionary:

@@ -2,8 +2,7 @@ extends MenuScreen
 ## Game over (Game.last_result): the round reached, the score and the stats
 ## of the game (kills, points earned, accuracy, barricades cleared, Mystery
 ## Box rolls, mini-bosses killed, time), and NEW RECORD when it beat the best
-## game on that map at that difficulty. The record was already saved by
-## Game.finish_game().
+## game on that map. The record was already saved by Game.finish_game().
 ##
 ## Multiplayer: the host takes everyone back to the lobby (or leaves); the
 ## others wait for the host or leave. Records are for solo games.
@@ -20,7 +19,7 @@ func _setup() -> void:
 	if r.is_empty():
 		Game.go.call_deferred(Game.MENU_SCENE)
 		return
-	set_header("GAME OVER", "%s   ·   %s%s" % [r.map, r.difficulty, "   ·   MULTIPLAYER" if Net.in_session() else ""],
+	set_header("GAME OVER", "%s%s" % [r.map, "   ·   MULTIPLAYER" if Net.in_session() else ""],
 		"W / S  select      ENTER  confirm" if not Net.in_session() or Net.is_host()
 		else "WAITING FOR THE HOST      ENTER  leave")
 	var rounds := int(r.round)
@@ -95,7 +94,7 @@ func _refresh_detail() -> void:
 	if r.is_empty():
 		return
 	detail_title.text = "SCORE  %s" % thousands(int(r.score))
-	var best := Game.best_for(String(r.map_id), Game.difficulty)
+	var best := Game.best_for(String(r.map_id))
 	var record := "RECORD HERE  ROUND %d  ·  %s" % [int(best.get("round", 0)), thousands(int(best.get("score", 0)))]
 	if bool(r.get("multiplayer", false)):
 		record = "MULTIPLAYER GAME: RECORDS ARE FOR SOLO"

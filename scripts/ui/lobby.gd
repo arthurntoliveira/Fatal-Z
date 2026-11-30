@@ -1,6 +1,6 @@
 extends MenuScreen
-## Multiplayer lobby: the players in the session, the MAP and the DIFFICULTY
-## (the host picks them) and START (host). The others wait for the host.
+## Multiplayer lobby: the players in the session, the MAP (the host picks it)
+## and START (host). The others wait for the host.
 ## Leaving the lobby leaves the session (the host closes it for everyone).
 
 var _rows: Array = []
@@ -13,8 +13,8 @@ func _setup() -> void:
 	set_header("LOBBY", "HOSTED BY %s" % _host_name(),
 		"W / S  select      A / D  change      ENTER  confirm      ESC  leave" if Net.is_host()
 		else "WAITING FOR THE HOST TO START      ESC  leave")
-	_rows = ["MAP", "DIFFICULTY", "START", "LEAVE"] if Net.is_host() else ["MAP", "DIFFICULTY", "LEAVE"]
-	row = 2 if Net.is_host() else 0
+	_rows = ["MAP", "START", "LEAVE"] if Net.is_host() else ["MAP", "LEAVE"]
+	row = 1 if Net.is_host() else 0
 	Net.players_changed.connect(_on_players_changed)
 	Net.settings_changed.connect(_refresh)
 	_check_autostart.call_deferred()
@@ -55,8 +55,6 @@ func _row_value(i: int) -> String:
 		"MAP":
 			var m := MapCatalog.get_map(Net.map_id)
 			return m.title if m else Net.map_id
-		"DIFFICULTY":
-			return String(Difficulty.get_level(Net.difficulty).name)
 	return ""
 
 
@@ -78,17 +76,12 @@ func _on_change(i: int, step: int) -> void:
 					at = k
 			var m: MapData = maps[posmod(at + step, maps.size())]
 			Game.map = m
-			Net.set_settings(m.id, Net.difficulty)
-		"DIFFICULTY":
-			var d := posmod(Net.difficulty + step, Difficulty.count())
-			Save.data.difficulty = d
-			Save.save()
-			Net.set_settings(Net.map_id, d)
+			Net.set_settings(m.id)
 
 
 func _on_accept(i: int) -> void:
 	match _rows[i]:
-		"MAP", "DIFFICULTY":
+		"MAP":
 			_change(i, 1)
 		"START":
 			_start()
