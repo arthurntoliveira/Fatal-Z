@@ -178,15 +178,31 @@ func _build() -> void:
 		return _shape(boom + debris, 2.0))
 	_streams[&"spawn"] = _render(0.5, func(t: float, s: Dictionary) -> float:
 		return _lowpass(s, _noise(s), 0.04) * (0.5 + 0.5 * sin(TAU * 18.0 * t)) * sin(PI * t / 0.5) * 1.2)
-	# Interface.
-	_streams[&"ui_move"] = _render(0.05, func(t: float, _s: Dictionary) -> float:
-		return _square(1300.0 * t) * exp(-t * 60.0) * 0.18)
-	_streams[&"ui_select"] = _render(0.12, func(t: float, _s: Dictionary) -> float:
-		var f := 880.0 if t < 0.05 else 1320.0
-		return _square(f * t) * exp(-fmod(t, 0.05) * 30.0) * 0.2)
-	_streams[&"ui_back"] = _render(0.1, func(t: float, _s: Dictionary) -> float:
-		var f := 900.0 if t < 0.05 else 600.0
-		return _square(f * t) * exp(-fmod(t, 0.05) * 30.0) * 0.18)
+	# Interface: things in the city, not beeps. A chalk tick to move, a heavy
+	# latch to confirm, a dull knock to go back, a typewriter key to type.
+	_streams[&"ui_move"] = _render(0.06, func(t: float, s: Dictionary) -> float:
+		var grit := _noise(s) - _lowpass(s, _noise(s), 0.25)
+		return grit * exp(-t * 70.0) * 0.5 + sin(TAU * 210.0 * t) * exp(-t * 90.0) * 0.25)
+	_streams[&"ui_select"] = _render(0.32, func(t: float, s: Dictionary) -> float:
+		var thump := sin(TAU * _sweep(t, 150.0, 55.0, 30.0)) * exp(-t * 18.0)
+		var click := _lowpass(s, _noise(s), 0.6) * exp(-t * 120.0)
+		var ring := (sin(TAU * 1270.0 * t) + sin(TAU * 1873.0 * t) * 0.6) * exp(-t * 26.0) * 0.12
+		var latch := _lowpass(s, _noise(s), 0.4, "lp2") * exp(-maxf(t - 0.07, 0.0) * 90.0) * (0.0 if t < 0.07 else 0.5)
+		return _shape(thump * 0.9 + click + ring + latch, 1.6))
+	_streams[&"ui_back"] = _render(0.18, func(t: float, s: Dictionary) -> float:
+		var knock := sin(TAU * _sweep(t, 120.0, 60.0, 25.0)) * exp(-t * 28.0)
+		return _shape(knock + _lowpass(s, _noise(s), 0.15) * exp(-t * 60.0) * 0.6, 1.4))
+	_streams[&"ui_type"] = _render(0.05, func(t: float, s: Dictionary) -> float:
+		var bar := _noise(s) - _lowpass(s, _noise(s), 0.3)
+		return bar * exp(-t * 160.0) * 0.6 + sin(TAU * 2100.0 * t) * exp(-t * 200.0) * 0.2 \
+			+ sin(TAU * 95.0 * t) * exp(-t * 80.0) * 0.3)
+	# A zombie moaning far away (menus): a hoarse, wobbling voice, muffled.
+	_streams[&"groan"] = _render(1.8, func(t: float, s: Dictionary) -> float:
+		var pitch := 92.0 + 14.0 * sin(TAU * 0.9 * t) + 6.0 * sin(TAU * 5.3 * t)
+		s["ph"] = float(s.get("ph", 0.0)) + pitch / RATE
+		var saw := fposmod(float(s.ph), 1.0) * 2.0 - 1.0
+		var voice := _lowpass(s, saw + _noise(s) * 0.35, 0.05 + 0.04 * sin(PI * t / 1.8))
+		return _lowpass(s, voice, 0.2, "lp2") * sin(PI * t / 1.8) * (0.7 + 0.3 * sin(TAU * 2.1 * t)))
 	_streams[&"ui_buy"] = _render(0.35, func(t: float, _s: Dictionary) -> float:
 		var notes := [660.0, 880.0, 1320.0]
 		var i := mini(int(t / 0.08), 2)
@@ -226,6 +242,34 @@ func _build() -> void:
 		var i := mini(int(t / 0.06), 4)
 		var lt := t - i * 0.06
 		return (_square(notes[i] * t) * 0.15 + sin(TAU * notes[i] * t) * 0.3) * exp(-lt * (3.0 if i == 4 else 12.0)))
+
+
+## The menus' wind: a seamless loop of gusts over a low hum (built the first
+## time it is asked for, so it does not slow down the start).
+func wind() -> AudioStreamWAV:
+	if not _streams.has(&"wind"):
+		var length := 8.0
+		var xfade := 1.0
+		var wav := _render(length + xfade, func(t: float, s: Dictionary) -> float:
+			var gust := 0.55 + 0.3 * sin(TAU * t / 8.0) + 0.15 * sin(TAU * t / 2.0 + 1.3)
+			var air := _lowpass(s, _noise(s), 0.02 + 0.03 * gust)
+			var hum := sin(TAU * 55.0 * t) * 0.08 + sin(TAU * 82.5 * t) * 0.03
+			return air * gust * 3.0 + hum)
+		# Fold the extra second over the start so the loop has no seam.
+		var n := int(length * RATE)
+		var x := int(xfade * RATE)
+		var data := wav.data
+		for i in x:
+			var k := float(i) / x
+			var head := data.decode_s16(i * 2)
+			var tail := data.decode_s16((n + i) * 2)
+			data.encode_s16(i * 2, int(head * k + tail * (1.0 - k)))
+		wav.data = data.slice(0, n * 2)
+		wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		wav.loop_begin = 0
+		wav.loop_end = n
+		_streams[&"wind"] = wav
+	return _streams[&"wind"]
 
 
 ## Renders a sound: f(t, state) for every sample, into a 16-bit stream.

@@ -950,13 +950,32 @@ func _build_pause() -> void:
 		where.text += "\nTHE GAME GOES ON"
 	where.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(where)
-	for item in _pause_items():
+	var gap := Control.new()
+	gap.custom_minimum_size = Vector2(0, 16)
+	gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_child(gap)
+	var items := _pause_items()
+	for k in items.size():
 		var l := _label(40, BONE_DIM)
+		l.text = items[k]
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		l.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		# The mouse picks and clicks the items too.
+		l.mouse_filter = Control.MOUSE_FILTER_STOP
+		l.mouse_entered.connect(func() -> void:
+			if _pause_row != k:
+				_pause_select(k))
+		l.gui_input.connect(func(event: InputEvent) -> void:
+			if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+				_pause_select(k)
+				_pause_accept()
+				get_viewport().set_input_as_handled())
 		box.add_child(l)
 		_pause_labels.append(l)
+	var gap2 := gap.duplicate() as Control
+	box.add_child(gap2)
 	var hint := _label(20, BONE_DIM)
-	hint.text = "W / S  select      ENTER  confirm      ESC  resume"
+	hint.text = "W / S  SELECT      ENTER  CONFIRM      ESC  RESUME"
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(hint)
 
@@ -972,16 +991,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif open and (event.is_action_pressed(&"move_down") or event.is_action_pressed(&"ui_down")):
 		_pause_select(_pause_row + 1)
 	elif open and (event.is_action_pressed(&"ui_accept") or event.is_action_pressed(&"interact")):
-		Sfx.play(&"ui_select", 0.0, 1.0, 0.0)
-		match _pause_items()[_pause_row]:
-			"RESUME":
-				_set_paused(false)
-			"RESTART":
-				get_tree().paused = false
-				Game.retry()
-			"QUIT TO MENU", "LEAVE THE GAME":
-				get_tree().paused = false
-				Game.back_to_menu()
+		_pause_accept()
 	elif open:
 		# The menu takes the keys (no shooting or walking behind it).
 		pass
@@ -1011,11 +1021,33 @@ func _set_paused(on: bool) -> void:
 		_pause_select(0)
 
 
+func _pause_accept() -> void:
+	Sfx.play(&"ui_select", 0.0, 1.0, 0.0)
+	match _pause_items()[_pause_row]:
+		"RESUME":
+			_set_paused(false)
+		"RESTART":
+			get_tree().paused = false
+			Game.retry()
+		"QUIT TO MENU", "LEAVE THE GAME":
+			get_tree().paused = false
+			Game.back_to_menu()
+
+
+## Selects an item: it sits on a stroke of red paint, like in the menus.
 func _pause_select(i: int) -> void:
 	var items := _pause_items()
 	_pause_row = posmod(i, items.size())
 	for k in _pause_labels.size():
 		var on := k == _pause_row
-		_pause_labels[k].text = ("> %s <" % items[k]) if on else items[k]
-		_pause_labels[k].label_settings.font_color = RUST if on else BONE_DIM
-	Sfx.play(&"ui_move", 0.0, 1.0, 0.0)
+		_pause_labels[k].label_settings.font_color = BONE if on else BONE_DIM
+		if on:
+			var stroke := StyleBoxFlat.new()
+			stroke.bg_color = BLOOD
+			stroke.content_margin_left = 24
+			stroke.content_margin_right = 24
+			stroke.anti_aliasing = false
+			_pause_labels[k].add_theme_stylebox_override("normal", stroke)
+		else:
+			_pause_labels[k].add_theme_stylebox_override("normal", StyleBoxEmpty.new())
+	Sfx.play(&"ui_move", 0.0, 1.0, 0.1)

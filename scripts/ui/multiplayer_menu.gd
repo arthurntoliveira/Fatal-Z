@@ -163,23 +163,11 @@ func _on_session_ended(reason: String) -> void:
 # --- Typing an address -----------------------------------------------------------------
 
 func _build_field() -> void:
-	_field = LineEdit.new()
+	_field = make_field(40)
 	_field.max_length = MAX_IP
 	_field.placeholder_text = "26.123.45.67"
-	_field.position = Vector2(66, 560)
+	_field.position = Vector2(LEFT, 560)
 	_field.custom_minimum_size = Vector2(520, 64)
-	_field.add_theme_font_size_override("font_size", 40)
-	_field.add_theme_color_override("font_color", BONE)
-	_field.add_theme_color_override("font_placeholder_color", Color(BONE_DIM, 0.5))
-	_field.add_theme_color_override("caret_color", BLOOD)
-	var box := StyleBoxFlat.new()
-	box.bg_color = INK
-	box.border_color = BLOOD
-	box.set_border_width_all(4)
-	box.set_content_margin_all(10)
-	box.anti_aliasing = false
-	_field.add_theme_stylebox_override("normal", box)
-	_field.add_theme_stylebox_override("focus", box)
 	_field.text_submitted.connect(_on_ip_submitted)
 	_field.gui_input.connect(_on_field_input)
 	_field.visible = false
@@ -235,11 +223,11 @@ func _refresh_detail() -> void:
 			var lines := ""
 			for ip in ips:
 				lines += "\n  %s%s" % [ip, "   (RADMIN)" if ip.begins_with("26.") else ""]
-			detail_text.text = "Open a game on this computer for up to %d players. Your friends find it in their list, or join by typing one of your addresses:\n%s\n\nPlaying over the internet? Everyone joins the same network in Radmin VPN first." % [
+			detail_text.text = "A game on this computer, up to %d players. Friends on the same network see it in their list, or type one of these:\n%s\n\nOver the internet: everyone in the same Radmin VPN network first." % [
 				Net.MAX_PLAYERS, lines if lines != "" else "\n  (no network found)"]
 		"ip":
 			detail_title.text = "JOIN BY IP"
-			detail_text.text = "Type the address of the host.\n\nOver Radmin VPN it is the address Radmin shows next to the host's name (26.x.x.x).\n\nThe host's game must be open in the lobby."
+			detail_text.text = "The host's address.\n\nOver Radmin VPN: the one next to the host's name (26.x.x.x).\n\nThe host has to be waiting in the lobby."
 		"game":
 			var g: Dictionary = Net.games[_rows[row][1]]
 			detail_title.text = String(g.name)
@@ -249,4 +237,4 @@ func _refresh_detail() -> void:
 			detail_title.text = "MULTIPLAYER"
 			var found := Net.games.size()
 			detail_text.text = ("%d GAME%s FOUND ON THE NETWORK" % [found, "" if found == 1 else "S"]) if found > 0 \
-				else "Looking for games on the network...\n\nNo game found yet. Is the host in the lobby, and on the same network (or Radmin network)?"
+				else "Listening for games on the network...\n\nNothing yet. The host has to be in the lobby, on the same network (or Radmin network)."

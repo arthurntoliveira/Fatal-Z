@@ -9,6 +9,7 @@ const ITEMS := ["SOLO", "MULTIPLAYER", "CREDITS", "QUIT"]
 
 func _setup() -> void:
 	set_header("FATAL Z", "HOW LONG CAN YOU LAST?", "W / S  select      ENTER  open      ESC  quit")
+	show_logo()
 	# Command line testing (see Net): straight to the multiplayer screen.
 	if (Net.arg("mp-host") != "" or Net.arg("mp-join") != "") and not Net.has_meta(&"auto_done"):
 		Game.go.call_deferred(Game.MULTI_SCENE)
@@ -60,13 +61,13 @@ func _refresh_detail() -> void:
 	match ITEMS[row]:
 		"SOLO":
 			detail_title.text = "SOLO"
-			detail_text.text = "Pick a map, then hold out against the horde for as many rounds as you can.\n\nBuy weapons off the walls, try your luck at the Mystery Box and clear the barricades to open the city: every 10 rounds, PATIENT ZERO rises.\n\nBEST RUN\n%s" % run_text(Game.best_run(Game.SOLO))
+			detail_text.text = "Just you, a pistol and 500 points.\nOpen the city one barricade at a time.\nEvery 10 rounds, PATIENT ZERO rises.\n\nBEST RUN\n%s" % run_text(Game.best_run(Game.SOLO))
 		"MULTIPLAYER":
 			detail_title.text = "MULTIPLAYER"
-			detail_text.text = "Survive the night together: up to %d players on the same network (LAN, or Radmin VPN over the internet).\n\nHost a game or join one, then hold out side by side. Points are each player's own; hold F next to a fallen friend to revive them.\n\nBEST RUN\n%s" % [Net.MAX_PLAYERS, run_text(Game.best_run(Game.MULTIPLAYER))]
+			detail_text.text = "Up to %d survivors on one network (LAN or Radmin VPN).\nPoints are your own.\nHold F over a fallen friend to get them up.\n\nBEST RUN\n%s" % [Net.MAX_PLAYERS, run_text(Game.best_run(Game.MULTIPLAYER))]
 		"CREDITS":
 			detail_title.text = "CREDITS"
-			detail_text.text = "The people behind Fatal Z."
+			detail_text.text = "The people who kept the lights on."
 		"QUIT":
 			detail_title.text = String(Save.data.player_name).to_upper()
 			detail_text.text = "GAMES  %d\nBEST ROUND  %d\nROUNDS SURVIVED  %d\nZOMBIES KILLED  %d\nTIME PLAYED  %s" % [

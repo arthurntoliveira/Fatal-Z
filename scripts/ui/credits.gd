@@ -3,7 +3,7 @@ extends MenuScreen
 
 const CREDITS := [
 	["GAME DESIGN AND DIRECTION", "Arthur Oliveira"],
-	["DEVELOPMENT", "Arthur Oliveira, with Claude (Anthropic)"],
+	["DEVELOPMENT", "Arthur Oliveira"],
 	["FONT", "Jersey 10 by The Soft Type Project Authors (SIL Open Font License)"],
 	["ENGINE", "Godot Engine 4.7"],
 	["THANKS", "Everyone who survives one more round"],
@@ -11,14 +11,14 @@ const CREDITS := [
 
 
 func _setup() -> void:
-	set_header("CREDITS", "HOW LONG CAN YOU LAST?", "ESC  back")
+	set_header("CREDITS", "THE PEOPLE WHO KEPT THE LIGHTS ON", "ESC  back")
 	show_panel(false)
 	var box := VBoxContainer.new()
-	box.position = Vector2(66, 200)
-	box.add_theme_constant_override("separation", 6)
+	box.position = Vector2(LEFT, 196)
+	box.add_theme_constant_override("separation", 4)
 	add_child(box)
 	for c in CREDITS:
-		var role := label(20, RUST)
+		var role := label(20, BLOOD.lightened(0.15))
 		role.text = c[0]
 		box.add_child(role)
 		var who := label(30, BONE)

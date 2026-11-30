@@ -10,7 +10,7 @@ A man is heading off on vacation when he has an accident. He falls into a coma. 
 
 ## How a game works
 
-1. **First launch** asks the hero's name: the player names the character (it is also the account name, shown in the top right corner of the menus and over the player in multiplayer).
+1. **First launch** types out the story, then asks the hero's name on his hospital wristband: the player names the character (it is also the account name, shown on a dog tag in the top right corner of the menus and over the player in multiplayer).
 2. **Main menu:** SOLO, MULTIPLAYER, CREDITS, QUIT. SOLO and MULTIPLAYER each show the player's **best run** in that mode: the highest round reached and its score.
 3. **Solo:** pick the MAP and START. The panel shows the map and the solo best run on it.
 4. **The game.** The player wakes up at the hospital with 500 points and the Service Pistol; the rest of the city is closed off by barricades. Zombies come out of the dark doorways of the buildings in rounds that get harder and harder: more zombies, more health, faster, and new kinds as the rounds go by (leapers from round 3, spitters from round 5, tanks from round 7). Every 10th round PATIENT ZERO, the mini-boss, joins the horde; the round only ends when it falls, and it drops a Max Ammo. There are 10 seconds between rounds.
@@ -76,8 +76,8 @@ Open the project in Godot and press F5. The game starts at the name screen on th
 | Reload | R |
 | Switch weapon | Mouse wheel / Q / E |
 | Buy / use (wall weapons, barricades, Mystery Box) | F / pad X |
-| Menus: select / change / confirm / back | W S / A D / Enter / Esc |
-| Pause (resume, restart, quit to menu) | Esc |
+| Menus: select / change / confirm / back | W S / A D / Enter / Esc, or the mouse (hover, click; the arrows change a value; the ENTER and ESC keys at the bottom can be clicked) |
+| Pause (resume, restart, quit to menu) | Esc (keys or mouse) |
 | Debug: spawn walker / tank / leaper / spitter | F1 / F2 / F3 / F4 |
 | Debug: end the round / +5000 points / drop a power-up | F5 / F6 / F7 |
 
@@ -175,7 +175,7 @@ assets/
     generated/     textures produced by the city generator (do not edit)
   player/          player animation sheets
   zombies/         zombie animation sheets (one folder per type)
-  shaders/         canvas shaders (fog, edge fog, vignette, screen punch, edge pulse, hit flash, chalk)
+  shaders/         canvas shaders (fog, edge fog, vignette, screen punch, edge pulse, hit flash, chalk, menu shade)
   ui/cursor/       crosshair sheet
 data/
   maps/            one MapData .tres per map (play area, areas, barricades, start, Mystery Box spots, wall weapons)
@@ -194,12 +194,14 @@ scripts/
   player/          movement, slide, camera and aim line
   zombies/         zombie types (and the boss), behavior, spit and doors
   weapons/         weapon catalog, weapon handling and weapon effects
-  ui/              crosshair, HUDs and the menu screens (MenuScreen base)
+  ui/              crosshair, HUDs and the menu screens (MenuScreen base, the city behind them, the paper notes)
 ```
 
 ### Visual style
 
 Everything follows the pixel art: one art pixel is about 2 world px (3 screen px at the default zoom). Effects use flat tones, hard edges and ordered dithering instead of smooth gradients (`scripts/fx/pixel_art.gd`, and the fog, vignette and pulse shaders). Text uses the Jersey 10 pixel font (project default font) at multiples of 10 px so it stays crisp.
+
+The menus play over the game's own city at night, filmed like a security camera that cuts between the areas of the map (`MenuBackdrop`), with zombies shambling about, ash, wind and moans far away. The selected row sits on a stroke of red paint, the details of a row are on a scrap of paper taped up on the right (`PaperNote`), and the key hints at the bottom are drawn as keys. The interface sounds are things in the city too (a chalk tick, a heavy latch, a dull knock, a typewriter key), synthesized like everything else.
 
 Feedback while playing: zombies flash on every hit, damage numbers rise from them (hits in quick succession add up; killing hits are gold), a pixel heart beside the health bar beats (a fixed, purely visual heartbeat: `Pulse`), and markers on the screen edge point at nearby zombies off screen and at the Mystery Box. Every sound (guns, hits, kills, reloads, slides, explosions, the boss, the rounds, the Mystery Box, barricades, power-ups, the menus) is synthesized at startup by the `Sfx` autoload (`scripts/fx/sfx.gd`), so the game uses no audio files.
 
