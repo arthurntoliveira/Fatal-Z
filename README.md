@@ -229,7 +229,17 @@ The menus play over the game's own city at night, filmed like a security camera 
 
 The game HUD stays clean: the round, the area name for a moment when the player walks into it, health, points, the syringes held and, until the power is on, the generator parts; the weapon and its ammo at the bottom right. The score is on the results screen and in the pause menu.
 
-Feedback while playing: zombies flash on every hit, damage numbers rise from them (hits in quick succession add up; killing hits are gold), a pixel heart beside the health bar beats (a fixed, purely visual heartbeat: `Pulse`), and markers on the screen edge point at nearby zombies off screen and at the Mystery Box. Every sound (guns, hits, kills, reloads, slides, explosions, the boss, the rounds, the Mystery Box, barricades, power-ups, the menus) is synthesized at startup by the `Sfx` autoload (`scripts/fx/sfx.gd`), so the game uses no audio files.
+Feedback while playing: zombies flash on every hit, damage numbers rise from them (hits in quick succession add up; killing hits are gold), a pixel heart beside the health bar beats (a fixed, purely visual heartbeat: `Pulse`), and markers on the screen edge point at nearby zombies off screen and at the Mystery Box.
+
+## Sound
+
+The game uses no audio files: every sound is built at startup from layers (`SoundLab`, `scripts/fx/sound_lab.gd`: filtered noise, gliding tones, metal partials, clicks, crackle, a rough throat for voices, saturation and the echo of the street), the menu sounds first and the rest on a worker thread while the menus are up. Each sound is made in a few variants and one is picked at random, so nothing repeats exactly. `Sfx` (`scripts/fx/sfx.gd`) plays them: world sounds come from where they happen (panned, quieter far away), through a bus with a touch of street reverb; far-away sounds through a dark one with a lot of reverb; the menus dry; a limiter on top.
+
+- **Guns:** every type has its own shot (snap, blast, pressure, rumble and echo), each gun a slightly different pitch, the suppressed pistol a muffled one. Casings ring on the ground, the pump shotguns pump and the snipers work the bolt after each shot. Reloads are made of steps per type: magazines out and in with the charging handle, the revolver's cylinder and its shells tinkling, shells pushed into a shotgun, the sawed-off breaking open, the sniper's bolt, the launchers' tubes.
+- **Zombies** moan now and then, snarl before they strike, the leaper shrieks before it pounces, the spitter gurgles, the tank roars before it charges, some of them gurgle as they die. Bullets hit with a wet thud, kills burst and the body hits the street.
+- **The player:** footsteps on grit, the slide on gravel, a grunt when hit, the syringe (the cap, the needle going in, the plunger, the rush when it kicks in), the heart while down, a gasp getting up.
+- **The city:** every fire crackles where it burns, the generator chugs once it runs, the syringe machines hum and the INFESTOR bubbles while powered; wind in the streets and, now and then, something far away (a moan, a shot, a blast, a scream, metal creaking, a crow) (`Ambience`).
+- **Power-ups:** a low, breathing drone over a dropped one; picking one up is a deep blow and a dark chord, with a sound of what it does (a gun racked, coins, a heartbeat); a sinking chord when one runs out. Rounds start and end with a bell, the game ends with a low one; the Mystery Box ratchets, creaks open, rings a low bell for the gun and laughs when it leaves.
 
 ### Autoloads
 
@@ -238,7 +248,7 @@ Feedback while playing: zombies flash on every hit, damage numbers rise from the
 - `Net` (`scripts/net/net.gd`): multiplayer session: hosting and joining (ENet), the players, the lobby settings, finding games on the network.
 - `Cursor` (`scenes/ui/cursor.tscn`): animated crosshair and reload ring.
 - `WeaponFX` (`scripts/weapons/weapon_fx.gd`): muzzle flashes, tracers, casings, explosions and screen punch.
-- `Sfx` (`scripts/fx/sfx.gd`): synthesized sound effects.
+- `Sfx` (`scripts/fx/sfx.gd`): plays the sounds made by `SoundLab` (variants, positional sounds, buses, reload steps).
 
 ### Zombie doors
 

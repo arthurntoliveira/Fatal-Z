@@ -102,9 +102,7 @@ func spawn(kind: String, setup_zombie: Callable, mini_boss := false) -> bool:
 		eyes.position.y -= 7.0
 	WeaponFX.overlay.add_child(eyes)
 	var volume := -16.0 if kind != "tank" else -9.0
-	var heard: float = NetGame.instance.volume_at(door.exit, volume) if NetGame.instance else volume
-	if not is_nan(heard):
-		Sfx.play(&"spawn", heard, 1.0 if kind != "tank" else 0.7)
+	Sfx.play_at(&"spawn", door.exit, volume + 9.0, 1.0 if kind != "tank" else 0.7)
 	eyes_shown.emit(eyes.position, telegraph_time, eyes.big, volume)
 	if door.has("ground"):
 		WeaponFX.dust(door.foot, Vector2.UP, 5, 0.4)

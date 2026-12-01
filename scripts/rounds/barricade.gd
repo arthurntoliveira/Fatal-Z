@@ -184,7 +184,7 @@ func clear(at: Vector2, bought := true) -> void:
 	_body.queue_free()
 	if bought:
 		get_tree().call_group(&"player_camera", &"add_trauma", 0.35)
-		Sfx.play(&"slam", -2.0, 0.8, 0.0)
+		Sfx.play_at(&"barricade_crash", at)
 	for piece in _pieces:
 		var delay := minf(piece.global_position.distance_to(at) * 0.0012, 1.6)
 		var t := piece.create_tween()
@@ -202,8 +202,8 @@ func clear(at: Vector2, bought := true) -> void:
 
 func _crumble(piece: Sprite2D, loud: bool) -> void:
 	WeaponFX.dust(piece.global_position, Vector2.UP, 6, 0.5)
-	if loud and randf() < 0.3:
-		Sfx.play(&"slam", -12.0, randf_range(0.9, 1.3), 0.1)
+	if loud and randf() < 0.4:
+		Sfx.play_at(&"rubble", piece.global_position, 0.0, randf_range(0.85, 1.2))
 
 
 func _areas() -> MapAreas:

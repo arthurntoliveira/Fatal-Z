@@ -459,7 +459,7 @@ func explosion(pos: Vector2, radius: float, damage := 250.0, by := 0, alien := f
 	var near := 1.0
 	if NetGame.instance and is_instance_valid(NetGame.instance.local_player):
 		near = 1.0 - clampf((NetGame.instance.local_player.global_position.distance_to(pos) - 250.0) / 900.0, 0.0, 0.85)
-	Sfx.play(&"explosion", 2.0 - (1.0 - near) * 18.0)
+	Sfx.play_at(&"explosion", pos)
 	if Net.is_host():
 		get_tree().call_group(&"zombies", &"explosion_hit", pos, radius, damage, by)
 	flash_light(pos, 3.2, radius / 22.0, Color(1.0, 0.62, 0.28), 0.6)
@@ -538,9 +538,7 @@ func explosion(pos: Vector2, radius: float, damage := 250.0, by := 0, alien := f
 # --- Helpers ----------------------------------------------------------------------
 
 func _plasma_explosion(pos: Vector2, radius: float, damage: float, by: int) -> void:
-	var volume := NetGame.instance.volume_at(pos, 0.0) if NetGame.instance else 0.0
-	if not is_nan(volume):
-		Sfx.play(&"laser_heavy", volume + 1.0, 0.6)
+	Sfx.play_at(&"laser_heavy", pos, 1.0, 0.6)
 	if Net.is_host():
 		get_tree().call_group(&"zombies", &"explosion_hit", pos, radius, damage, by)
 	flash_light(pos, 2.8, radius / 24.0, ALIEN_COLOR, 0.42)

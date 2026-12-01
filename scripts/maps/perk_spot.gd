@@ -28,6 +28,8 @@ var _t := 0.0
 var _boot := INF
 ## Seconds since the last purchase (the syringe drops into the tray).
 var _dispense_t := INF
+## The mains hum of the machine while it has power.
+var _hum: LoopSound
 
 
 func _ready() -> void:
@@ -38,6 +40,9 @@ func _ready() -> void:
 		_build_dispenser(data)
 	if not Engine.is_editor_hint():
 		add_to_group(&"interactables")
+		_hum = LoopSound.make(&"machine_hum", 220.0, 0.0, false)
+		_hum.position = Vector2(0, -30)
+		add_child(_hum)
 		if NetGame.instance:
 			set_powered(NetGame.instance.power.stage == CityPower.Stage.ONLINE)
 	_apply_color()
@@ -149,6 +154,8 @@ func _process(delta: float) -> void:
 	_dispense_t += delta
 	_flash = maxf(_flash - delta * 2.0, 0.0)
 	var lit := _lit()
+	if _hum and _hum.on != lit:
+		_hum.on = lit
 	$Glow.visible = lit
 	$FloorHalo.visible = lit
 	_badge.visible = lit
@@ -207,6 +214,7 @@ func interact(actor: Player) -> void:
 
 func _dispense() -> void:
 	_flash = 1.0
+	Sfx.play_at(&"vend", global_position + Vector2(0, -24))
 	_dispense_t = 0.0
 	WeaponFX.sparks(global_position + Vector2(0, -30), Vector2.UP, 8, 70.0, 0.35, glow_color.lightened(0.3))
 	WeaponFX.flash_light(global_position + Vector2(0, -32), 1.4, 1.2, glow_color, 0.4)

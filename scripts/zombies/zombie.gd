@@ -122,6 +122,9 @@ var _squash := Vector2.ONE
 var _tint := Color.WHITE
 var _flash := 0.0
 var _flash_mat: ShaderMaterial
+## The last state its voice answered to, and seconds to its next moan.
+var _voiced := -1
+var _moan_in := randf_range(1.0, 8.0)
 static var _flash_shader: Shader = preload("res://assets/shaders/hit_flash.gdshader")
 
 
@@ -773,14 +776,36 @@ func _local_player() -> Player:
 	return get_tree().get_first_node_in_group(&"player") as Player
 
 
-## A sound from the zombie, quieter when it is far from this copy's player.
+## A sound from the zombie, from where it is (panned, quieter far away).
 func _sound(id: StringName, volume_db := 0.0, pitch := 1.0) -> void:
-	var v := volume_db
-	if NetGame.instance:
-		v = NetGame.instance.volume_at(global_position, volume_db)
-		if is_nan(v):
-			return
-	Sfx.play(id, v, pitch)
+	Sfx.play_at(id, global_position, volume_db, pitch)
+
+
+## Its voice, on every copy (host and puppets follow the same states):
+## a moan now and then while it shambles, and a cry for each attack.
+func _update_voice(delta: float) -> void:
+	if state != _voiced:
+		_voiced = state
+		var low := 0.75 if kind == "tank" or boss else 1.0
+		match state:
+			State.WINDUP:
+				if randf() < 0.6:
+					_sound(&"zgrowl", 0.0, low * randf_range(0.9, 1.1))
+			State.CROUCH:
+				_sound(&"zscreech")
+			State.SPIT:
+				_sound(&"zhork")
+			State.CHARGE_WINDUP:
+				_sound(&"ztank")
+			State.DEAD:
+				if randf() < 0.45:
+					_sound(&"zdeath", 0.0, low)
+	if state == State.CHASE or state == State.EMERGE:
+		_moan_in -= delta
+		if _moan_in <= 0.0:
+			_moan_in = randf_range(4.0, 11.0)
+			var pitch := 0.8 if kind == "tank" else (1.25 if kind == "leaper" else randf_range(0.9, 1.1))
+			_sound(&"zmoan", 0.0, pitch)
 
 
 # --- Effects and network copies --------------------------------------------------------
@@ -870,6 +895,7 @@ func _puppet_step(delta: float) -> void:
 # --- Visuals -------------------------------------------------------------------------
 
 func _update_visual(delta: float) -> void:
+	_update_voice(delta)
 	_flash = maxf(_flash - delta * 9.0, 0.0)
 	if _flash_mat:
 		_flash_mat.set_shader_parameter(&"flash", _flash * 0.85 if state != State.DEAD else 0.0)

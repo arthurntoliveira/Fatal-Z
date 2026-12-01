@@ -169,7 +169,7 @@ func _process(delta: float) -> void:
 			_fire()
 		elif trigger or data.auto:
 			if trigger:
-				Sfx.play(&"empty", -4.0)
+				Sfx.play(&"empty")
 				_semi_buffer = 0.0
 			reload()
 	_animate(delta)
@@ -370,7 +370,7 @@ func reload() -> void:
 	_reload_time = data.reload * player.perk_param("quick_hands", "reload_mult", 1.0)
 	_reload_left = _reload_time
 	reload_changed.emit(true)
-	Sfx.play(&"reload", -6.0, 0.8)
+	Sfx.reload_start(String(data.type))
 
 
 func _cancel_reload() -> void:
@@ -393,7 +393,7 @@ func _update_reload(delta: float) -> void:
 		_reserve[index] -= take
 		Cursor.set_reload_progress(-1.0)
 		_kick = 2.5      # magazine "clack"
-		Sfx.play(&"reload", -2.0, 1.1)
+		Sfx.reload_end(String(data.type))
 		reload_changed.emit(false)
 		ammo_changed.emit(_ammo[index], data.mag, _reserve[index])
 
@@ -445,7 +445,7 @@ func _fire() -> void:
 		WeaponFX.laser_muzzle(from, base.angle(), big)
 	else:
 		WeaponFX.muzzle_flash(from, base.angle(), flash_size, big, muzzle)
-	Sfx.shot(String(data.type), 0.0, is_alien_upgraded())
+	Sfx.shot(String(data.type), 0.0, is_alien_upgraded(), index)
 	# Recoil: gun kicks back/up; heavy guns also push the player.
 	_kick = minf(_kick + data.kick, data.kick * 1.8)
 	_kick_rot = minf(_kick_rot + data.kick_rot * randf_range(0.8, 1.2), data.kick_rot * 2.0)
@@ -506,11 +506,10 @@ func _melee_strike() -> void:
 	# The stock swings over the top of the gun: the trail goes the same way
 	# (this pivot is mirrored, scale.y = -1, when aiming left).
 	WeaponFX.melee_swing(chest, aim, -1.0 if scale.y >= 0.0 else 1.0)
-	var volume := 0.0 if player.is_local else -3.0
-	if NetGame.instance and not player.is_local:
-		volume = NetGame.instance.volume_at(origin, -3.0)
-	if not is_nan(volume):
-		Sfx.play(&"melee_swing", volume - 2.0)
+	if player.is_local:
+		Sfx.play(&"melee_swing")
+	else:
+		Sfx.play_at(&"melee_swing", origin, -3.0)
 	if not player.is_local:
 		return
 
@@ -559,12 +558,10 @@ func _melee_strike() -> void:
 
 ## The stock connects: a heavy thud and a burst of sparks and dust.
 func _melee_impact(pos: Vector2, dir: Vector2) -> void:
-	var volume := 0.0
-	if NetGame.instance and not player.is_local:
-		volume = NetGame.instance.volume_at(pos, 0.0)
-		if is_nan(volume):
-			return
-	Sfx.play(&"melee_hit", volume)
+	if player.is_local:
+		Sfx.play(&"melee_hit")
+	else:
+		Sfx.play_at(&"melee_hit", pos)
 	WeaponFX.sparks(pos, dir, 7, 170.0, 0.16, Color(1.0, 0.95, 0.8))
 	WeaponFX.dust(pos, dir, 3, 0.35)
 
@@ -670,11 +667,7 @@ func _net_fire(weapon: int, from: Vector2, angle: float, ends: PackedVector2Arra
 		WeaponFX.laser_muzzle(from, angle, big)
 	else:
 		WeaponFX.muzzle_flash(from, angle, flash_size, big, muzzle if weapon == index else null)
-	var volume := 0.0
-	if NetGame.instance:
-		volume = NetGame.instance.volume_at(from, -3.0)
-	if not is_nan(volume):
-		Sfx.shot(String(shot.type), volume, alien)
+	Sfx.shot(String(shot.type), -2.0, alien, weapon, from)
 	for k in ends.size():
 		var wall := k < walls.size() and walls[k] == 1
 		var normal := normals[k] if k < normals.size() else Vector2.ZERO

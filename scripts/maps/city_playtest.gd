@@ -18,6 +18,9 @@ extends Node2D
 const DirectorScript := preload("res://scripts/rounds/round_director.gd")
 const GameHudScript := preload("res://scripts/ui/game_hud.gd")
 const AshFallScript := preload("res://scripts/maps/ash_fall.gd")
+## How far a fire and the generator are heard (world px).
+const FIRE_REACH := 420.0
+const ENGINE_REACH := 720.0
 
 @export var player_path: NodePath = ^"Player"
 @export var world_path: NodePath = ^"City/World"
@@ -33,6 +36,8 @@ var _power_seen := -1
 ## Power-on wave: [light, seconds until the wave reaches it] and its clock.
 var _wave: Array = []
 var _wave_t := 0.0
+## The diesel idling (on while the power is).
+var _engine_sound: LoopSound
 
 
 func _ready() -> void:
@@ -76,6 +81,7 @@ func _ready() -> void:
 		ash.name = "AshFall"
 		ash.set_script(AshFallScript)
 		world.add_child(ash)
+	_add_sounds()
 	_fade_in()
 
 
@@ -96,6 +102,7 @@ func _refresh_power(grid: CityPower) -> void:
 			if piece.has_method(&"set_power_stage"):
 				piece.set_power_stage(grid.stage)
 		annex.get_node("DieselGenerator/ExhaustPoint/Smoke").emitting = on
+		_engine(annex, on, first)
 		if not first and grid.stage != _power_seen:
 			if grid.stage == CityPower.Stage.REPAIRED:
 				_repair_fx(annex)
@@ -109,10 +116,7 @@ func _refresh_power(grid: CityPower) -> void:
 
 
 func _play_at(sound: StringName, pos: Vector2, volume_db: float) -> void:
-	var hub := NetGame.instance
-	var volume := hub.volume_at(pos, volume_db) if hub else volume_db
-	if not is_nan(volume):
-		Sfx.play(sound, volume, 1.0, 0.0)
+	Sfx.play_at(sound, pos, volume_db, 1.0, 0.0)
 
 
 ## Parts installed: the wrench rattles, sparks fly and the engine coughs smoke.
@@ -122,6 +126,33 @@ func _repair_fx(annex: Node2D) -> void:
 	WeaponFX.sparks(engine.global_position + Vector2(0, -30), Vector2.UP, 14, 140.0, 0.4)
 	WeaponFX.dust(engine.global_position + Vector2(30, -86), Vector2.UP, 8, 0.6)
 	WeaponFX.flash_light(engine.global_position + Vector2(0, -30), 1.4, 1.6, Color(1.0, 0.8, 0.45), 0.35)
+
+
+## Sounds of the city: every fire crackles where it burns, the wind and far
+## sounds all around (Ambience).
+func _add_sounds() -> void:
+	var ambience := Ambience.new()
+	ambience.name = "Ambience"
+	add_child(ambience)
+	var city := get_node_or_null(city_path)
+	if city == null:
+		return
+	for fire in city.find_children("Fire*", "Node2D", true, false):
+		fire.add_child(LoopSound.make(&"fire_loop", FIRE_REACH))
+
+
+## The diesel runs while the power is on (after the breaker, once it has
+## caught: power_on plays the cough and the catch).
+func _engine(annex: Node2D, on: bool, first: bool) -> void:
+	if _engine_sound == null:
+		_engine_sound = LoopSound.make(&"generator_loop", ENGINE_REACH, 0.0, false)
+		annex.get_node("DieselGenerator").add_child(_engine_sound)
+	if not on:
+		_engine_sound.on = false
+	elif first:
+		_engine_sound.on = true
+	else:
+		get_tree().create_timer(1.7, false).timeout.connect(func() -> void: _engine_sound.on = true)
 
 
 ## Breaker thrown: a clunk, the diesel catches, and a ring of light leaves

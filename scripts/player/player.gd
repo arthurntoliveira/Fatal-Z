@@ -258,7 +258,7 @@ func _start_slide(direction: Vector2) -> void:
 	var start_speed := maxf(slide_speed, velocity.length())
 	velocity = _slide_direction * minf(start_speed, slide_max_speed)
 	slide_fx.start(_slide_direction, false)
-	Sfx.play(&"slide", -6.0, 1.0)
+	_body_sound(&"slide")
 	# Start: the body stretches horizontally and "sinks" a little.
 	_play_squash(Vector2(1.16, 0.86), 0.22)
 	get_tree().call_group(&"player_camera", &"add_trauma", 0.08)
@@ -336,11 +336,24 @@ func _make_shadow() -> void:
 	move_child(_shadow, 0)
 
 
-## Running: a small dust puff on each footfall.
+## Running: footsteps, and a small dust puff on each footfall.
 func _on_sprite_frame_changed() -> void:
-	if state == State.MOVE and sprite.animation == &"run" and sprite.frame in [1, 5] \
-			and velocity.length() > max_speed * 0.6:
+	if state != State.MOVE or sprite.animation != &"run" or not (sprite.frame in [1, 5]):
+		return
+	var speed := velocity.length()
+	if speed > max_speed * 0.25:
+		_body_sound(&"step", -4.0 * (1.0 - minf(speed / max_speed, 1.0)))
+	if speed > max_speed * 0.6:
 		WeaponFX.dust(global_position + Vector2(0, -2), -velocity.normalized(), 2, 0.3)
+
+
+## A sound of this character: from the player's own spot for this copy's
+## player, from where they are for a teammate.
+func _body_sound(id: StringName, volume_db := 0.0, pitch := 1.0) -> void:
+	if is_local:
+		Sfx.play(id, volume_db, pitch)
+	else:
+		Sfx.play_at(id, global_position, volume_db - 2.0, pitch)
 
 
 func _update_animation(input: Vector2) -> void:
@@ -444,7 +457,7 @@ func take_damage(amount: float, from_dir: Vector2, source := &"melee") -> bool:
 		_hurt_fx(from_dir)
 		if NetGame.online():
 			_net_hurt.rpc(from_dir)
-	Sfx.play(&"hurt", -2.0 if source != &"acid" else -10.0)
+	Sfx.play(&"hurt", 0.0 if source != &"acid" else -8.0)
 	health_changed.emit(health, max_health)
 	damaged.emit(amount)
 	if health <= 0.0:
@@ -498,7 +511,6 @@ func revive() -> void:
 	_since_hurt = 0.0
 	_iframes = 1.5
 	sprite.play(&"idle")
-	Sfx.play(&"heal", 0.0, 1.0, 0.0)
 	health_changed.emit(health, max_health)
 	revived.emit()
 
@@ -545,7 +557,7 @@ func respawn(pos: Vector2) -> void:
 	if holder:
 		holder.reset_loadout()
 	WeaponFX.dust(global_position, Vector2.UP, 10, 0.5)
-	Sfx.play(&"heal", 0.0, 1.0, 0.0)
+	Sfx.play(&"get_up", 0.0, 1.0, 0.0)
 	health_changed.emit(health, max_health)
 
 
@@ -618,8 +630,7 @@ func inject_syringe(id: String) -> void:
 	if aim_layer:
 		aim_layer.visible = false
 	_syringe_fx.pose(0.0, aim_direction.x, visual_scale, Perks.get_perk(id).color)
-	if is_local:
-		Sfx.play(&"reload", -6.0, 1.35)
+	_body_sound(&"syringe_cap")
 	perks_changed.emit()
 
 
@@ -629,7 +640,14 @@ func _update_injection(delta: float) -> void:
 	if not is_standing():
 		_cancel_injection()
 		return
+	var before := 1.0 - injection_remaining / Perks.INJECTION_TIME
 	injection_remaining = maxf(injection_remaining - delta, 0.0)
+	var now := 1.0 - injection_remaining / Perks.INJECTION_TIME
+	# The needle goes in, then the plunger pushes the dose.
+	if before < SyringeFX.STAB_AT and now >= SyringeFX.STAB_AT:
+		_body_sound(&"syringe_stab")
+	elif before < SyringeFX.STAB_AT + 0.06 and now >= SyringeFX.STAB_AT + 0.06:
+		_body_sound(&"syringe_push")
 	var id := pending_perk
 	_syringe_fx.pose(1.0 - injection_remaining / Perks.INJECTION_TIME,
 		aim_direction.x, visual_scale, Perks.get_perk(id).color)
@@ -640,8 +658,8 @@ func _update_injection(delta: float) -> void:
 	_cancel_injection()
 	refresh_perks(true)
 	SyringeFX.burst(global_position, Perks.get_perk(id).color)
+	_body_sound(&"syringe_rush")
 	if is_local:
-		Sfx.play(&"heal", -4.0, 1.15)
 		if NetGame.online():
 			_net_perks.rpc(PackedStringArray(perks))
 	perks_changed.emit()
@@ -735,7 +753,7 @@ func heal(amount: float) -> void:
 		return
 	health = minf(health + amount, max_health)
 	health_changed.emit(health, max_health)
-	Sfx.play(&"heal", -12.0)
+	Sfx.play(&"heal")
 	sprite.self_modulate = Color(0.75, 1.0, 0.75)
 	create_tween().tween_property(sprite, "self_modulate", Color.WHITE, 0.25)
 

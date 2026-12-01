@@ -90,7 +90,7 @@ func _process(delta: float) -> void:
 				_flip_left = lerpf(0.06, 0.32, pow(_t / ROLL_TIME, 2.0))
 				_shown = Arsenal.random_weapon(_shown)
 				_show_weapon(_shown)
-				_sound(&"box_tick", -8.0, 0.1)
+				_sound(&"box_tick", 0.0, 0.1)
 			_icon.position = Vector2(0, lerpf(-34.0, -82.0, minf(_t / 0.6, 1.0)))
 			if _t >= ROLL_TIME and host:
 				_reveal()
@@ -149,7 +149,7 @@ func _offer(pick: int) -> void:
 	weapon = pick
 	_show_weapon(weapon)
 	state = State.OFFER
-	_sound(&"ui_buy", 0.0, 0.0, 1.2)
+	_sound(&"box_offer", 0.0, 0.0)
 	WeaponFX.sparks(global_position + Vector2(0, -80), Vector2.UP, 10, 160.0, 0.25, PAINT)
 
 
@@ -201,7 +201,7 @@ func interact(actor: Player) -> void:
 				return
 			if hub:
 				hub.to_owner(actor, &"give_weapon", [weapon])
-				hub.to_owner(actor, &"feedback", [&"reload"])
+				hub.to_owner(actor, &"feedback", [&"rack"])
 			_send_close()
 
 
@@ -238,14 +238,9 @@ func _net_close() -> void:
 	_close()
 
 
-## A box sound, quieter for players far away.
+## A box sound, from where the box is.
 func _sound(id: StringName, volume_db: float, vary: float, pitch := 1.0) -> void:
-	var v := volume_db
-	if NetGame.instance:
-		v = NetGame.instance.volume_at(global_position, volume_db)
-		if is_nan(v):
-			return
-	Sfx.play(id, v, pitch, vary)
+	Sfx.play_at(id, global_position, volume_db, pitch, vary)
 
 
 # --- Moving -----------------------------------------------------------------------------

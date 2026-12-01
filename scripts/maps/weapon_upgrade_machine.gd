@@ -14,6 +14,8 @@ var _preview_weapon := -1
 var _powered := true
 ## Seconds since the power-on wave reached it (CityPower.boot_lit()).
 var _boot := INF
+## Something alive breathing and bubbling in the tank, while it has power.
+var _gurgle: LoopSound
 @onready var _preview: Sprite2D = $WeaponPreview
 @onready var _glow: PointLight2D = $Glow
 @onready var _caption: Label = $Caption
@@ -27,6 +29,9 @@ func _ready() -> void:
 	add_to_group(&"weapon_upgrade_machines", true)
 	if not Engine.is_editor_hint():
 		add_to_group(&"interactables")
+		_gurgle = LoopSound.make(&"infestor_loop", 300.0, 0.0, false)
+		_gurgle.position = Vector2(0, -70)
+		add_child(_gurgle)
 	_update_preview(Arsenal.STARTER)
 	if not Engine.is_editor_hint() and NetGame.instance:
 		set_powered(NetGame.instance.power.stage == CityPower.Stage.ONLINE)
@@ -53,6 +58,8 @@ func _process(delta: float) -> void:
 	_flash = maxf(_flash - delta * 1.5, 0.0)
 	_glow.energy = 0.7 + sin(_time * 2.6) * 0.12 + _flash * 1.4
 	var lit := _lit()
+	if _gurgle and _gurgle.on != lit:
+		_gurgle.on = lit
 	_glow.visible = lit
 	_preview.visible = lit
 	# The infested gun floats in the fluid of the chamber.
@@ -119,6 +126,7 @@ func _net_wake() -> void:
 ## A purchase: the tissue clenches, the chamber flares and spits spores.
 func _wake() -> void:
 	_flash = 1.0
+	Sfx.play_at(&"alien_upgrade", global_position + Vector2(0, -70))
 	var chamber := global_position + Vector2(0, -70)
 	WeaponFX.sparks(chamber, Vector2.ZERO, 16, 110.0, 0.5, Upgrade.COLOR)
 	WeaponFX.sparks(global_position + Vector2(0, -116), Vector2.UP, 8, 80.0, 0.45, Upgrade.CORE)

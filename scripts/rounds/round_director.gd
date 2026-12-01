@@ -413,10 +413,8 @@ func _on_eyes(pos: Vector2, duration: float, big: bool, sound: float) -> void:
 @rpc("authority", "call_remote", "reliable")
 func _c_eyes(pos: Vector2, duration: float, big: bool, sound: float) -> void:
 	SpawnService.show_eyes(pos, duration, big)
-	if not is_nan(sound) and _hub:
-		var v := _hub.volume_at(pos, sound)
-		if not is_nan(v):
-			Sfx.play(&"spawn", v, 1.0 if not big else 0.7)
+	if not is_nan(sound):
+		Sfx.play_at(&"spawn", pos, sound + 9.0, 1.0 if not big else 0.7)
 
 
 # --- Mini-boss ---------------------------------------------------------------------------
@@ -543,6 +541,15 @@ func _on_power_up(kind: String, duration: float) -> void:
 	if kind == "nuke":
 		get_tree().call_group(&"player_camera", &"add_trauma", 0.5)
 		Sfx.play(&"explosion", 2.0, 0.7, 0.0)
+	# Each one sounds like what it does, under the dark chord of the pickup.
+	match kind:
+		"max_ammo":
+			Sfx.play(&"rack", 2.0, 0.9)
+			Sfx.play(&"mag_in", 0.0, 0.9)
+		"double_points":
+			Sfx.play(&"coins", 2.0)
+		"insta_kill":
+			Sfx.play(&"heartbeat", 4.0, 0.7, 0.0)
 	power_up_started.emit(kind, duration)
 
 
@@ -569,6 +576,7 @@ func _end_power_up(kind: String) -> void:
 	_power_ups.erase(kind)
 	if kind == "insta_kill":
 		Zombie.insta_kill = false
+	Sfx.play(&"power_up_end")
 	power_up_ended.emit(kind)
 
 

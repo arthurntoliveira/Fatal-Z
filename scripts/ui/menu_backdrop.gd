@@ -70,7 +70,8 @@ func _ready() -> void:
 	_wind.stream = Sfx.wind()
 	_wind.volume_db = -60.0
 	add_child(_wind)
-	_wind.play()
+	if _wind.stream:
+		_wind.play()
 	create_tween().tween_property(_wind, "volume_db", -21.0, 3.0)
 	ResourceLoader.load_threaded_request(CITY)
 
@@ -80,6 +81,10 @@ func _process(delta: float) -> void:
 	if scene != null and not (scene is MenuScreen):
 		queue_free()
 		return
+	# The wind may still be being made (Sfx) when the first menu opens.
+	if _wind.stream == null and Sfx.wind():
+		_wind.stream = Sfx.wind()
+		_wind.play()
 	if _loading:
 		_poll_load()
 		return

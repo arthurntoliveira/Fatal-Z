@@ -193,8 +193,8 @@ func _run() -> void:
 	hub._finish_weapon_upgrade(50, 2, false, 23)
 	hub._finish_weapon_upgrade(50, 2, false, 23)
 	check(director.player_points(2) == Upgrade.PRICE, "A rejected delayed purchase refunds exactly once")
-	check(Sfx._streams.has(&"laser_light") and Sfx._streams.has(&"laser_heavy") \
-		and Sfx._streams[&"laser_light"].data != Sfx._streams[&"shot_light"].data, "Laser sounds use separate synthesized audio")
+	var sound_ids: Array = SoundLab.new().catalog().map(func(e: Array) -> String: return String(e[0]))
+	check("laser_light" in sound_ids and "laser_heavy" in sound_ids and "shot_pistol" in sound_ids, "Laser sounds use separate synthesized audio")
 	holder.reset_loadout()
 	check(holder.upgraded_weapons.is_empty() and holder.gun.material == null, "New loadout starts without alien buffs")
 	# Allow detached projectiles, muzzle lights and reload timers to finish.

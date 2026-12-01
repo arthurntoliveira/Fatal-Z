@@ -55,7 +55,9 @@ func _ready() -> void:
 	_light.energy = 0.7
 	_light.position = Vector2(0, -18)
 	add_child(_light)
-	Sfx.play(&"power_up_drop", -4.0, 1.0, 0.0)
+	Sfx.play_at(&"power_up_drop", global_position, 0.0, 1.0, 0.0)
+	# A low drone hangs over it while it waits.
+	add_child(LoopSound.make(&"power_up_hum", 380.0))
 
 
 func _process(delta: float) -> void:
