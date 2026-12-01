@@ -83,7 +83,7 @@ Open the project in Godot and press F5. The game starts at the name screen on th
 
 ## Zombies
 
-Zombies come out of the dark doorways around the player (a pair of eyes lights up first), or crawl out of the ground when no door is free. Zombies left far behind run to catch up, and the last zombies of a round run at the player.
+Zombies come out of the dark doorways around the player (a pair of eyes lights up first), or crawl out of the ground when no door is free. Zombies left far behind run to catch up, and the last zombies of a round run at the player. The horde does not queue up: about half the walkers and leapers are flankers that take up a spot on a side of the player (the least crowded one near them) and come in from there, all of them lead a running player, rush the last steps and lunge with the claw; new zombies favor doors on the far side from the horde and sometimes claw out of the ground behind the player. From round 6 they come out in groups (two, then three, each from its own door), so they pile up instead of trickling in one by one.
 
 | Type | Art | Behavior |
 |---|---|---|

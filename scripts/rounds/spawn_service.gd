@@ -140,6 +140,13 @@ func _spawn_now(kind: String, door: Dictionary, setup_zombie: Callable) -> void:
 func _pick_door() -> Dictionary:
 	var now := Time.get_ticks_msec() / 1000.0
 	var p := _anchor.global_position
+	# Where the horde already is, around the player: new ones favor the other
+	# side, so a player holding one direction gets company from behind.
+	var horde := _horde_side(p)
+	if horde.length() > 0.55 and randf() < 0.3:
+		var behind := _ground_spot(p, (-horde).angle())
+		if not behind.is_empty():
+			return behind
 	var options: Array[Dictionary] = []
 	var weights: Array[float] = []
 	for i in _doors.size():
@@ -151,7 +158,9 @@ func _pick_door() -> Dictionary:
 			continue
 		d["index"] = i
 		options.append(d)
-		weights.append((1.0 if dist < 650.0 else 0.5) * (0.35 if d.has("manhole") else 1.0))
+		var toward: Vector2 = ((d.exit as Vector2) - p).normalized()
+		var side: float = 1.0 + 1.6 * horde.length() * (1.0 - toward.dot(horde.normalized())) / 2.0
+		weights.append((1.0 if dist < 650.0 else 0.5) * (0.35 if d.has("manhole") else 1.0) * side)
 	if not options.is_empty():
 		var total := 0.0
 		for w in weights:
@@ -165,6 +174,30 @@ func _pick_door() -> Dictionary:
 		return options[-1]
 	for attempt in 8:
 		var q := on_navmesh(p + Vector2.from_angle(randf() * TAU) * randf_range(spawn_near, spawn_near * 1.8))
+		if q.distance_to(p) > 200.0 and is_open(q):
+			return {"foot": q, "exit": q + Vector2(0, 6), "up": 0.0, "ground": true}
+	return {}
+
+
+## The average direction from p to the zombies near it (length 0..1: how
+## much they are all on one side).
+func _horde_side(p: Vector2) -> Vector2:
+	var sum := Vector2.ZERO
+	var n := 0
+	for z in get_tree().get_nodes_in_group(&"zombies"):
+		var d: Vector2 = (z as Node2D).global_position - p
+		if d.length_squared() < 900.0 * 900.0 and d.length_squared() > 1.0:
+			sum += d.normalized()
+			n += 1
+	return sum / n if n >= 3 else Vector2.ZERO
+
+
+## A spot where one claws out of the ground around angle (behind or beside
+## the player), on walkable ground in an open area; {} if none.
+func _ground_spot(p: Vector2, angle: float) -> Dictionary:
+	for attempt in 6:
+		var a := angle + randf_range(-0.9, 0.9)
+		var q := on_navmesh(p + Vector2.from_angle(a) * randf_range(spawn_near, spawn_near * 1.4))
 		if q.distance_to(p) > 200.0 and is_open(q):
 			return {"foot": q, "exit": q + Vector2(0, 6), "up": 0.0, "ground": true}
 	return {}

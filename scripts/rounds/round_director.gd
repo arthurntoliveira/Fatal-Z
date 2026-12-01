@@ -337,7 +337,8 @@ func _c_notice(text: String, color: Color) -> void:
 	notice.emit(text, color)
 
 
-## One zombie every Rounds.spawn_interval() seconds, while there is room.
+## A group of zombies (Rounds.spawn_burst()) every Rounds.spawn_interval()
+## seconds, while there is room.
 func _update_spawning(delta: float) -> void:
 	if _to_spawn <= 0:
 		return
@@ -347,11 +348,17 @@ func _update_spawning(delta: float) -> void:
 	var cap := maxi(roundi(Rounds.max_alive(round_number) * Game.diff("enemy_count") * _team_scale()), 2)
 	if alive + spawner.pending >= cap:
 		return
-	var kind := _pick(Rounds.mix(round_number))
-	if kind == "tank" and _tanks >= Rounds.max_tanks(round_number):
-		kind = "walker"
-	if _spawn(kind):
-		_to_spawn -= 1
+	var spawned := false
+	for k in Rounds.spawn_burst(round_number):
+		if _to_spawn <= 0 or alive + spawner.pending >= cap:
+			break
+		var kind := _pick(Rounds.mix(round_number))
+		if kind == "tank" and _tanks >= Rounds.max_tanks(round_number):
+			kind = "walker"
+		if _spawn(kind):
+			_to_spawn -= 1
+			spawned = true
+	if spawned:
 		_spawn_wait = Rounds.spawn_interval(round_number) * randf_range(0.8, 1.2) / _team_scale()
 
 
@@ -375,6 +382,9 @@ func _spawn(kind: String) -> bool:
 
 func _setup_zombie(z: Zombie, door: Dictionary, hp_mult: float, speed_mult: float) -> void:
 	z.setup(z.kind, hp_mult, speed_mult, door)
+	if z.kind == "walker" and randf() < Rounds.runner_chance(round_number):
+		z.runner = true
+		z.speed *= Rounds.RUNNER_SPEED
 	z.damage *= Game.diff("enemy_damage")
 	z.aggression = Game.diff("aggression")
 	if _hub:

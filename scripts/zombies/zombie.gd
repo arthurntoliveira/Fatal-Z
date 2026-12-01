@@ -6,6 +6,14 @@ extends CharacterBody2D
 ## the player along the navigation mesh (CHASE), attacks, staggers, dies and
 ## stays on the ground as a corpse for a while.
 ##
+## Hunting (CHASE): about half the walkers and leapers are flankers: each picks a side
+## of the player (one of SECTORS around them, the least crowded near its own
+## side, _pick_approach()) and comes in from there along the streets, so the
+## horde closes in all around instead of queueing up in front. The others
+## press straight in. All of them lead a running player (head for where they
+## will be), put on a burst of speed for the last steps, and the claw lunges
+## forward. From round 4 some walkers are runners (Rounds.runner_chance()).
+##
 ## Types:
 ## - walker:  the common one; shambles in and claws.
 ## - tank:    big, slow and tough; winds up and CHARGES in a straight line.
@@ -13,10 +21,12 @@ extends CharacterBody2D
 ## - leaper:  fast and fragile; crouches and POUNCES on the player. Shooting
 ##            it in the air knocks it down.
 ## - spitter: keeps its distance and SPITS goo that leaves an acid pool.
-## - boss:    PATIENT ZERO, the mini-boss of every 10th round. Charges like a
-##            tank, and every few seconds raises its fists and SLAMS the
-##            ground: a red ring warns a second ahead. Enraged below half
-##            health (faster, slams more often).
+## - boss:    PATIENT ZERO, the mini-boss of every 10th round. CHARGES like a
+##            tank but leads the player and steers through the first part
+##            of it; up close it SLAMS the ground, from further away it LEAPS
+##            at the player and slams where it lands (a red ring marks the
+##            spot). Enraged below half health: faster, slams sooner, wider
+##            and more often, and follows a slam with a charge.
 ##
 ##
 ## Physics: the body (feet) collides with the world only; bullets hit a
@@ -33,10 +43,23 @@ signal died(zombie: Zombie)
 enum State { EMERGE, CHASE, WINDUP, RECOVER, CROUCH, LEAP, SPIT, CHARGE_WINDUP, CHARGE, SLAM, STUN, DEAD }
 
 const SLAM_RADIUS := 150.0
-## Boss slam: warning time, and seconds between slams (calm / enraged).
-const SLAM_WINDUP := 1.0
-const SLAM_EVERY := 3.4
-const SLAM_EVERY_ENRAGED := 2.0
+## Boss slam: warning time and seconds between slams (calm / enraged), and
+## how far it leaps at the player to slam (px).
+const SLAM_WINDUP := 0.85
+const SLAM_WINDUP_ENRAGED := 0.65
+const SLAM_EVERY := 2.8
+const SLAM_EVERY_ENRAGED := 1.5
+const SLAM_LEAP := 360.0
+## Around the player: how many sides the horde spreads over, and how close a
+## flanker gets before it stops circling and goes straight in.
+const SECTORS := 8
+const FLANK_CLOSE := 130.0
+## A flanker first takes up its spot this far from the player on its side,
+## then goes in; it is there when within STAGE_REACH of it.
+const STAGE_RADIUS := 200.0
+const STAGE_REACH := 70.0
+## The last steps: a burst of speed when this close and in sight.
+const CLOSE_IN := 110.0
 
 const WORLD_MASK := 1
 const ENEMY_LAYER := 4
@@ -71,6 +94,18 @@ var aggression := 1.0
 var _hurried := false
 var _hurry_best := INF
 var _hurry_t := 0.0
+## Comes in from its own side of the player (an angle around them), or
+## presses straight in (see the top). Runners are fast walkers.
+var flanker := false
+var runner := false
+var _approach := INF
+var _approach_t := 0.0
+## A flanker reached its spot and is going in (see _goal()).
+var _staged := false
+## Seconds spent making for the spot (it gives up and goes in after a while).
+var _stage_t := 0.0
+## Boss: this slam is a leap at the player (lands on _target).
+var _slam_leap := false
 var _enraged := false
 var _slam_cd := 0.0
 ## Network id (NetGame), and true on the copies that follow the host.
@@ -201,6 +236,7 @@ func _ready() -> void:
 	add_child(_agent)
 
 	_retarget()
+	flanker = (kind == "walker" or kind == "leaper") and randf() < 0.45
 	_death_anim = StringName("death_%d" % (randi() % ZombieCatalog.death_count(kind)))
 	_special_cd = randf_range(1.2, 2.6)
 	if stats.special == "boss":
@@ -289,6 +325,7 @@ func _chase_state(delta: float) -> void:
 				_hurry_best = dist
 	_update_los(delta)
 	if _special_cd <= 0.0 and _los:
+		var charge_far := 420.0 if kind == "boss" else 300.0
 		match String(stats.special):
 			"leap":
 				if dist > 70.0 and dist < 210.0:
@@ -299,7 +336,7 @@ func _chase_state(delta: float) -> void:
 					_set_state(State.SPIT, 0.6)
 					return
 			"charge", "boss":
-				if dist > 120.0 and dist < 300.0:
+				if dist > 120.0 and dist < charge_far:
 					_set_state(State.CHARGE_WINDUP, 0.8)
 					return
 	if dist < float(stats.reach) + 6.0 and _attack_cd <= 0.0:
@@ -307,7 +344,9 @@ func _chase_state(delta: float) -> void:
 		_set_state(State.WINDUP, stats.windup)
 		return
 	var dir := _path_direction(delta, dist)
-	var desired := dir * speed if dist > float(stats.reach) * 0.7 else Vector2.ZERO
+	# The last steps: a burst of speed once it is close and sees the player.
+	var pace := speed * (1.3 if _los and dist < CLOSE_IN else 1.0)
+	var desired := dir * pace if dist > float(stats.reach) * 0.7 else Vector2.ZERO
 	_move_vel = _move_vel.move_toward(desired + _separation(), 900.0 * delta)
 	if desired != Vector2.ZERO:
 		_dir = dir
@@ -325,7 +364,9 @@ func _windup_state() -> void:
 	if _state_t >= _state_len:
 		_pose_lunge = _dir * 10.0
 		_lunge = _pose_lunge
-		if _player_alive() and global_position.distance_to(_player.global_position) <= float(stats.reach) + 14.0:
+		# The claw lunges forward: backing off is not always enough.
+		_knock += _dir * 150.0 / sqrt(float(stats.mass))
+		if _player_alive() and global_position.distance_to(_player.global_position) <= float(stats.reach) + 26.0:
 			_hurt_player(damage, _dir)
 		_attack_cd = stats.cooldown
 		_set_state(State.RECOVER, 0.3)
@@ -417,12 +458,21 @@ func _charge_windup_state() -> void:
 	_move()
 	if _state_t >= _state_len:
 		if _player_alive():
-			_dir = (_player.global_position - global_position).normalized()
+			# Aims where the player is going, not where they stand.
+			var lead := _player.velocity * (0.35 if kind == "boss" else 0.2)
+			_dir = (_player.global_position + lead - global_position).normalized()
 		_struck = false
 		_set_state(State.CHARGE, 1.0)
 
 
 func _charge_state() -> void:
+	# Steers after the player through the first part of the charge (the
+	# boss harder and longer), then it is committed.
+	var window := 0.55 if kind == "boss" else 0.3
+	if _state_t < window and _player_alive():
+		var turn := (2.6 if kind == "boss" else 1.2) * get_physics_process_delta_time()
+		var want := (_player.global_position - global_position).angle()
+		_dir = _dir.rotated(clampf(angle_difference(_dir.angle(), want), -turn, turn))
 	_move_vel = _dir * 380.0
 	_pose_squash = Vector2(1.08, 0.94)
 	_move()
@@ -512,20 +562,85 @@ func _update_los(delta: float) -> void:
 	_los = get_world_2d().direct_space_state.intersect_ray(q).is_empty()
 
 
-## Straight at the player when in sight and close; otherwise along the navmesh.
+## Straight at the player when in sight and near (a presser from closer
+## further, a flanker only at the end); otherwise along the navmesh to its
+## goal (_goal()).
 func _path_direction(delta: float, dist: float) -> Vector2:
 	var to_p := (_player.global_position - global_position) / maxf(dist, 0.01)
-	if _los and dist < 280.0:
-		return to_p
+	var goal := _goal(delta, dist)
+	var near := FLANK_CLOSE if flanker else 240.0
+	if _los and dist < near:
+		var to_goal := goal - global_position
+		return to_goal.normalized() if to_goal.length_squared() > 16.0 else to_p
 	_repath -= delta
 	if _repath <= 0.0:
 		_repath = randf_range(0.25, 0.4)
-		_agent.target_position = _player.global_position
+		_agent.target_position = goal
 	var next := _agent.get_next_path_position()
 	var d := next - global_position
 	if d.length_squared() < 4.0:
 		return to_p
 	return d.normalized()
+
+
+## Where to head for: the player, a little ahead of them when they run; for
+## a flanker, first its spot on its own side of them (STAGE_RADIUS away),
+## then the player: the horde closes in from all around at once.
+func _goal(delta: float, dist: float) -> Vector2:
+	var p := _player.global_position
+	var lead := clampf(dist / maxf(speed, 1.0), 0.0, 0.9)
+	p += _player.velocity * lead * 0.5
+	# The player got away from it: it has to take up a spot again.
+	if _staged and dist > STAGE_RADIUS * 2.2:
+		_staged = false
+		_stage_t = 0.0
+	if not flanker or _staged or dist < FLANK_CLOSE or _hurried:
+		return p
+	_approach_t -= delta
+	if _approach_t <= 0.0 or _approach == INF:
+		_approach_t = randf_range(1.6, 2.4)
+		_pick_approach()
+	# First to its spot on its side of the player (on walkable ground: never
+	# inside a building), then in. It does not wait forever for a spot it
+	# cannot reach.
+	var spot := _player.global_position + Vector2.from_angle(_approach) * STAGE_RADIUS
+	var spawner := get_tree().get_first_node_in_group(&"spawn_service")
+	if spawner:
+		spot = spawner.call(&"on_navmesh", spot)
+	_stage_t += delta
+	if global_position.distance_to(spot) < STAGE_REACH or _stage_t > 2.5 \
+			or spot.distance_to(_player.global_position) < FLANK_CLOSE:
+		_staged = true
+		return p
+	return spot
+
+
+## Picks the side of the player to come in from: the least crowded of the
+## SECTORS around them, favoring the ones on its own side (it does not run
+## all the way round when a near side is free).
+func _pick_approach() -> void:
+	var p := _player.global_position
+	var crowd: Array[float] = []
+	crowd.resize(SECTORS)
+	crowd.fill(0.0)
+	for n in get_tree().get_nodes_in_group(&"zombies"):
+		var z := n as Zombie
+		if z == null or z == self or z._player != _player or z.state == State.DEAD:
+			continue
+		if z.global_position.distance_squared_to(p) > 700.0 * 700.0:
+			continue
+		var a: float = z._approach if z.flanker and z._approach != INF else (z.global_position - p).angle()
+		crowd[posmod(roundi(a / TAU * SECTORS), SECTORS)] += 1.0
+	var mine := (global_position - p).angle()
+	var best := 0
+	var best_cost := INF
+	for s in SECTORS:
+		var angle := TAU * s / SECTORS
+		var cost := crowd[s] * 1.5 + absf(angle_difference(mine, angle)) / PI * 1.2
+		if cost < best_cost:
+			best_cost = cost
+			best = s
+	_approach = TAU * best / SECTORS + randf_range(-0.25, 0.25)
 
 
 ## Keeps zombies from stacking on top of each other.
@@ -670,27 +785,61 @@ func _pop_up_near_player() -> bool:
 
 
 
-## Boss: every few seconds (more often when enraged), when the player is near,
-## it winds up a slam that lands SLAM_WINDUP seconds later.
+## Boss: every few seconds (sooner when enraged), when the player is near it
+## raises its fists and slams the ground; from further away (in sight) it
+## leaps at where the player is going and slams where it lands.
 func _update_slam(delta: float) -> void:
 	_slam_cd -= delta / aggression
 	if _slam_cd > 0.0 or state != State.CHASE or not _player_alive():
 		return
-	if global_position.distance_to(_player.global_position) > SLAM_RADIUS * 2.0:
+	var d := global_position.distance_to(_player.global_position)
+	if d <= _slam_radius() * 0.9:
+		_slam_leap = false
+	elif d < SLAM_LEAP and _los:
+		_slam_leap = true
+		_leap_from = global_position
+		var aim := _player.global_position + _player.velocity * 0.5
+		_target = global_position + (aim - global_position).limit_length(SLAM_LEAP)
+		# It lands on walkable ground (never inside a wall or a car).
+		var spawner := get_tree().get_first_node_in_group(&"spawn_service")
+		if spawner:
+			_target = spawner.call(&"on_navmesh", _target)
+	else:
 		return
 	_slam_cd = SLAM_EVERY_ENRAGED if _enraged else SLAM_EVERY
-	_set_state(State.SLAM, SLAM_WINDUP)
+	var windup := SLAM_WINDUP_ENRAGED if _enraged else SLAM_WINDUP
+	_set_state(State.SLAM, windup + (0.3 if _slam_leap else 0.0))
+
+
+## How far the slam reaches (wider when enraged).
+func _slam_radius() -> float:
+	return SLAM_RADIUS * (1.2 if _enraged else 1.0)
 
 
 func _slam_state() -> void:
 	_move_vel = Vector2.ZERO
-	_face_player()
 	var k := clampf(_state_t / _state_len, 0.0, 1.0)
-	# Rises up, then comes down hard.
-	_height = sin(minf(k * 1.15, 1.0) * PI * 0.5) * 26.0 if k < 0.9 else 0.0
-	_pose_squash = Vector2(0.9, 1.12) if k < 0.85 else Vector2(1.3, 0.75)
+	if _slam_leap:
+		# Crouches a moment, then flies at the spot in a high arc.
+		var crouch := 0.3
+		if _state_t < crouch:
+			_face_player()
+			_pose_squash = Vector2(1.25, 0.78)
+			_height = 0.0
+		else:
+			var f := clampf((_state_t - crouch) / (_state_len - crouch), 0.0, 1.0)
+			# Up in the air it clears low cover (sandbags, cars, rubble).
+			global_position = _leap_from.lerp(_target, f * f * (3.0 - 2.0 * f))
+			_dir = (_target - _leap_from).normalized() if _target != _leap_from else _dir
+			_height = sin(f * PI) * 70.0
+			_pose_squash = Vector2(0.88, 1.16) if f < 0.85 else Vector2(1.3, 0.75)
+	else:
+		_face_player()
+		# Rises up, then comes down hard.
+		_height = sin(minf(k * 1.15, 1.0) * PI * 0.5) * 26.0 if k < 0.9 else 0.0
+		_pose_squash = Vector2(0.9, 1.12) if k < 0.85 else Vector2(1.3, 0.75)
+		_move()
 	_tint = Color.WHITE.lerp(Color(1.0, 0.45, 0.4), k * 0.7)
-	_move()
 	queue_redraw()
 	if _state_t >= _state_len:
 		_height = 0.0
@@ -698,12 +847,16 @@ func _slam_state() -> void:
 		# The slam hits every player on their feet in the ring.
 		var targets: Array = NetGame.instance.standing_players() if NetGame.instance else [_player]
 		for p in targets:
-			if is_instance_valid(p) and global_position.distance_to(p.global_position) < SLAM_RADIUS:
+			if is_instance_valid(p) and global_position.distance_to(p.global_position) < _slam_radius():
 				var away: Vector2 = (p.global_position - global_position).normalized()
 				_player = p
 				if _hurt_player(damage, away):
 					_push_player(away * 380.0)
-		_set_state(State.RECOVER, 0.45)
+		_slam_leap = false
+		# Enraged, it goes straight on into a charge if the player is at range.
+		if _enraged:
+			_special_cd = minf(_special_cd, 0.4)
+		_set_state(State.RECOVER, 0.35 if _enraged else 0.45)
 
 
 func _stun(time: float) -> void:
@@ -841,6 +994,7 @@ func play_effect(effect: StringName) -> void:
 			_sound(&"slam", 2.0)
 			_camera_thump(0.55)
 		&"enrage":
+			_enraged = true
 			_camera_thump(0.5)
 
 
@@ -963,8 +1117,12 @@ func _draw() -> void:
 	if state == State.SLAM:
 		var k := clampf(_state_t / _state_len, 0.0, 1.0)
 		var col := Color(1.0, 0.18, 0.12, 0.35 + 0.5 * k)
-		PixelArt.ring(self, Vector2.ZERO, SLAM_RADIUS, col, PixelArt.FX_PIXEL, 2)
-		PixelArt.ring(self, Vector2.ZERO, SLAM_RADIUS * k, Color(col, 0.5))
+		# A leap is marked where it will land (the host knows the spot; the
+		# other copies see the ring travel with it).
+		var at := to_local(_target) if _slam_leap and not puppet else Vector2.ZERO
+		var r := _slam_radius()
+		PixelArt.ring(self, at, r, col, PixelArt.FX_PIXEL, 2)
+		PixelArt.ring(self, at, r * k, Color(col, 0.5))
 	if _bar <= 0.0 or state == State.DEAD:
 		return
 	var a := clampf(_bar, 0.0, 1.0)

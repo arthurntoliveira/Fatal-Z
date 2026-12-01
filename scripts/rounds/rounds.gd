@@ -61,12 +61,28 @@ static func speed(r: int) -> float:
 
 ## Zombies alive at once.
 static func max_alive(r: int) -> int:
-	return mini(6 + r * 2, 16)
+	return mini(6 + r * 2, 16 if r < 8 else 24)
 
 
-## Seconds between two zombies coming out.
+## Chance that a walker of round r is a runner (fast, like CoD's sprinters):
+## none in the first rounds, then more and more.
+static func runner_chance(r: int) -> float:
+	return 0.0 if r < 4 else minf(0.09 * (r - 3), 0.55)
+
+
+## How much faster a runner is than a walker.
+const RUNNER_SPEED := 1.75
+
+
+## Seconds between two groups of zombies coming out.
 static func spawn_interval(r: int) -> float:
-	return maxf(2.2 * pow(0.93, r - 1), 0.45)
+	return maxf(1.9 * pow(0.9, r - 1), 0.4)
+
+
+## How many come out together (each from its own door): from round 6 they
+## arrive in groups, so they pile up instead of trickling in one by one.
+static func spawn_burst(r: int) -> int:
+	return 1 + int(r >= 6) + int(r >= 12)
 
 
 ## Mix of kinds {kind: weight} in round r.
