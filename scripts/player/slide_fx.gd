@@ -3,17 +3,12 @@ extends Node2D
 ##
 ## - Dust burst at the start and a smaller cloud at the end.
 ## - Continuous dust trail from the feet while sliding.
-## - Steel-blue afterimages of the character that fade quickly.
 ## - Skid mark on the ground that slowly fades.
 ##
 ## Dust and skid marks are lit by the scene (dark at night, bright under street
-## lamps); afterimages glow slightly (unshaded), like in the prototype.
+## lamps). No glowing afterimages: the dust and the mark carry the speed.
 ## Placed before Sprite in the tree, so everything is drawn below the character.
 
-## Afterimage color (prototype: STEEL with alpha 0.45).
-@export var ghost_color: Color = Color(0.55, 0.72, 1.0, 0.42)
-@export var ghost_interval: float = 0.035
-@export var ghost_life: float = 0.22
 ## Dust color (asphalt / concrete).
 @export var dust_color: Color = Color(0.78, 0.74, 0.68, 0.7)
 ## Skid mark.
@@ -24,8 +19,6 @@ extends Node2D
 var _sprite: AnimatedSprite2D
 var _trail: CPUParticles2D
 var _burst: CPUParticles2D
-var _ghost_material := CanvasItemMaterial.new()
-var _ghost_left := 0.0
 var _skid: Line2D
 var _active := false
 var _decals: Node
@@ -33,7 +26,6 @@ var _decals: Node
 
 func _ready() -> void:
 	_sprite = get_parent().get_node(^"Sprite") as AnimatedSprite2D
-	_ghost_material.light_mode = CanvasItemMaterial.LIGHT_MODE_UNSHADED
 	var puff := _make_puff_texture()
 	_trail = _make_particles(puff)
 	_trail.amount = 64
@@ -52,7 +44,6 @@ func _ready() -> void:
 ## Slide start. chained = started in the middle of another slide.
 func start(direction: Vector2, chained: bool) -> void:
 	_active = true
-	_ghost_left = 0.0
 	var feet := _feet()
 	# Dust kicked up backwards and to the sides.
 	_burst.global_position = feet
@@ -67,7 +58,7 @@ func start(direction: Vector2, chained: bool) -> void:
 
 
 ## Called every physics frame while sliding.
-func update(direction: Vector2, delta: float) -> void:
+func update(direction: Vector2, _delta: float) -> void:
 	if not _active:
 		return
 	var feet := _feet()
@@ -75,10 +66,6 @@ func update(direction: Vector2, delta: float) -> void:
 	_trail.direction = -direction
 	if _skid:
 		_skid.add_point(feet)
-	_ghost_left -= delta
-	if _ghost_left <= 0.0:
-		_ghost_left = ghost_interval
-		_spawn_ghost()
 
 
 func stop(direction: Vector2) -> void:
@@ -98,26 +85,6 @@ func stop(direction: Vector2) -> void:
 
 func _feet() -> Vector2:
 	return get_parent().global_position + Vector2(0, -3)
-
-
-func _spawn_ghost() -> void:
-	var frames := _sprite.sprite_frames
-	if frames == null:
-		return
-	var ghost := Sprite2D.new()
-	ghost.texture = frames.get_frame_texture(_sprite.animation, _sprite.frame)
-	ghost.top_level = true
-	ghost.centered = _sprite.centered
-	ghost.offset = _sprite.offset
-	ghost.flip_h = _sprite.flip_h
-	ghost.material = _ghost_material
-	ghost.modulate = ghost_color
-	add_child(ghost)
-	ghost.global_transform = _sprite.global_transform
-	var t := ghost.create_tween().set_parallel()
-	t.tween_property(ghost, "modulate:a", 0.0, ghost_life).set_ease(Tween.EASE_OUT)
-	t.tween_property(ghost, "scale", ghost.scale * 0.92, ghost_life)
-	t.chain().tween_callback(ghost.queue_free)
 
 
 func _start_skid(at: Vector2) -> void:

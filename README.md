@@ -164,7 +164,7 @@ slightly behind the supply crates. Press **F** (pad X) and spend
 **15,000 points** to double the current gun's
 damage and coat it in living purple tissue with pulsing veins. Bullets become
 laser beams with electronic shot sounds; launchers retain their explosive
-behavior with glowing plasma projectiles and purple energy blasts.
+behavior with glowing plasma projectiles and blasts that burst into purple goo.
 
 The upgrade belongs to that carried weapon. Switching slots, reloading and
 refilling ammunition preserve it. Replacing/discarding the gun at a wall or
@@ -232,7 +232,9 @@ Loading screens (`LoadingScreen`) cover everything heavy, so nothing freezes in 
 
 The game HUD stays clean: the round, the area name for a moment when the player walks into it, health, points, the syringes held and, until the power is on, the generator parts; the weapon and its ammo at the bottom right. The score is on the results screen and in the pause menu.
 
-Feedback while playing: zombies flash on every hit, damage numbers rise from them (hits in quick succession add up; killing hits are gold), a pixel heart beside the health bar beats (a fixed, purely visual heartbeat: `Pulse`), and markers on the screen edge point at nearby zombies off screen and at the Mystery Box.
+Effects stay physical and in the pixel art: no glowing rings or floating sparkles. A blast is a short flash, flames that burn out into black smoke, the ground kicked up around it and debris thrown up; a slam or a shove pushes dust along the ground; a syringe kicking in lights the body a moment in its color and lets out a breath; the slide leaves dust and a skid mark. The syringe machines' badges are backlit signs that stutter now and then like old tubes.
+
+Feedback while playing: zombies flash on every hit and the crosshair shows a hitmarker (four short strokes, red when the hit kills; no floating damage numbers), a pixel heart beside the health bar beats (a fixed, purely visual heartbeat: `Pulse`), and markers on the screen edge point at nearby zombies off screen and at the Mystery Box.
 
 ## Sound
 

@@ -5,6 +5,8 @@ extends CanvasLayer
 ## - Hides the system cursor and confines it to the window.
 ## - The animation plays once per pulse() (in the prototype: on every shot).
 ## - Reload ring around the crosshair (set_reload_progress).
+## - Hitmarker (hit_marker()): four short strokes around the crosshair when a
+##   shot lands, white, red when it kills (no floating damage numbers).
 ## To change the crosshair: open scenes/ui/cursor.tscn and pick one in "crosshair".
 
 const SHEET: Texture2D = preload("res://assets/ui/cursor/crosshairs.png")
@@ -30,6 +32,10 @@ const FRAME_COUNTS: Array[int] = [3, 3, 6, 4, 5, 3, 4, 3, 5]
 var _reload_progress := -1.0 ## -1 = not reloading
 var _pop: Tween
 var _pop_scale := 1.0 ## shot kick
+var _hit := 0.0 ## seconds left of the hitmarker
+var _hit_life := 0.2
+var _hit_kill := false
+var _marker: Node2D
 
 @onready var sprite: AnimatedSprite2D = $Sprite
 @onready var reload_ring: Node2D = $ReloadRing
@@ -44,14 +50,21 @@ func _ready() -> void:
 	sprite.scale = Vector2.ONE * cursor_scale
 	sprite.animation_finished.connect(sprite.stop)
 	reload_ring.draw.connect(_draw_reload_ring)
+	_marker = Node2D.new()
+	_marker.draw.connect(_draw_hit_marker)
+	add_child(_marker)
 	set_crosshair(crosshair)
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	# Rounded to the pixel so the crosshair never blurs between two pixels.
 	var mouse := get_viewport().get_mouse_position().round()
 	sprite.position = mouse
 	reload_ring.position = mouse
+	_marker.position = mouse
+	if _hit > 0.0:
+		_hit = maxf(_hit - delta, 0.0)
+		_marker.queue_redraw()
 	sprite.scale = Vector2.ONE * cursor_scale * _pop_scale
 
 
@@ -68,6 +81,40 @@ func pulse() -> void:
 	_pop = create_tween().set_parallel()
 	_pop.tween_property(self, "_pop_scale", 1.0, 0.14).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	_pop.tween_property(sprite, "rotation", 0.0, 0.14)
+
+
+## A shot landed on a zombie (kill: it was the killing hit).
+func hit_marker(kill := false) -> void:
+	# A kill is never covered by a plain hit right after it.
+	if _hit > 0.0 and _hit_kill and not kill:
+		return
+	_hit_kill = kill
+	_hit_life = 0.3 if kill else 0.18
+	_hit = _hit_life
+	_marker.queue_redraw()
+
+
+## Four short diagonal strokes around the crosshair on its pixel grid,
+## pushed out a little as they fade.
+func _draw_hit_marker() -> void:
+	if _hit <= 0.0:
+		return
+	var k := _hit / _hit_life
+	var cell := cursor_scale
+	# Just outside the crosshair's corners.
+	var gap := roundf((13.0 + (1.0 - k) * 4.0) / cell) * cell
+	var color := Color(0.92, 0.16, 0.1) if _hit_kill else Color(1.0, 0.98, 0.92)
+	color.a = minf(k * 1.6, 1.0)
+	var ink := Color(0.02, 0.02, 0.04, color.a * 0.8)
+	var length := 4 if _hit_kill else 3
+	for pass_i in 2:
+		for d in [Vector2(1, 1), Vector2(1, -1), Vector2(-1, 1), Vector2(-1, -1)]:
+			for i in length:
+				var p: Vector2 = d * (gap + i * cell)
+				if pass_i == 0:
+					_marker.draw_rect(Rect2(p - Vector2.ONE * cell, Vector2.ONE * cell * 3.0), ink)
+				else:
+					_marker.draw_rect(Rect2(p, Vector2.ONE * cell), color)
 
 
 ## Reload progress around the crosshair: 0..1; negative hides the ring.

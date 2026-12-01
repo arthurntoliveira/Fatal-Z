@@ -43,8 +43,4 @@ class Beacon extends Node2D:
 					continue
 				draw_rect(Rect2(Vector2(x, -k * cell * 2.0), Vector2(cell, cell * 2.0)),
 					Color(0.8, 0.92, 1.0, a * (1.0 - edge * 0.6)))
-		# Motes rising in the beam.
-		for i in 10:
-			var life := fposmod(_t * 0.35 + i * 0.1, 1.0)
-			var p := PixelArt.snap(Vector2(sin(i * 2.3 + _t) * 6.0, -life * 220.0), cell)
-			draw_rect(Rect2(p, Vector2(cell, cell)), Color(0.9, 0.97, 1.0, 1.0 - life))
+

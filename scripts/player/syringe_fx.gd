@@ -7,8 +7,7 @@ extends Node2D
 ## Phases of the progress (0 to 1, Perks.INJECTION_TIME long):
 ## draw (the hand brings the syringe up from the hip, needle down, and flicks
 ## it level), stab (into the side of the arm, with a small glint), dose (the
-## plunger goes down, the colored liquid drains and motes of it rise along the
-## body), pull out, and toss (the empty syringe spins away and the hand drops).
+## plunger goes down and the colored liquid drains), pull out, and toss (the empty syringe spins away and the hand drops).
 ## burst() is the moment the buff becomes active.
 
 const STAB_AT := 0.28
@@ -47,12 +46,11 @@ static func stab_at(p: float) -> float:
 	return maxf(1.0 - (p - STAB_AT) / 0.06, 0.0)
 
 
-## The buff kicks in: a ring of the syringe color at the feet, a flash of its
-## light, and motes rising off the body.
+## The buff kicks in: the body lit a moment in the syringe's color and a
+## breath let out (the visible puff of it in the cold night air).
 static func burst(pos: Vector2, tint: Color) -> void:
-	WeaponFX.shockwave(pos, 52.0, tint, tint.lightened(0.55), 0.42)
-	WeaponFX.flash_light(pos + Vector2(0, -22), 1.6, 1.8, tint, 0.55)
-	WeaponFX.sparks(pos + Vector2(0, -20), Vector2.UP, 12, 150.0, 0.45, tint.lightened(0.3))
+	WeaponFX.flash_light(pos + Vector2(0, -22), 1.1, 1.2, tint, 0.45)
+	WeaponFX.dust(pos + Vector2(0, -36), Vector2.UP, 3, 0.3)
 
 
 func _draw() -> void:
@@ -105,15 +103,6 @@ func _draw() -> void:
 		draw_rect(Rect2(tip.round() + Vector2(-1, 0), Vector2(3, 1)), c)
 		draw_rect(Rect2(tip.round() + Vector2(0, -1), Vector2(1, 3)), c)
 
-	# Motes of the dose rising from the arm along the body.
-	var glow := glow_at(p)
-	if glow > 0.0:
-		var origin := Vector2(1, -10)
-		for i in 5:
-			var phase := fposmod(p * 2.6 + i * 0.2, 1.0)
-			var mote := origin + Vector2(roundf(sin(i * 2.4 + p * 14.0) * 3.0) - 1.0 + i % 3 - 1, roundf(-phase * 14.0))
-			var c := Color(color.lightened(0.35), sin(phase * PI) * glow)
-			draw_rect(Rect2(mote, Vector2.ONE), c)
 
 
 ## Barrel along -x from the grip: needle, glass with the dose, finger flange,

@@ -130,7 +130,7 @@ func _wake() -> void:
 	var chamber := global_position + Vector2(0, -70)
 	WeaponFX.sparks(chamber, Vector2.ZERO, 16, 110.0, 0.5, Upgrade.COLOR)
 	WeaponFX.sparks(global_position + Vector2(0, -116), Vector2.UP, 8, 80.0, 0.45, Upgrade.CORE)
-	WeaponFX.shockwave(chamber, 70.0, Upgrade.COLOR, Upgrade.CORE, 0.4)
+	WeaponFX.debris(chamber, Upgrade.COLOR.darkened(0.4), 14, 1.2)
 	WeaponFX.flash_light(chamber, 2.2, 2.4, Upgrade.COLOR, 0.6)
 
 

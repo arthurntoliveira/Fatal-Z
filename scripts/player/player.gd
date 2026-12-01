@@ -522,8 +522,8 @@ func _get_up_alone() -> void:
 	_iframes = 3.0
 	var tint: Color = Perks.get_perk("adrenaline").get("color", Color.WHITE)
 	SyringeFX.burst(global_position, tint)
-	WeaponFX.shockwave(global_position + Vector2(0, -4), 150.0, tint, tint.lightened(0.6), 0.5)
-	WeaponFX.screen_punch(0.55, Color(tint, 0.18))
+	# The shove: dust pushed out along the ground all around.
+	WeaponFX.dust_ring(global_position, 150.0, 0.5, 28)
 	get_tree().call_group(&"player_camera", &"add_trauma", 0.35)
 	get_tree().call_group(&"player_camera", &"add_zoom_punch", 0.06)
 	for z in get_tree().get_nodes_in_group(&"zombies"):

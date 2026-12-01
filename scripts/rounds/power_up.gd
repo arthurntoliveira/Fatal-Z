@@ -85,14 +85,12 @@ func _someone_on_it() -> bool:
 	return false
 
 
-## Picked up: sparks, sound, gone.
+## Picked up: a flash of its light, the sound, gone.
 func take() -> void:
 	if _taken:
 		return
 	_taken = true
 	Sfx.play(&"power_up", 0.0, 1.0, 0.0)
-	WeaponFX.sparks(global_position + Vector2(0, -18), Vector2.UP, 14, 220.0, 0.3, COLOR)
-	WeaponFX.shockwave(global_position + Vector2(0, -2), 46.0, COLOR, COLOR.lightened(0.6), 0.35)
 	WeaponFX.flash_light(global_position + Vector2(0, -18), 1.2, 1.2, COLOR, 0.3)
 	queue_free()
 

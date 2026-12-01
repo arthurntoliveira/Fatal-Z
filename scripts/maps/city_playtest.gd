@@ -160,7 +160,11 @@ func _engine(annex: Node2D, on: bool, first: bool) -> void:
 func _power_on_fx(annex: Node2D) -> void:
 	var at := annex.global_position + Vector2(0, -40)
 	_play_at(&"power_on", at, 2.0)
-	WeaponFX.shockwave(at, 180.0, Color(1.0, 0.82, 0.45), Color(1.0, 0.95, 0.75), 0.6)
+	# The diesel coughs black smoke out of its exhaust as it catches.
+	var exhaust := annex.get_node_or_null("DieselGenerator/ExhaustPoint") as Node2D
+	if exhaust:
+		WeaponFX.muzzle_smoke(exhaust.global_position, Vector2.UP, 10)
+		WeaponFX.dust(exhaust.global_position, Vector2.UP, 8, 0.55)
 	WeaponFX.flash_light(at, 1.4, 2.6, Color(1.0, 0.85, 0.55), 0.6)
 	var switch := annex.get_node_or_null("SwitchPoint") as Node2D
 	if switch:

@@ -32,7 +32,6 @@ var _punch_rect: ColorRect
 var _flash_rect: ColorRect
 var _punch := 0.0
 var _flash_tween: Tween
-var _numbers: DamageNumbers
 var _splats: Array = []
 var _splat_textures: Array[Texture2D] = []
 var _drop: Texture2D
@@ -62,12 +61,7 @@ func _ready() -> void:
 	_flash_rect.color = Color(1, 1, 1, 0)
 	_flash_rect.material = _additive
 	screen.add_child(_flash_rect)
-	# Damage numbers: their own screen layer above the vignette, under the HUD.
-	var numbers_layer := CanvasLayer.new()
-	numbers_layer.layer = 7
-	add_child(numbers_layer)
-	_numbers = DamageNumbers.new()
-	numbers_layer.add_child(_numbers)
+
 	_additive.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 5
@@ -307,23 +301,27 @@ func sparks(pos: Vector2, dir: Vector2, amount: int, speed: float, life: float, 
 	overlay.add_child(sp)
 
 
-## Expanding pixel ring (slams; also syringes, power-on, the INFESTOR).
-func shockwave(pos: Vector2, radius: float, color := Color(1.0, 0.7, 0.35),
-		core := Color(1.0, 0.9, 0.65), time := 0.28) -> void:
-	var ring := Shockwave.new()
-	ring.position = pos
-	ring.radius = radius
-	ring.color = color
-	ring.core = core
-	ring.duration = time
-	ring.material = _additive
-	overlay.add_child(ring)
+## Dust thrown out along the ground all around pos, as far as radius: what a
+## blast, a slam or a shove kicks up (lit by the scene, no glowing ring).
+func dust_ring(pos: Vector2, radius: float, alpha := 0.5, amount := 24) -> void:
+	var p := _particles(_puff, amount, 0.6)
+	p.direction = Vector2.RIGHT
+	p.spread = 180.0
+	p.initial_velocity_min = radius * 2.2
+	p.initial_velocity_max = radius * 3.0
+	p.damping_min = radius * 3.2
+	p.damping_max = radius * 4.2
+	p.scale_amount_min = 0.6
+	p.scale_amount_max = 1.2
+	# Gray-brown grit: reads on dark asphalt and on lit concrete alike.
+	p.color_ramp = _fade(Color(0.46, 0.43, 0.39, minf(alpha * 1.5, 0.9)))
+	_spawn_world(p, pos)
 
 
-## Floating damage number over a target (world position). Hits on the same
-## target within a moment add up (a shotgun blast shows one number).
-func damage_number(pos: Vector2, amount: float, big: bool, key: int) -> void:
-	_numbers.add(pos, amount, big, key)
+## Chunks thrown up into the air that fall back (asphalt, wood, goo).
+func debris(pos: Vector2, color: Color, amount: int, force := 1.6) -> void:
+	blood(pos, Vector2(-1, -1).normalized(), color, amount / 2, force)
+	blood(pos, Vector2(1, -1).normalized(), color, amount - amount / 2, force)
 
 
 ## Screen punch: chromatic aberration burst (0..1) + optional additive flash.
@@ -448,7 +446,8 @@ func grenade(from: Vector2, to: Vector2, exclude: Array[RID], damage := 150.0, b
 	overlay.add_child(g)
 
 
-## Explosion: light, fireball, smoke, shockwave, sparks, scorch mark, shake.
+## Explosion: light, fireball, smoke, the ground kicked up, debris, embers,
+## scorch mark, shake.
 ## damage: at the center of the blast (falls off toward the edge). Only the
 ## host hurts the zombies (every copy plays the blast); by = peer id of the
 ## player whose explosive it was.
@@ -462,40 +461,42 @@ func explosion(pos: Vector2, radius: float, damage := 250.0, by := 0, alien := f
 	Sfx.play_at(&"explosion", pos)
 	if Net.is_host():
 		get_tree().call_group(&"zombies", &"explosion_hit", pos, radius, damage, by)
-	flash_light(pos, 3.2, radius / 22.0, Color(1.0, 0.62, 0.28), 0.6)
-	get_tree().call_group(&"player_camera", &"add_trauma", 0.6 * near)
-	get_tree().call_group(&"player_camera", &"add_zoom_punch", 0.06)
-	screen_punch(0.7, Color(1.0, 0.7, 0.4, 0.2))
+	flash_light(pos, 2.2, radius / 24.0, Color(1.0, 0.58, 0.26), 0.5)
+	get_tree().call_group(&"player_camera", &"add_trauma", 0.55 * near)
+	get_tree().call_group(&"player_camera", &"add_zoom_punch", 0.04)
+	screen_punch(0.3 * near)
 	# Fireball (bright, overlay).
 	# Normal blending keeps the fire colors readable over brightly lit ground.
-	var fire := _particles(_puff, 48, 0.6)
+	# Tongues of flame that burn out fast into black smoke, not one big
+	# orange blob: many small puffs, quick to darken.
+	var fire := _particles(_puff, 40, 0.42)
 	fire.spread = 180.0
-	fire.initial_velocity_min = radius * 0.6
-	fire.initial_velocity_max = radius * 2.0
-	fire.damping_min = radius * 2.5
-	fire.damping_max = radius * 4.0
-	fire.scale_amount_min = 1.2
-	fire.scale_amount_max = 2.8
+	fire.initial_velocity_min = radius * 0.5
+	fire.initial_velocity_max = radius * 1.8
+	fire.damping_min = radius * 2.8
+	fire.damping_max = radius * 4.2
+	fire.scale_amount_min = 0.7
+	fire.scale_amount_max = 1.7
 	var ramp := Gradient.new()
 	# Saturated from the start: the filmic tonemap turns pure white into gray.
-	ramp.set_color(0, Color(1.0, 0.8, 0.3, 1.0))
-	ramp.add_point(0.15, Color(1.0, 0.56, 0.12, 1.0))
-	ramp.add_point(0.4, Color(0.92, 0.32, 0.06, 0.95))
-	ramp.add_point(0.7, Color(0.42, 0.12, 0.05, 0.7))
-	ramp.set_color(ramp.get_point_count() - 1, Color(0.12, 0.09, 0.08, 0.0))
+	ramp.set_color(0, Color(1.0, 0.78, 0.3, 1.0))
+	ramp.add_point(0.18, Color(1.0, 0.5, 0.1, 1.0))
+	ramp.add_point(0.42, Color(0.7, 0.22, 0.05, 0.85))
+	ramp.add_point(0.62, Color(0.16, 0.12, 0.1, 0.6))
+	ramp.set_color(ramp.get_point_count() - 1, Color(0.08, 0.07, 0.07, 0.0))
 	fire.color_ramp = ramp
 	overlay.add_child(fire)
 	fire.global_position = pos
 	_auto_free(fire)
-	# Short additive glow on top of the fireball.
-	var glow := _particles(_puff, 16, 0.28)
+	# A short, uneven heat over the fireball (not a white disc).
+	var glow := _particles(_puff, 9, 0.22)
 	glow.material = _additive
 	glow.spread = 180.0
-	glow.initial_velocity_min = radius * 0.3
-	glow.initial_velocity_max = radius * 1.2
-	glow.scale_amount_min = 1.5
-	glow.scale_amount_max = 3.0
-	glow.color_ramp = _fade(Color(1.0, 0.8, 0.45, 0.85))
+	glow.initial_velocity_min = radius * 0.5
+	glow.initial_velocity_max = radius * 1.4
+	glow.scale_amount_min = 0.8
+	glow.scale_amount_max = 1.8
+	glow.color_ramp = _fade(Color(1.0, 0.62, 0.25, 0.45))
 	overlay.add_child(glow)
 	glow.global_position = pos
 	_auto_free(glow)
@@ -512,13 +513,10 @@ func explosion(pos: Vector2, radius: float, damage := 250.0, by := 0, alien := f
 	smoke.color_ramp = _fade(Color(0.22, 0.2, 0.2, 0.75))
 	# Starts after the flash, so the smoke is not lit up by it.
 	get_tree().create_timer(0.16, false).timeout.connect(_spawn_world.bind(smoke, pos))
-	# Shockwave ring.
-	var ring := Shockwave.new()
-	ring.position = pos
-	ring.radius = radius * 1.15
-	ring.material = _additive
-	overlay.add_child(ring)
-	sparks(pos, Vector2.ZERO, 18, radius * 3.0, 0.35)
+	# The ground kicked up all around, chunks of it flying, a few embers.
+	dust_ring(pos, radius, 0.55, 28)
+	debris(pos, Color(0.2, 0.18, 0.17), 16, 2.2)
+	sparks(pos, Vector2.ZERO, 10, radius * 2.6, 0.3)
 	# Scorch mark on the ground.
 	var d := decals()
 	if d:
@@ -541,14 +539,10 @@ func _plasma_explosion(pos: Vector2, radius: float, damage: float, by: int) -> v
 	Sfx.play_at(&"laser_heavy", pos, 1.0, 0.6)
 	if Net.is_host():
 		get_tree().call_group(&"zombies", &"explosion_hit", pos, radius, damage, by)
-	flash_light(pos, 2.8, radius / 24.0, ALIEN_COLOR, 0.42)
-	var ring := Shockwave.new()
-	ring.position = pos
-	ring.radius = radius
-	ring.color = ALIEN_COLOR
-	ring.core = ALIEN_CORE
-	ring.material = _additive
-	overlay.add_child(ring)
+	flash_light(pos, 2.2, radius / 24.0, ALIEN_COLOR, 0.42)
+	# Living matter bursting: goo thrown everywhere, spores in the air.
+	debris(pos, ALIEN_COLOR.darkened(0.35), 18, 1.8)
+	dust_ring(pos, radius * 0.8, 0.3, 16)
 	var cloud := _particles(_puff, 26, 0.55)
 	cloud.material = _additive
 	cloud.spread = 180.0
@@ -781,28 +775,6 @@ class Sparks extends Node2D:
 			PixelArt.line(self, s[0], s[0] - s[1] * 0.025, Color(color, k))
 
 
-## Expanding ring.
-class Shockwave extends Node2D:
-	var radius := 100.0
-	var color := Color(1.0, 0.7, 0.35)
-	var core := Color(1.0, 0.9, 0.65)
-	var duration := 0.28
-	var _t := 0.0
-
-	func _process(delta: float) -> void:
-		_t += delta / duration
-		if _t >= 1.0:
-			queue_free()
-		queue_redraw()
-
-	func _draw() -> void:
-		var k := clampf(_t, 0.0, 1.0)
-		var e := 1.0 - pow(1.0 - k, 3.0)
-		var r := lerpf(8.0, radius, e)
-		PixelArt.ring(self, Vector2.ZERO, r, Color(color, (1.0 - k) * 0.35), PixelArt.FX_PIXEL, 3 if k < 0.4 else 2)
-		PixelArt.ring(self, Vector2.ZERO, r, Color(core, (1.0 - k) * 0.7))
-
-
 ## Bullet casing / shell with a fake height, bouncing and resting on the ground.
 class Casing extends Node2D:
 	var shell := false
@@ -1020,52 +992,6 @@ class MeleeSwing extends Node2D:
 			var r1 := RADIUS + 3.0 * k1
 			var p0 := Vector2.from_angle(a0) * r0
 			var p1 := Vector2.from_angle(a1) * r1
-			var alpha := fade * (0.15 + 0.85 * k1)
+			var alpha := fade * (0.1 + 0.5 * k1)
 			PixelArt.line(self, p0 * 0.86, p1 * 0.86, Color(0.55, 0.6, 0.7, alpha * 0.45), PixelArt.FX_PIXEL, 2 if k1 > 0.5 else 1)
 			PixelArt.line(self, p0, p1, Color(1.0, 0.98, 0.92, alpha), PixelArt.FX_PIXEL, 2 if k1 > 0.7 else 1)
-
-
-## Damage numbers drawn in screen space (crisp pixel font at any zoom): they
-## pop, rise and fade; killing hits are gold and bigger.
-class DamageNumbers extends Node2D:
-	const LIFE := 0.65
-	const MERGE := 0.12
-	var _items: Array = []   # [world pos, amount, big, key, age]
-	var _font: Font
-
-	func _ready() -> void:
-		_font = load("res://assets/fonts/Jersey10-Regular.ttf")
-
-	func add(pos: Vector2, amount: float, big: bool, key: int) -> void:
-		for it in _items:
-			if it[3] == key and it[4] < MERGE:
-				it[1] += amount
-				it[2] = it[2] or big
-				it[4] = 0.0
-				return
-		_items.append([pos + Vector2(randf_range(-6.0, 6.0), 0.0), amount, big, key, 0.0])
-		if _items.size() > 40:
-			_items.pop_front()
-
-	func _process(delta: float) -> void:
-		for it in _items:
-			it[4] += delta
-		_items = _items.filter(func(it: Array) -> bool: return it[4] < LIFE)
-		queue_redraw()
-
-	func _draw() -> void:
-		var xf := get_viewport().get_canvas_transform()
-		for it in _items:
-			var k: float = it[4] / LIFE
-			var big: bool = it[2]
-			var size := 30 if big else 20
-			var pop := 1.0 + 0.5 * maxf(0.0, 1.0 - it[4] / 0.08)
-			var text := str(roundi(it[1]))
-			var screen: Vector2 = xf * (it[0] as Vector2) - Vector2(0, 26.0 * k)
-			var fs := roundi(size * pop / 10.0) * 10
-			var w := _font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-			var p := (screen - Vector2(w / 2.0, 0)).round()
-			var a := 1.0 - maxf(k - 0.6, 0.0) / 0.4
-			var col := Color(1.0, 0.82, 0.35, a) if big else Color(0.95, 0.92, 0.85, a)
-			draw_string_outline(_font, p, text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 5, Color(0.02, 0.02, 0.04, a))
-			draw_string(_font, p, text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col)

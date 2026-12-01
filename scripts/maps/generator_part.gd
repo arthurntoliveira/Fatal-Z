@@ -8,7 +8,7 @@ extends Node2D
 ## the scene like everything else. Two things help to find it at night, both
 ## from the world: survivors circled it in chalk on the ground (pale, like the
 ## chalked wall weapons, brighter when a player is near), and its metal now
-## and then catches the light in a one-pixel glint.
+## and then the light slides along an edge of its metal.
 ## Taking one (collect_fx(), on every copy) lifts a fading copy off the ground.
 
 @export var part: CityPower.Part = CityPower.Part.FUSE:
@@ -64,7 +64,7 @@ func _process(delta: float) -> void:
 	_glint.queue_redraw()
 
 
-## Taken: a copy of the part rises and fades, with a few sparks.
+## Taken: a copy of the part rises and fades, a little dust where it lay.
 func collect_fx() -> void:
 	var ghost := Sprite2D.new()
 	var tex := sprite(part)
@@ -80,7 +80,7 @@ func collect_fx() -> void:
 	t.tween_property(ghost, "scale", Vector2.ONE * ART * 1.2, 0.45)
 	t.tween_property(ghost, "modulate:a", 0.0, 0.45).set_ease(Tween.EASE_IN)
 	t.chain().tween_callback(ghost.queue_free)
-	WeaponFX.sparks(global_position + Vector2(0, -10), Vector2.UP, 7, 80.0, 0.35, GLINT)
+	WeaponFX.dust(global_position, Vector2.UP, 4, 0.4)
 
 
 func interact_point() -> Vector2:
@@ -154,11 +154,11 @@ func _draw_glint() -> void:
 	var tex := sprite(part)
 	var spot: Vector2 = _spec(part)
 	var at := (Vector2(-tex.get_width() / 2, -tex.get_height()) + spot) * ART
-	var c := Color(GLINT, 0.55 + 0.45 * f)
-	_glint.draw_rect(Rect2(at, Vector2(ART, ART)), c)
-	if f > 0.5:
-		for d in [Vector2.LEFT, Vector2.RIGHT, Vector2.UP, Vector2.DOWN]:
-			_glint.draw_rect(Rect2(at + d * ART, Vector2(ART, ART)), Color(GLINT, 0.5 * f))
+	# The light slides along the metal edge: two pixels running across it
+	# (no star-shaped twinkle).
+	var run := roundf((k / 0.3) * 4.0 - 2.0)
+	var c := Color(GLINT, 0.4 + 0.5 * f)
+	_glint.draw_rect(Rect2(at + Vector2(run * ART, 0), Vector2(ART * 2.0, ART)), c)
 
 
 static func _hash(n: int) -> int:

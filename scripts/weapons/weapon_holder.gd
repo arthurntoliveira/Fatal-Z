@@ -331,13 +331,13 @@ func apply_alien_upgrade(weapon: int, expected_inventory := -1) -> bool:
 	return true
 
 
-## The gun in hand turns: a burst of spores, a ring and a purple flash.
+## The gun in hand turns: a burst of spores, goo and a purple flash.
 func _infest_fx() -> void:
 	if not is_inside_tree():
 		return
 	var at := gun.global_position
 	WeaponFX.sparks(at, Vector2.ZERO, 14, 120.0, 0.45, AlienUpgrade.COLOR)
-	WeaponFX.shockwave(at, 34.0, AlienUpgrade.COLOR, AlienUpgrade.CORE, 0.35)
+	WeaponFX.debris(at, AlienUpgrade.COLOR.darkened(0.4), 8, 0.9)
 	WeaponFX.flash_light(at, 1.8, 1.4, AlienUpgrade.COLOR, 0.5)
 	_swap = 0.35
 
@@ -459,7 +459,7 @@ func _fire() -> void:
 	if big:
 		get_tree().call_group(&"player_camera", &"add_zoom_punch", data.shake * 0.12)
 	if data.type == "sniper":
-		WeaponFX.screen_punch(0.45)
+		WeaponFX.screen_punch(0.2)
 	# Gun smoke: every heavy shot, every few shots on automatic guns.
 	_shots_fired += 1
 	if not is_alien_upgraded() and (big or _shots_fired % 4 == 0):
@@ -542,6 +542,7 @@ func _melee_strike() -> void:
 		if dir == Vector2.ZERO:
 			dir = aim
 		if NetGame.instance:
+			Cursor.hit_marker(false)
 			NetGame.instance.melee_zombie(z, dir)
 		else:
 			z.melee_hit(dir)
@@ -636,6 +637,10 @@ func _hitscan(from: Vector2, dir: Vector2, reach: float, damage: float,
 			return [hit.position, true, hit.normal]
 		if pierced == 0 and not Game.stats.is_empty():
 			Game.stats.shots_hit += 1
+		# The hitmarker on the crosshair (red: this hit kills).
+		var target := hit.zombie as Zombie
+		if player.is_local and target and target.state != Zombie.State.DEAD:
+			Cursor.hit_marker(target.health - damage <= 0.0)
 		if NetGame.instance:
 			NetGame.instance.hit_zombie(hit.zombie, damage, dir, hit.position)
 		else:

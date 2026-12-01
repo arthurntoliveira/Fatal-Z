@@ -2,8 +2,8 @@
 class_name MysteryBoxSpawn
 extends Marker2D
 ## Marks a possible Mystery Box spawn location.
-## The spot is a worn, ghostly paint mark on the ground (a broken dashed
-## frame with a "?"), slowly pulsing, with a few motes drifting up out of it.
+## The spot is a worn paint mark sprayed on the ground by survivors (a broken
+## dashed frame with a "?"), still and faded, readable at night.
 ## The Mystery Box (scripts/rounds/mystery_box.gd) sits on one of the spots
 ## of the map; the marks show where else it may go.
 
@@ -20,7 +20,6 @@ const HALF := Vector2(48, 24)   # 2x1 tiles
 ## "?" glyph, 5x7 art pixels.
 const GLYPH := [".###.", "#...#", "....#", "..##.", "..#..", ".....", "..#.."]
 
-var _t := 0.0
 var _mark: Node2D
 
 
@@ -37,7 +36,6 @@ func _ready() -> void:
 	_mark.draw.connect(_draw_mark)
 	add_child(_mark)
 	if not Engine.is_editor_hint():
-		_add_motes(mat)
 		_move_mark_to_ground.call_deferred()
 
 
@@ -48,7 +46,7 @@ func _move_mark_to_ground() -> void:
 		_mark.reparent(decals)
 
 
-## Hides the mark and its motes (spots that belong to another map).
+## Hides the mark (spots that belong to another map).
 func hide_mark() -> void:
 	visible = false
 	if is_instance_valid(_mark):
@@ -60,14 +58,8 @@ func _exit_tree() -> void:
 		_mark.queue_free()
 
 
-func _process(delta: float) -> void:
-	_t += delta
-	if is_instance_valid(_mark):
-		_mark.queue_redraw()
-
-
 func _draw_mark() -> void:
-	var a := 0.72 + 0.16 * sin(_t * 1.6)
+	var a := 0.62
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 4242
 	# Broken dashed frame: dashes of 3 pixels, worn away here and there.
@@ -107,29 +99,3 @@ func _draw_mark() -> void:
 
 func _px(cell: Vector2, color: Color) -> void:
 	_mark.draw_rect(Rect2(cell * CELL - HALF, Vector2(CELL, CELL)), Color(color, clampf(color.a, 0.0, 1.0)))
-
-
-## A few pale motes rising from the mark.
-func _add_motes(mat: Material) -> void:
-	var p := CPUParticles2D.new()
-	p.name = "Motes"
-	var img := Image.create(2, 2, false, Image.FORMAT_RGBA8)
-	img.fill(Color.WHITE)
-	p.texture = ImageTexture.create_from_image(img)
-	p.amount = 10
-	p.lifetime = 2.8
-	p.preprocess = 2.8
-	p.emission_shape = CPUParticles2D.EMISSION_SHAPE_RECTANGLE
-	p.emission_rect_extents = HALF * 0.9
-	p.direction = Vector2.UP
-	p.spread = 15.0
-	p.gravity = Vector2(0, -6)
-	p.initial_velocity_min = 4.0
-	p.initial_velocity_max = 12.0
-	var ramp := Gradient.new()
-	ramp.set_color(0, Color(PAINT, 0.0))
-	ramp.add_point(0.3, Color(PAINT, 0.7))
-	ramp.set_color(ramp.get_point_count() - 1, Color(PAINT, 0.0))
-	p.color_ramp = ramp
-	p.material = mat
-	add_child(p)

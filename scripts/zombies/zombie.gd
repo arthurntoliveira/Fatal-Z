@@ -570,15 +570,13 @@ func take_hit(amount: float, dir: Vector2, point: Vector2, by := 0) -> void:
 		_stun(0.6)
 
 
-## What a hit looks like: flash, damage number, blood, sound (every copy).
+## What a hit looks like: flash, blood, sound (every copy). The shooter sees a
+## hitmarker on the crosshair (Cursor.hit_marker()).
 func hit_visuals(amount: float, dir: Vector2, point: Vector2) -> void:
 	_hit_anim = 0.14
 	var blood: Color = stats.blood
 	_flash = 1.0
 	_flash_mat.set_shader_parameter(&"flash_color", Color(1.0, 0.96, 0.9))
-	if amount < 50000.0:
-		WeaponFX.damage_number(global_position + Vector2(0, -34.0 * _scale / 1.75 - _height), amount,
-			health <= 0.0, get_instance_id())
 	WeaponFX.blood(point, dir, blood, 5 + int(amount / 25.0))
 	if randf() < 0.3:
 		WeaponFX.blood_splat(global_position + dir * randf_range(8.0, 26.0), 0.55, blood)
@@ -834,7 +832,8 @@ func play_effect(effect: StringName) -> void:
 		&"slam":
 			_squash = Vector2(1.4, 0.7)
 			WeaponFX.dust(global_position, Vector2.UP, 16, 0.6)
-			WeaponFX.shockwave(global_position, SLAM_RADIUS)
+			WeaponFX.dust_ring(global_position, SLAM_RADIUS, 0.6, 32)
+			WeaponFX.debris(global_position, Color(0.22, 0.2, 0.18), 12, 1.8)
 			_sound(&"slam", 2.0)
 			_camera_thump(0.55)
 		&"enrage":

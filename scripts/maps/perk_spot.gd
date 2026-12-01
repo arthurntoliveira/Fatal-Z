@@ -159,9 +159,12 @@ func _process(delta: float) -> void:
 	$Glow.visible = lit
 	$FloorHalo.visible = lit
 	_badge.visible = lit
-	# The badge floats a pixel up and down and glows with the machine.
-	_badge.position.y = -52.0 + roundf(sin(_t * 2.2) * 1.5)
-	_badge.self_modulate = Color.WHITE.lerp(glow_color.lightened(0.6), 0.25 + 0.25 * sin(_t * 3.1) + _flash * 0.5)
+	# The badge is a backlit sign on top of the machine: steady, with now and
+	# then the stutter of an old tube.
+	var stutter := fposmod(_t + float(get_instance_id() % 997) * 0.013, 6.5)
+	var dim := stutter < 0.3 and int(stutter * 26.0) % 3 == 0
+	_badge.self_modulate = Color.WHITE.lerp(glow_color.lightened(0.6), 0.3 + _flash * 0.5) \
+		* (Color(0.45, 0.45, 0.45) if dim else Color.WHITE)
 	_panel.queue_redraw()
 
 
@@ -215,7 +218,6 @@ func _dispense() -> void:
 	_flash = 1.0
 	Sfx.play_at(&"vend", global_position + Vector2(0, -24))
 	_dispense_t = 0.0
-	WeaponFX.sparks(global_position + Vector2(0, -30), Vector2.UP, 8, 70.0, 0.35, glow_color.lightened(0.3))
 	WeaponFX.flash_light(global_position + Vector2(0, -32), 1.4, 1.2, glow_color, 0.4)
 	if _badge:
 		_badge.scale = Vector2.ONE * 1.15
