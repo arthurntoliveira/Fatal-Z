@@ -32,7 +32,7 @@ const LEVEL := {
 	"empty": -8.0, "hit": -9.0, "kill": -4.0, "step": -21.0, "hurt": -3.0, "slide": -9.0,
 	"melee_swing": -9.0, "melee_hit": -3.0,
 	"mag_out": -9.0, "mag_in": -7.0, "rack": -7.0, "slide_drop": -7.0, "cyl_open": -8.0, "cyl_close": -7.0,
-	"shells_drop": -10.0, "shell_in": -8.0, "pump": -5.0, "break_open": -7.0, "break_close": -6.0,
+	"shells_drop": -15.0, "shell_in": -8.0, "pump": -5.0, "break_open": -7.0, "break_close": -6.0,
 	"bolt_open": -7.0, "bolt_close": -6.0, "tube_open": -8.0, "tube_load": -6.0,
 	"explosion": 2.0, "zmoan": -11.0, "zgrowl": -7.0, "zscreech": -6.0, "zhork": -8.0, "ztank": -4.0,
 	"zdeath": -10.0, "boss_roar": 1.0, "spawn": -9.0, "slam": 0.0,

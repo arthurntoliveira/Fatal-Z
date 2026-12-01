@@ -32,7 +32,7 @@ const GUNS := {
 	"pistol": {"len": 0.8, "crack": 0.9, "crack_lp": 9000.0, "body": 0.9, "body_decay": 24.0,
 		"lp0": 7000.0, "lp1": 900.0, "boom": 0.6, "f0": 190.0, "f1": 70.0, "boom_decay": 30.0,
 		"tail": 0.25, "tail_decay": 6.0, "tail_lp": 700.0, "echo": 0.11, "echo_gain": 0.25, "drive": 1.6,
-		"events": [[0.05, "click", 0.12], [0.34, "casing", 0.07]]},
+		"events": [[0.05, "click", 0.12]]},
 	"smg": {"len": 0.5, "crack": 0.8, "crack_lp": 10000.0, "body": 0.75, "body_decay": 38.0,
 		"lp0": 7500.0, "lp1": 1300.0, "boom": 0.45, "f0": 210.0, "f1": 90.0, "boom_decay": 45.0,
 		"tail": 0.14, "tail_decay": 10.0, "tail_lp": 800.0, "echo": 0.085, "echo_gain": 0.16, "drive": 1.7,
@@ -56,7 +56,7 @@ const GUNS := {
 	"shotgun": {"len": 1.5, "crack": 0.8, "crack_lp": 7000.0, "body": 1.3, "body_decay": 10.0,
 		"lp0": 5000.0, "lp1": 380.0, "boom": 1.35, "f0": 88.0, "f1": 34.0, "boom_decay": 10.0,
 		"tail": 0.5, "tail_decay": 3.2, "tail_lp": 420.0, "echo": 0.16, "echo_gain": 0.36, "drive": 2.4,
-		"events": [[0.42, "pump_back", 0.2], [0.56, "pump_fwd", 0.24], [0.8, "shell_hull", 0.05]]},
+		"events": [[0.42, "pump_back", 0.2], [0.56, "pump_fwd", 0.24]]},
 	"sawed_off": {"len": 1.2, "crack": 1.0, "crack_lp": 6500.0, "body": 1.5, "body_decay": 9.0,
 		"lp0": 4500.0, "lp1": 320.0, "boom": 1.6, "f0": 80.0, "f1": 30.0, "boom_decay": 9.0,
 		"tail": 0.55, "tail_decay": 3.0, "tail_lp": 400.0, "echo": 0.14, "echo_gain": 0.34, "drive": 2.8,
@@ -64,7 +64,7 @@ const GUNS := {
 	"suppressed": {"len": 0.4, "crack": 0.15, "crack_lp": 3000.0, "body": 0.7, "body_decay": 45.0,
 		"lp0": 2600.0, "lp1": 500.0, "boom": 0.25, "f0": 160.0, "f1": 80.0, "boom_decay": 50.0,
 		"tail": 0.04, "tail_decay": 20.0, "tail_lp": 400.0, "echo": 0.05, "echo_gain": 0.05, "drive": 1.2,
-		"events": [[0.03, "click", 0.3], [0.3, "casing", 0.05]]},
+		"events": [[0.03, "click", 0.3]]},
 }
 
 
@@ -438,12 +438,7 @@ func _event(b: PackedFloat32Array, rate: int, rng: RandomNumberGenerator, at: fl
 	match kind:
 		"click":
 			click(b, rate, rng, at, amp, 3400.0)
-		"casing":
-			# The empty case hits the ground and bounces twice.
-			var f := rng.randf_range(3000.0, 3700.0)
-			ring(b, rate, at, amp, [f, f * 1.52, f * 2.21], 38.0)
-			ring(b, rate, at + j(rng, 0.07), amp * 0.5, [f * 1.03, f * 1.55], 45.0)
-			ring(b, rate, at + j(rng, 0.12), amp * 0.25, [f * 0.98, f * 1.5], 55.0)
+
 		"cylinder":
 			click(b, rate, rng, at, amp, 2600.0)
 			click(b, rate, rng, at + 0.03, amp * 0.6, 2900.0)
@@ -461,11 +456,7 @@ func _event(b: PackedFloat32Array, rate: int, rng: RandomNumberGenerator, at: fl
 		"pump_fwd":
 			band(b, rate, rng, at, 0.07, amp, 1100.0, 1500.0, 0.5, 0)
 			click(b, rate, rng, at + 0.065, amp * 1.2, 1900.0, 260.0)
-		"shell_hull":
-			# The plastic hull lands: hollow, no ring.
-			tone(b, rate, at, amp, 720.0, 520.0, 40.0, 60.0)
-			noise(b, rate, rng, at, amp * 0.6, 90.0, 1800.0, 600.0, 40.0)
-			tone(b, rate, at + 0.08, amp * 0.4, 700.0, 540.0, 40.0, 70.0)
+
 
 
 func rocket_launch(_v: int, rng: RandomNumberGenerator, rate: int) -> PackedFloat32Array:
@@ -629,14 +620,17 @@ func cyl_close(_v: int, rng: RandomNumberGenerator, rate: int) -> PackedFloat32A
 	return b
 
 
-## Brass shells tipped out, tinkling on the ground.
+## Empty shells tipped out of the cylinder onto the street: short, dull
+## ticks of metal on grit (no singing ring), quiet.
 func shells_drop(_v: int, rng: RandomNumberGenerator, rate: int) -> PackedFloat32Array:
-	var b := buf(0.7, rate)
-	for k in 6:
-		var t := 0.05 + rng.randf() * 0.35
-		var f := rng.randf_range(3000.0, 4400.0)
-		ring(b, rate, t, rng.randf_range(0.15, 0.35), [f, f * 1.51, f * 2.3], 40.0)
-	noise(b, rate, rng, 0.08, 0.15, 60.0, 1500.0, 500.0, 20.0)
+	var b := buf(0.5, rate)
+	for k in 4:
+		var t := 0.04 + rng.randf() * 0.3
+		var a := rng.randf_range(0.2, 0.45)
+		noise(b, rate, rng, t, a, 260.0, 6000.0, 2500.0, 60.0, 1200.0)
+		var f := rng.randf_range(1700.0, 2400.0)
+		tone(b, rate, t, a * 0.25, f, f, 1.0, 140.0, 0, -1.0, 0.0005)
+	crackle(b, rate, rng, 0.05, 0.3, 40.0, 0.08, 2500.0, 7000.0)
 	return b
 
 
