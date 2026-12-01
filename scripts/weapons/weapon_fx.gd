@@ -395,6 +395,25 @@ func casing(pos: Vector2, dir: Vector2, shell := false) -> void:
 			(old as Node).queue_free()
 
 
+## An empty magazine dropped from a gun during a reload ("mag": a slim one,
+## "box": the LMG's ammo box): falls from the gun, bounces once or twice on
+## the street and lies there a while, like the casings.
+func magazine(pos: Vector2, dir: Vector2, kind := "mag") -> void:
+	var w := world()
+	if w == null:
+		return
+	var c := Casing.new()
+	c.kind = kind
+	c.velocity = dir * randf_range(15.0, 35.0)
+	c.z_velocity = randf_range(10.0, 40.0)
+	c.spin = randf_range(-6.0, 6.0)
+	w.add_child(c)
+	c.global_position = pos + Vector2(0, 14)
+	c.height = 14.0
+	_casings = _casings.filter(func(n: Variant) -> bool: return is_instance_valid(n))
+	_casings.append(c)
+
+
 # --- Explosives -----------------------------------------------------------------
 
 ## by: peer id of the player who fired it (gets the points; see explosion()).
@@ -778,6 +797,8 @@ class Sparks extends Node2D:
 ## Bullet casing / shell with a fake height, bouncing and resting on the ground.
 class Casing extends Node2D:
 	var shell := false
+	## "" a casing or shell; "mag" / "box" an empty magazine.
+	var kind := ""
 	var velocity := Vector2.ZERO
 	var z_velocity := 0.0
 	var height := 0.0
@@ -810,6 +831,20 @@ class Casing extends Node2D:
 	func _draw() -> void:
 		var size := Vector2(4.0, 2.0) if not shell else Vector2(5.0, 2.6)
 		draw_set_transform(Vector2(0, -height), _angle, Vector2.ONE)
+		if kind == "mag":
+			# A slim steel magazine: dark body, a lighter edge, the brass lip.
+			draw_rect(Rect2(-2, -4, 4, 8), Color(0.08, 0.08, 0.09))
+			draw_rect(Rect2(-1, -3, 2, 6), Color(0.24, 0.25, 0.27))
+			draw_rect(Rect2(-1, -3, 1, 6), Color(0.36, 0.37, 0.39))
+			draw_rect(Rect2(-1, -4, 2, 1), Color(0.75, 0.6, 0.3))
+			return
+		if kind == "box":
+			# The LMG's ammo box: olive drab, a strap, a stencil mark.
+			draw_rect(Rect2(-5, -4, 10, 8), Color(0.08, 0.09, 0.07))
+			draw_rect(Rect2(-4, -3, 8, 6), Color(0.3, 0.33, 0.22))
+			draw_rect(Rect2(-4, -3, 8, 1), Color(0.42, 0.45, 0.31))
+			draw_rect(Rect2(-1, -3, 2, 6), Color(0.2, 0.22, 0.15))
+			return
 		if shell:
 			draw_rect(Rect2(-size / 2.0, size), Color(0.62, 0.12, 0.1))
 			draw_rect(Rect2(Vector2(-size.x / 2.0, -size.y / 2.0), Vector2(1.6, size.y)), Color(0.85, 0.68, 0.3))

@@ -111,6 +111,11 @@ var slide_cooldown_remaining := 0.0
 var _since_slide := INF ## time since the last slide ended
 var _squash := Vector2.ONE ## sprite squash & stretch (start/stop)
 var _squash_tween: Tween
+## The body leans into the run, jerks over when hit (radians), and settles
+## when a run stops.
+var _lean := 0.0
+var _flinch := 0.0
+var _was_running := false
 var _shadow: Sprite2D
 ## Off while a hub menu is open (no moving or sliding).
 var controls_enabled := true
@@ -384,6 +389,7 @@ func _update_animation(input: Vector2) -> void:
 		State.MOVE:
 			# Always faces where it is aiming.
 			_face(aim_direction.x)
+			_body_motion(input)
 			if _hurt_anim > 0.0:
 				sprite.play(&"hit")
 			elif input != Vector2.ZERO or velocity.length() > 10.0:
@@ -404,6 +410,22 @@ func _update_animation(input: Vector2) -> void:
 			# Breathing hard on the ground, in time with the heart.
 			var b := downed_fx.beat if is_local else Pulse.heartbeat()
 			sprite.scale *= Vector2(1.0 + 0.035 * b, 1.0 - 0.05 * b)
+
+
+## Weight in the body: it leans a little into the run, jerks over when hit,
+## and settles with a small squash when a run comes to a stop.
+func _body_motion(input: Vector2) -> void:
+	var delta := get_physics_process_delta_time()
+	var speed := velocity.length()
+	var target := clampf(velocity.x / maxf(max_speed, 1.0), -1.0, 1.0) * 0.07
+	_lean = lerpf(_lean, target, 1.0 - exp(-10.0 * delta))
+	_flinch *= exp(-12.0 * delta)
+	sprite.rotation = _lean + _flinch
+	if speed > max_speed * 0.8:
+		_was_running = true
+	elif _was_running and speed < max_speed * 0.2 and input == Vector2.ZERO:
+		_was_running = false
+		_play_squash(Vector2(1.07, 0.93), 0.18)
 
 
 ## Turns the sprite toward x and returns 1 (right) or -1 (left).
@@ -448,6 +470,7 @@ func take_damage(amount: float, from_dir: Vector2, source := &"melee") -> bool:
 	_since_hurt = 0.0
 	_iframes = hit_iframes
 	_hurt_anim = 0.22
+	_flinch = signf(from_dir.x if from_dir.x != 0.0 else 1.0) * (0.06 if source == &"acid" else 0.2)
 	if source == &"acid":
 		get_tree().call_group(&"player_camera", &"add_trauma", 0.12)
 	else:
@@ -925,6 +948,7 @@ func _puppet_physics(delta: float) -> void:
 @rpc("authority", "call_remote", "reliable")
 func _net_hurt(from_dir: Vector2) -> void:
 	_hurt_anim = 0.22
+	_flinch = signf(from_dir.x if from_dir.x != 0.0 else 1.0) * 0.2
 	_hurt_fx(from_dir)
 
 

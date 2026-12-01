@@ -124,6 +124,8 @@ var _flash := 0.0
 var _flash_mat: ShaderMaterial
 ## The last state its voice answered to, and seconds to its next moan.
 var _voiced := -1
+## The jolt of the last hit: the body knocked back along the shot (px).
+var _jolt := Vector2.ZERO
 var _moan_in := randf_range(1.0, 8.0)
 static var _flash_shader: Shader = preload("res://assets/shaders/hit_flash.gdshader")
 
@@ -574,6 +576,8 @@ func take_hit(amount: float, dir: Vector2, point: Vector2, by := 0) -> void:
 ## hitmarker on the crosshair (Cursor.hit_marker()).
 func hit_visuals(amount: float, dir: Vector2, point: Vector2) -> void:
 	_hit_anim = 0.14
+	# Jolted back along the shot, more by a heavy hit, less if it is heavy.
+	_jolt = dir.normalized() * clampf(amount / 20.0, 1.5, 6.0) / sqrt(maxf(float(stats.mass), 1.0))
 	var blood: Color = stats.blood
 	_flash = 1.0
 	_flash_mat.set_shader_parameter(&"flash_color", Color(1.0, 0.96, 0.9))
@@ -911,7 +915,8 @@ func _update_visual(delta: float) -> void:
 		y -= float(_door.get("up", 0.0)) * (1.0 - k)
 		var light := smoothstep(0.3, 1.0, k)
 		color = Color(light, light, light, smoothstep(0.0, 0.22, k))
-	_sprite.position = (_lunge + Vector2(0, y)).round()
+	_jolt = _jolt.lerp(Vector2.ZERO, 1.0 - exp(-16.0 * delta))
+	_sprite.position = (_lunge + _jolt + Vector2(0, y)).round()
 	_sprite.self_modulate = color
 	# Shadow stays on the ground and shrinks while airborne.
 	var air := clampf(_height / 40.0, 0.0, 1.0)

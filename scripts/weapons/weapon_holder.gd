@@ -6,8 +6,11 @@ extends Node2D
 ## The gun images have no animation, so everything is procedural:
 ## - recoil: the gun kicks back and rotates up, then springs back;
 ## - run bob and idle breathing sway;
-## - swap: the new gun pops in from below with a little overshoot;
-## - reload: the gun tilts down and comes back with a "clack" kick.
+## - swap: the new gun comes up from the holster, below and behind;
+## - reload: choreographed per type (RELOAD_MOVES), in step with its sounds
+##   (Sfx.RELOADS): the gun tilted or raised, the support hand reaching for
+##   each magazine, cartridge or shell, a jolt when one seats and when the
+##   action is worked, empty magazines dropped on the street.
 ## Effects (flash, light, tracers, casings, explosions) live in WeaponFX.
 ##
 ## Inventory (Zombies mode): the game starts with the Arsenal STARTER pistol;
@@ -49,6 +52,35 @@ const MELEE_WINDUP := 0.15
 const MELEE_HIT_AT := 0.26
 const MELEE_SWING_END := 0.3
 const MELEE_HOLD := 0.45
+## Reload choreography per type, over the reload time (fractions):
+##   tilt   the pose held during it: rotation (+ down), offset (px, + down)
+##   hold   when the gun is in that pose (it eases in before and out after)
+##   reach  when the support hand goes for a magazine, a cartridge, a shell
+##   jolts  [when, kick back (px), rotation (+ up)]: seating, racking
+##   drop   when the empty magazine falls out ("mag"/"box"), or two shells
+##          are thrown out of the sawed-off ("shells"); -1: nothing
+const RELOAD_MOVES := {
+	"pistol": {"tilt": [0.55, -2.0, 3.0], "hold": [0.12, 0.78], "reach": [0.04, 0.4, 0.6],
+		"jolts": [[0.62, 1.5, 0.1], [0.87, 3.0, -0.25]], "drop": 0.05, "what": "mag"},
+	"smg": {"tilt": [0.5, -2.0, 3.0], "hold": [0.12, 0.75], "reach": [0.04, 0.38, 0.56],
+		"jolts": [[0.6, 1.5, 0.1], [0.81, 3.2, -0.3]], "drop": 0.05, "what": "mag"},
+	"rifle": {"tilt": [0.6, -3.0, 3.0], "hold": [0.12, 0.76], "reach": [0.04, 0.4, 0.56],
+		"jolts": [[0.63, 2.0, 0.12], [0.83, 3.5, -0.3]], "drop": 0.05, "what": "mag"},
+	"sniper": {"tilt": [0.4, -2.0, 2.0], "hold": [0.1, 0.8], "reach": [0.02, 0.22, 0.45, 0.6, 0.84],
+		"jolts": [[0.66, 2.0, 0.1], [0.85, 2.5, -0.2]], "drop": 0.2, "what": "mag"},
+	"lmg": {"tilt": [-0.35, -3.0, -2.0], "hold": [0.1, 0.85], "reach": [0.12, 0.3, 0.45, 0.6, 0.68],
+		"jolts": [[0.82, 2.5, 0.2], [0.93, 3.5, -0.3]], "drop": 0.3, "what": "box"},
+	"revolver": {"tilt": [-0.7, -3.0, -2.0], "hold": [0.1, 0.84], "reach": [0.3, 0.4, 0.5, 0.6],
+		"jolts": [[0.7, 0.5, 0.15], [0.88, 1.0, 0.45]], "drop": -1.0, "what": ""},
+	"shotgun": {"tilt": [0.35, -1.0, 2.0], "hold": [0.04, 0.8], "reach": [0.06, 0.28, 0.5, 0.71],
+		"jolts": [[0.86, 3.0, -0.2], [0.93, 2.5, 0.15]], "drop": -1.0, "what": ""},
+	"sawed_off": {"tilt": [0.95, -2.0, 4.0], "hold": [0.08, 0.84], "reach": [0.47, 0.64],
+		"jolts": [[0.08, 1.0, 0.2], [0.87, 2.0, -0.5]], "drop": 0.1, "what": "shells"},
+	"rocket": {"tilt": [-0.3, -4.0, -1.0], "hold": [0.1, 0.85], "reach": [0.32, 0.52],
+		"jolts": [[0.86, 3.0, 0.2]], "drop": -1.0, "what": ""},
+	"grenade": {"tilt": [0.6, -2.0, 3.0], "hold": [0.08, 0.88], "reach": [0.3, 0.52],
+		"jolts": [[0.4, 0.5, 0.15], [0.62, 0.5, 0.15], [0.89, 2.0, -0.4]], "drop": -1.0, "what": ""},
+}
 ## After a strike, the gun cannot fire for this long.
 const MELEE_SHOT_DELAY := 0.3
 ## Forward step of the player on the blow (px/s).
@@ -81,6 +113,8 @@ var _reload_time := 1.0
 var _kick := 0.0
 var _kick_rot := 0.0
 var _swap := 1.0
+## How far into the reload the last frame was (fires the jolts and drops once).
+var _reload_prev := 0.0
 var _t := 0.0
 var _bob := 0.0
 var _semi_buffer := 0.0
@@ -217,6 +251,7 @@ func net_update(weapon: int, is_reloading: bool, carried: PackedInt32Array,
 		reloading = true
 		_reload_time = float(data.reload)
 		_reload_left = _reload_time
+		_reload_prev = 0.0
 	elif not is_reloading:
 		reloading = false
 
@@ -371,6 +406,7 @@ func reload() -> void:
 	reloading = true
 	_reload_time = data.reload * player.perk_param("quick_hands", "reload_mult", 1.0)
 	_reload_left = _reload_time
+	_reload_prev = 0.0
 	reload_changed.emit(true)
 	Sfx.reload(String(data.type), _reload_time, index)
 
@@ -735,17 +771,20 @@ func _animate(delta: float) -> void:
 
 	var reload_rot := 0.0
 	var reload_off := Vector2.ZERO
+	var reach := 0.0
 	if reloading:
-		var p: float = 1.0 - _reload_left / _reload_time
-		var s := sin(clampf(p * 1.15, 0.0, 1.0) * PI)
-		reload_rot = s * 0.75
-		reload_off = Vector2(-2.0, 3.0) * s
+		var pose := _reload_pose(1.0 - _reload_left / _reload_time)
+		reload_rot = pose[0]
+		reload_off = pose[1]
+		reach = pose[2]
 
-	# Swap: pops in from below with a small overshoot.
+	# Swap: the new gun comes up from the holster (below and behind), muzzle
+	# down, and settles with a small catch; it never grows or shrinks.
 	var e := _swap
-	var pop := 1.0 + 2.7 * pow(e - 1.0, 3.0) + 1.7 * pow(e - 1.0, 2.0)   # ease-out back
-	var swap_off := Vector2(-4.0, 10.0) * (1.0 - pop)
-	var swap_rot := 0.9 * (1.0 - pop)
+	var up := 1.0 - pow(1.0 - e, 3.0)
+	var catch := sin(e * PI) * 0.12 * (1.0 - e)
+	var swap_off := Vector2(-7.0, 14.0) * (1.0 - up)
+	var swap_rot := 1.15 * (1.0 - up) - catch
 
 	# Rifle butt: the blow lands partway through the swing.
 	if _melee_t < 1.0:
@@ -757,18 +796,50 @@ func _animate(delta: float) -> void:
 
 	gun.position = Vector2(hold_distance - _kick, 0) + bob + breathe + reload_off + swap_off + _melee_off
 	gun.rotation = -_kick_rot + reload_rot + swap_rot + _melee_rot
-	gun.scale = Vector2.ONE * gun_scale * data.scale * lerpf(0.7, 1.0, clampf(pop, 0.0, 1.2))
+	gun.scale = Vector2.ONE * gun_scale * data.scale
 	muzzle.position = gun.transform * (data.muzzle - data.grip)
 	# Hands keep the character pixel size whatever the gun scale is.
 	var hand_scale := Vector2.ONE * player.visual_scale * hand_size / maxf(gun.scale.x, 0.01)
 	_hand_main.scale = hand_scale
 	_hand_support.scale = hand_scale
 	_hand_main.position = Vector2(0.0, 2.8)
-	# Reloading: the support hand goes down to the magazine and back.
-	var reach := 0.0
-	if reloading:
-		reach = sin(clampf((1.0 - _reload_left / _reload_time) * 1.15, 0.0, 1.0) * PI)
+	# Reloading: the support hand goes down for each magazine, cartridge or shell.
 	_hand_support.position = _support_base.lerp(Vector2(_support_base.x * 0.5, 7.0), reach)
+
+
+## The reload at fraction p of its time: [rotation, offset, support hand
+## reach 0..1]. Fires the jolts and drops passed since the last frame.
+func _reload_pose(p: float) -> Array:
+	var m: Dictionary = RELOAD_MOVES.get(String(data.type), RELOAD_MOVES["pistol"])
+	var hold: Array = m.hold
+	var tilt: Array = m.tilt
+	var held := smoothstep(0.0, float(hold[0]), p) * (1.0 - smoothstep(float(hold[1]), 1.0, p))
+	var reach := 0.0
+	for t in m.reach:
+		reach = maxf(reach, 1.0 - clampf(absf(p - float(t)) / 0.08, 0.0, 1.0))
+	for jolt in m.jolts:
+		if _reload_prev < float(jolt[0]) and p >= float(jolt[0]):
+			_kick += float(jolt[1])
+			_kick_rot += float(jolt[2])
+	var drop := float(m.drop)
+	if drop >= 0.0 and _reload_prev < drop and p >= drop:
+		_drop_empties(String(m.what))
+	_reload_prev = p
+	return [float(tilt[0]) * held, Vector2(float(tilt[1]), float(tilt[2])) * held, smoothstep(0.0, 1.0, reach)]
+
+
+## The empty magazine falls out (or the sawed-off throws its two shells).
+func _drop_empties(what: String) -> void:
+	if not is_inside_tree():
+		return
+	var below := global_transform.basis_xform(Vector2(-0.3, 1.0)).normalized()
+	match what:
+		"mag", "box":
+			# Out of the well just ahead of the grip, under the gun.
+			WeaponFX.magazine(gun.to_global(Vector2(3.0, 3.0)), below, what)
+		"shells":
+			for k in 2:
+				WeaponFX.casing(_port_position(), _eject_direction().rotated(randf_range(-0.6, 0.6)), true)
 
 
 func _make_hand(tex: Texture2D) -> Sprite2D:
