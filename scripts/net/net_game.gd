@@ -188,6 +188,9 @@ func _client_loaded() -> void:
 		# Late (slow computer): the game already started without them.
 		_begin.rpc_id(id)
 		power.sync_state.rpc_id(id, power.stage, power.collected)
+		var box := get_tree().get_first_node_in_group(&"mystery_box") as MysteryBox
+		if box:
+			box.sync_to(id)
 		return
 	_check_all_loaded()
 

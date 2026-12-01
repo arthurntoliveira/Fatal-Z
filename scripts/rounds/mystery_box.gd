@@ -74,7 +74,29 @@ func _ready() -> void:
 	_icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	_icon.visible = false
 	add_child(_icon)
+	# It starts at a random spot of the map, often behind a barricade: a good
+	# gun from the box has to be worked for. The host draws it and tells the
+	# others once they are all in (late ones get it from NetGame).
+	if Net.is_host() and not spots.is_empty():
+		spot = randi() % spots.size()
+		if NetGame.online() and NetGame.instance:
+			if NetGame.instance.is_started:
+				_net_place.rpc(spot)
+			else:
+				NetGame.instance.started.connect(func() -> void: _net_place.rpc(spot), CONNECT_ONE_SHOT)
 	_move_to(spot)
+
+
+## Host: tells a player who came in late where the box is now.
+func sync_to(peer: int) -> void:
+	if state != State.AWAY:
+		_net_place.rpc_id(peer, spot)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _net_place(i: int) -> void:
+	if i != spot:
+		_move_to(i)
 
 
 func _process(delta: float) -> void:

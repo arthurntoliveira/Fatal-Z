@@ -270,15 +270,19 @@ func _limit_camera(player: Node, bounds: Rect2) -> void:
 		cam.limit_bottom = mini(cam.limit_bottom, int(view.end.y))
 
 
-## The Mystery Box starts at the first spot of the map; spots of other maps
-## are hidden.
+## The Mystery Box starts at a random one of the map's spots (MysteryBox._ready);
+## spots of other maps are hidden.
+## Only this scene's markers: the menu backdrop has a city of its own that is
+## still up while the game loads, and is freed right after (the box flying
+## to one of its spots was a "previously freed" error).
 func _setup_box_spots(map: MapData) -> void:
+	var mine := get_tree().get_nodes_in_group(&"mystery_box_spawns").filter(is_ancestor_of)
 	var spots: Array[Node2D] = []
 	for id in map.box_spots:
-		for s in get_tree().get_nodes_in_group(&"mystery_box_spawns"):
+		for s in mine:
 			if String(s.get(&"spot_id")) == String(id):
 				spots.append(s as Node2D)
-	for s in get_tree().get_nodes_in_group(&"mystery_box_spawns"):
+	for s in mine:
 		if not (s in spots):
 			s.call(&"hide_mark")
 	if spots.is_empty():

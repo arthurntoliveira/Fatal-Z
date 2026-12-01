@@ -41,7 +41,7 @@ extends Resource
 
 @export_group("Mystery Box")
 ## spot_id of the MysteryBoxSpawn markers the box may use (see build_city.gd).
-## The first one is where the box starts.
+## The box starts at a random one of them.
 @export var box_spots: Array = []
 
 @export_group("Wall weapons")
