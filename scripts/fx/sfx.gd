@@ -24,6 +24,13 @@ const VOICES_2D := 24
 const MIN_GAP := 0.03
 ## Overall effects level.
 const MASTER_DB := -7.0
+## Lift over LEVEL (dB): the quiet and middle sounds (-12 and under) come up
+## LIFT_QUIET, the loud ones (0 and over) only LIFT_LOUD, in between a slope,
+## so the order of the mix stays the same and the loud ones do not crowd it.
+## The menus' sounds come up less (UI_LIFT of it), to stay soft.
+const LIFT_QUIET := 3.0
+const LIFT_LOUD := 1.0
+const UI_LIFT := 0.6
 ## Positional sounds: heard up to this far (world px).
 const HEAR := 1500.0
 
@@ -276,7 +283,12 @@ func stream(id: StringName) -> AudioStreamWAV:
 
 ## The level of a sound in the mix (dB), for players of one's own.
 func level(id: StringName) -> float:
-	return MASTER_DB + float(LEVEL.get(String(id), 0.0))
+	var key := String(id)
+	var lv := float(LEVEL.get(key, 0.0))
+	var lift := lerpf(LIFT_QUIET, LIFT_LOUD, clampf((lv + 12.0) / 12.0, 0.0, 1.0))
+	if BUS.get(key, &"World") == &"UI":
+		lift *= UI_LIFT
+	return MASTER_DB + lv + lift
 
 
 ## The wind of the menus (and the streets).
