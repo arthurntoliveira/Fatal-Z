@@ -245,6 +245,8 @@ func _ready() -> void:
 		_door = {"foot": global_position, "exit": global_position + Vector2(0, 12), "up": 0.0}
 	global_position = _door.foot
 	WeaponFX.dust(global_position, Vector2.DOWN, 4, 0.35)
+	# The pose of its first frame (one coming out of the ground starts under it).
+	_update_visual(0.0)
 
 
 func _physics_process(delta: float) -> void:
@@ -1063,14 +1065,33 @@ func _update_visual(delta: float) -> void:
 		_sprite.flip_h = _dir.x > 0.0
 	_sprite.scale = Vector2.ONE * _scale * _squash
 	var y := -_height
+	var x := 0.0
 	var color := _tint
-	if state == State.EMERGE:
+	var cut := 100000.0
+	if state == State.EMERGE and _door.has("ground"):
+		# Out of the ground: it pulls itself up through the street, jerking
+		# from side to side, and only what is above ground is drawn.
+		var k := clampf(_state_t / EMERGE_TIME, 0.0, 1.0)
+		var rise := 1.0 - pow(1.0 - clampf(k / 0.85, 0.0, 1.0), 2.0)
+		var tex := _sprite.sprite_frames.get_frame_texture(_sprite.animation, _sprite.frame)
+		var h := float(tex.get_height()) if tex else 32.0
+		y += h * _sprite.scale.y * (1.0 - rise)
+		x = (1.0 if int(_state_t * 14.0) % 2 == 0 else -1.0) * roundf(2.0 * (1.0 - rise))
+		var light := lerpf(0.5, 1.0, rise)
+		color = Color(_tint.r * light, _tint.g * light, _tint.b * light, _tint.a)
+		cut = _sprite.offset.y + h / 2.0 - roundf(y) / _sprite.scale.y
+		# Chunks of the street thrown up as it breaks through.
+		if _state_t >= 0.12 and _state_t - delta < 0.12:
+			WeaponFX.debris(global_position, Color(0.2, 0.18, 0.16), 6, 0.7)
+	elif state == State.EMERGE:
 		var k := clampf(_state_t / EMERGE_TIME, 0.0, 1.0)
 		y -= float(_door.get("up", 0.0)) * (1.0 - k)
 		var light := smoothstep(0.3, 1.0, k)
 		color = Color(light, light, light, smoothstep(0.0, 0.22, k))
+	if _flash_mat:
+		_flash_mat.set_shader_parameter(&"cut_y", cut)
 	_jolt = _jolt.lerp(Vector2.ZERO, 1.0 - exp(-16.0 * delta))
-	_sprite.position = (_lunge + _jolt + Vector2(0, y)).round()
+	_sprite.position = (_lunge + _jolt + Vector2(x, y)).round()
 	_sprite.self_modulate = color
 	# Shadow stays on the ground and shrinks while airborne.
 	var air := clampf(_height / 40.0, 0.0, 1.0)

@@ -113,7 +113,6 @@ var _squash := Vector2.ONE ## sprite squash & stretch (start/stop)
 var _squash_tween: Tween
 ## The body leans into the run, jerks over when hit (radians), and settles
 ## when a run stops.
-var _lean := 0.0
 var _flinch := 0.0
 var _was_running := false
 var _shadow: Sprite2D
@@ -412,15 +411,14 @@ func _update_animation(input: Vector2) -> void:
 			sprite.scale *= Vector2(1.0 + 0.035 * b, 1.0 - 0.05 * b)
 
 
-## Weight in the body: it leans a little into the run, jerks over when hit,
-## and settles with a small squash when a run comes to a stop.
+## Weight in the body: it jerks over when hit and settles with a small squash
+## when a run comes to a stop. (No lean into the run: a pixel-art body turned
+## by a few degrees all the time comes out with jagged, sheared pixels.)
 func _body_motion(input: Vector2) -> void:
 	var delta := get_physics_process_delta_time()
 	var speed := velocity.length()
-	var target := clampf(velocity.x / maxf(max_speed, 1.0), -1.0, 1.0) * 0.07
-	_lean = lerpf(_lean, target, 1.0 - exp(-10.0 * delta))
 	_flinch *= exp(-12.0 * delta)
-	sprite.rotation = _lean + _flinch
+	sprite.rotation = _flinch if absf(_flinch) > 0.01 else 0.0
 	if speed > max_speed * 0.8:
 		_was_running = true
 	elif _was_running and speed < max_speed * 0.2 and input == Vector2.ZERO:
