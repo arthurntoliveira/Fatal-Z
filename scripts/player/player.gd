@@ -23,6 +23,8 @@ extends CharacterBody2D
 ## revive them (interact()), and after BLEED_TIME they die. A dead player
 ## watches a teammate and comes back at the start of the next round
 ## (respawn()).
+## Solo with the RECOVERY syringe: a fall puts the player down the same way,
+## and after Perks.SELF_REVIVE_TIME they get back up alone (self_reviving).
 
 signal health_changed(health: float, max_health: float)
 signal damaged(amount: float)
@@ -122,8 +124,10 @@ var _slow_time := 0.0
 ## copy's own player. Set before it enters the tree (NetGame).
 var peer_id := 1
 var is_local := true
-## Seconds left before a downed player dies.
+## Seconds left before a downed player dies (or, self_reviving, gets up).
 var bleed := 0.0
+## Solo with RECOVERY: down, but getting back up alone when bleed runs out.
+var self_reviving := false
 var _net_t := 0.0
 var _net_pos := Vector2.ZERO
 var _net_vel := Vector2.ZERO
@@ -198,7 +202,10 @@ func _physics_process(delta: float) -> void:
 			_move_state(input * CRAWL, delta)
 			bleed -= delta
 			if bleed <= 0.0:
-				_die()
+				if self_reviving:
+					_get_up_alone()
+				else:
+					_die()
 		State.MOVE:
 			_since_slide += delta
 			if wants_slide:
@@ -434,6 +441,8 @@ func take_damage(amount: float, from_dir: Vector2, source := &"melee") -> bool:
 	if health <= 0.0:
 		if NetGame.instance and NetGame.instance.can_revive():
 			_go_down()
+		elif _can_get_up_alone():
+			_go_down(true)
 		else:
 			_die()
 	return true
@@ -444,14 +453,23 @@ func _hurt_fx(from_dir: Vector2) -> void:
 	WeaponFX.slash(global_position + Vector2(0, -24), from_dir)
 
 
-## Down: crawls and can still shoot; a teammate can revive them.
-func _go_down() -> void:
+## Solo, holding RECOVERY, with self revives left this game.
+func _can_get_up_alone() -> bool:
+	return not NetGame.online() and has_perk("adrenaline") and Game.self_revives_left() > 0
+
+
+## Down: crawls and can still shoot; a teammate can revive them, or (alone,
+## solo with RECOVERY) they get back up by themselves when bleed runs out.
+func _go_down(alone := false) -> void:
+	self_reviving = alone
+	if alone:
+		Game.self_revives += 1
 	clear_perks()
 	if state == State.SLIDE:
 		slide_fx.stop(_slide_direction)
 		camera.set(&"slide_zoom", 0.0)
 	_set_state(State.DOWNED)
-	bleed = BLEED_TIME
+	bleed = Perks.SELF_REVIVE_TIME if alone else BLEED_TIME
 	health = 0.0
 	sprite.visible = true
 	sprite.rotation = 0.0
@@ -465,6 +483,7 @@ func _go_down() -> void:
 func revive() -> void:
 	if state != State.DOWNED:
 		return
+	self_reviving = false
 	_set_state(State.MOVE)
 	health = max_health * 0.5
 	_since_hurt = 0.0
@@ -473,6 +492,19 @@ func revive() -> void:
 	Sfx.play(&"heal", 0.0, 1.0, 0.0)
 	health_changed.emit(health, max_health)
 	revived.emit()
+
+
+## Solo, RECOVERY: back up alone, with a burst that throws back the zombies
+## around and a few seconds to get away.
+func _get_up_alone() -> void:
+	revive()
+	_iframes = 3.0
+	SyringeFX.burst(global_position, Perks.get_perk("adrenaline").get("color", Color.WHITE))
+	get_tree().call_group(&"player_camera", &"add_trauma", 0.35)
+	for z in get_tree().get_nodes_in_group(&"zombies"):
+		var zombie := z as Node2D
+		if zombie and zombie.global_position.distance_to(global_position) < 150.0 and zombie.has_method(&"shove"):
+			zombie.shove((zombie.global_position - global_position).normalized(), 420.0)
 
 
 ## Dead in multiplayer: back on their feet at pos (next round), with only the

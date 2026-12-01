@@ -29,6 +29,8 @@ var stats := {}
 var last_result := {}
 ## Mirror of the local player's syringe inventory (remote players own theirs).
 var perks: Array[String] = []
+## Solo: times the player got back up alone with RECOVERY this game.
+var self_revives := 0
 
 var _finished := true
 
@@ -50,6 +52,11 @@ func has_perk(id: String) -> bool:
 
 ## A number of a held perk (Perks params), or the default when the player does
 ## not have it.
+## Solo: how many more times RECOVERY can get the player back up this game.
+func self_revives_left() -> int:
+	return maxi(Perks.SELF_REVIVES - self_revives, 0)
+
+
 func perk_param(id: String, key: String, default: float) -> float:
 	if not has_perk(id):
 		return default
@@ -68,6 +75,7 @@ func start_game(map_to_play: MapData = map) -> void:
 func reset_stats() -> void:
 	_finished = false
 	perks.clear()
+	self_revives = 0
 	stats = {"kills": 0, "score": 0, "points_earned": 0,
 		"damage_dealt": 0.0, "shots_fired": 0, "shots_hit": 0, "time": 0.0,
 		"round": 0, "boxes": 0, "bosses": 0, "barricades": 0}

@@ -89,7 +89,14 @@ func _make_label(text: String, font_size: int, at: Vector2, color: Color) -> Lab
 
 
 func _lit() -> bool:
-	return _powered and CityPower.boot_lit(_boot, get_instance_id())
+	return _powered and not _sold_out() and CityPower.boot_lit(_boot, get_instance_id())
+
+
+## Solo: RECOVERY got the player back up as many times as it can this game
+## (Perks.SELF_REVIVES); the machine goes dark and sells no more.
+func _sold_out() -> bool:
+	return syringe_data().get("id", "") == "adrenaline" and not NetGame.online() \
+		and Game.self_revives_left() <= 0
 
 
 ## Three vials of the syringe color (bubbling while powered), a status light,
@@ -166,9 +173,14 @@ func interact_prompt() -> Dictionary:
 		return {}
 	if NetGame.instance.power.stage != CityPower.Stage.ONLINE:
 		return CityPower.LOCKED_PROMPT
+	if _sold_out():
+		return {"text": "%s  ·  EMPTY" % data.name, "price": 0, "info": true}
 	if player.has_perk(data.id):
 		return {"text": "%s  ·  ALREADY ACTIVE" % data.name, "price": 0, "info": true}
-	return {"text": "%s SYRINGE  ·  %s" % [data.name, data.about], "price": int(data.price)}
+	var about: String = data.about
+	if not NetGame.online() and data.has("about_solo"):
+		about = "%s  ·  %d LEFT" % [data.about_solo, Game.self_revives_left()]
+	return {"text": "%s SYRINGE  ·  %s" % [data.name, about], "price": int(data.price)}
 
 
 ## The host validates distance, state, inventory and points before charging.
@@ -178,7 +190,7 @@ func interact(actor: Player) -> void:
 	var data := syringe_data()
 	if hub == null or director == null or not Net.is_host() or data.is_empty() or not is_instance_valid(actor):
 		return
-	if hub.power.stage != CityPower.Stage.ONLINE:
+	if hub.power.stage != CityPower.Stage.ONLINE or _sold_out():
 		return
 	if not actor.is_standing() or not actor.controls_enabled or actor.is_injecting() \
 			or actor.has_perk(data.id) or actor.global_position.distance_to(interact_point()) > purchase_radius:

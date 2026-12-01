@@ -4,6 +4,12 @@ extends RefCounted
 ## Effects last until the player goes down or dies. No duplicate purchases.
 
 const INJECTION_TIME := 1.6
+## RECOVERY in solo: a fall puts the player down for SELF_REVIVE_TIME seconds,
+## then they get back up alone (it uses up the syringe, like any fall). Up to
+## SELF_REVIVES times a game; then the hospital machine runs out. In
+## multiplayer RECOVERY halves the time to revive a teammate instead.
+const SELF_REVIVE_TIME := 8.0
+const SELF_REVIVES := 3
 const SPOT_PERKS := {
 	"perk_residential": "endurance", "perk_court": "double_dose",
 	"perk_gas_station": "thick_skin", "perk_factory": "quick_hands",
@@ -13,7 +19,8 @@ const SPOT_PERKS := {
 ## Prices start at 5000; mobility and reload upgrades lead up to health and damage.
 const LIST: Array[Dictionary] = [
 	{"id": "adrenaline", "name": "RECOVERY", "short": "REC",
-		"about": "FASTER HEALING  ·  REVIVE IN HALF THE TIME",
+		"about": "FASTER HEALING  ·  REVIVE TEAMMATES IN HALF THE TIME",
+		"about_solo": "FASTER HEALING  ·  GET BACK UP WHEN YOU FALL",
 		"price": 5000, "color": Color(0.85, 0.95, 1.0), "icon": "cross",
 		"params": {"regen_delay_mult": 0.5, "regen_rate": 55.0, "revive_mult": 0.5}},
 	{"id": "quick_hands", "name": "QUICK HANDS",

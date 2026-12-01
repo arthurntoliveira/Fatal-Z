@@ -787,14 +787,15 @@ func _on_player_state(_old: int, new: int, p: Player) -> void:
 func _update_status() -> void:
 	_status.visible = false
 	_status_sub.visible = false
-	if _over or _player == null or not NetGame.online():
+	if _over or _player == null or not (NetGame.online() or _player.self_reviving):
 		return
 	if _player.is_down():
 		_status.visible = true
 		_status_sub.visible = true
 		_status.text = "DOWN   %d" % ceili(_player.bleed)
 		_status.modulate.a = 0.6 + 0.4 * Pulse.heartbeat()
-		_status_sub.text = "HOLD ON: A TEAMMATE CAN REVIVE YOU"
+		_status_sub.text = "RECOVERY: GETTING BACK UP" if _player.self_reviving \
+			else "HOLD ON: A TEAMMATE CAN REVIVE YOU"
 	elif _player.is_dead():
 		_status.visible = true
 		_status_sub.visible = true

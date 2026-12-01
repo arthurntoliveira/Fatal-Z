@@ -618,12 +618,16 @@ func _on_zombie_died(z: Zombie) -> void:
 
 # --- The team -------------------------------------------------------------------------
 
-## Host: the game is over when nobody is left on their feet.
+## Host: the game is over when nobody is left on their feet (a solo player
+## down with RECOVERY, getting back up alone, still counts as in the game).
 func _check_team() -> void:
 	if _hub == null or _hub.all_players().is_empty():
 		return
 	if not _hub.standing_players().is_empty():
 		return
+	for p in _hub.all_players():
+		if p.is_down() and p.self_reviving:
+			return
 	_over()
 	if NetGame.online():
 		_c_over.rpc()

@@ -120,13 +120,19 @@ and walking is slower. The buff activates when the animation finishes.
 Purchased syringes appear as colored badges at the bottom left. Each can be
 owned once; all are lost when going down or dying and can then be bought again.
 
+RECOVERY in solo: a fall with it puts the player down instead of ending the
+game (crawling, still shooting, ignored by the zombies). After 8 seconds they
+get back up on half health and shove the zombies around them away. The fall
+uses up the syringe, and after 3 self revives in a game the hospital machine
+goes dark. In multiplayer RECOVERY halves the time to revive a teammate.
+
 | Syringe | Machine | Price | Effect |
 |---|---|---:|---|
 | VITALITY | Gas station / red | 9000 | 250 maximum health |
 | QUICK HANDS | Factory / blue | 8000 | Half reload time |
 | DOUBLE DOSE | School court / yellow | 10000 | Double bullet damage, 33% higher fire rate |
 | ENDURANCE | Residential porch / green | 6000 | 25% faster movement |
-| RECOVERY | Hospital / white | 5000 | Half regeneration delay, faster healing, half teammate revive time |
+| RECOVERY | Hospital / white | 5000 | Half regeneration delay, faster healing. Solo: a fall puts you down, and you get back up alone after 8 seconds (up to 3 times a game, then the machine is empty). Multiplayer: revive teammates in half the time |
 | REFLEX | Military checkpoint / purple | 7000 | Slide cooldown cut from 5 to 2 seconds |
 
 Effects and prices are in `scripts/game/perks.gd`. A machine's `perk_id`
@@ -137,6 +143,7 @@ Behavior checks (Godot 4.7):
 
 ```sh
 godot --headless --path . --fixed-fps 60 tests/syringe_machines.tscn
+godot --headless --path . --fixed-fps 60 tests/self_revive.tscn
 ```
 
 ## Weapon Infestor

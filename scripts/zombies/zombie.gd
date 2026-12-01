@@ -604,6 +604,20 @@ func melee_hit(dir: Vector2, by := 0) -> void:
 		_stun(MELEE_STUN)
 
 
+## A shove that does no harm (a player getting back up alone, RECOVERY):
+## pushed away and staggered (tanks and the mini-boss only get pushed).
+func shove(dir: Vector2, force: float) -> void:
+	if state == State.DEAD or puppet:
+		return
+	_knock += dir * force / sqrt(float(stats.mass))
+	if state == State.EMERGE or state == State.LEAP:
+		return
+	if kind == "walker" or kind == "leaper" or kind == "spitter":
+		_move_vel = Vector2.ZERO
+		_attack_cd = maxf(_attack_cd, 0.6)
+		_stun(0.9)
+
+
 ## Explosions hurt and stagger every zombie in range (tanks too).
 ## by = peer id of the player whose explosive it was.
 func explosion_hit(pos: Vector2, radius: float, damage_amount := 250.0, by := 0) -> void:
