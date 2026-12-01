@@ -104,8 +104,6 @@ func _ready() -> void:
 		spawner.setup(get_node_or_null(city_path), Game.map.bounds)
 		phase = Phase.BREAK
 		_break_left = first_round_delay
-	if int(Save.data.lifetime.games) < 2:
-		_first_game_hints()
 
 
 func _exit_tree() -> void:
@@ -674,17 +672,3 @@ func _apply_player_perks() -> void:
 	var p := _hub.local_player
 	p.refresh_perks()
 	p.health = p.max_health
-
-
-## The first games teach the basics with a few notices (on each copy).
-func _first_game_hints() -> void:
-	var hints := [
-		[2.0, "SURVIVE AS MANY ROUNDS AS YOU CAN", Color(0.91, 0.86, 0.74)],
-		[9.0, "F: BUY WEAPONS FROM THE WALLS", Color(0.91, 0.86, 0.74)],
-		[16.0, "F: CLEAR BARRICADES TO OPEN NEW AREAS", Color(1.0, 0.8, 0.4)],
-		[23.0, "THE LIGHT IN THE SKY IS THE MYSTERY BOX", Color(0.75, 0.9, 1.0)],
-	]
-	for h in hints:
-		get_tree().create_timer(h[0], false).timeout.connect(func() -> void:
-			if phase != Phase.OVER:
-				notice.emit(h[1], h[2]))
