@@ -47,14 +47,14 @@ const LEVEL := {
 	"metal_creak": -13.0, "crow": -14.0,
 	"fire_loop": -15.0, "generator_loop": -7.0, "machine_hum": -22.0, "infestor_loop": -15.0,
 	"power_up_hum": -16.0,
-	"ui_move": -11.0, "ui_select": -7.0, "ui_back": -9.0, "ui_type": -13.0, "ui_error": -8.0, "ui_buy": -7.0,
+	"ui_move": -11.0, "ui_select": -7.0, "ui_back": -9.0, "ui_type": -13.0, "ui_error": -8.0, "ui_buy": -7.0, "cash": -6.0,
 }
 ## Shortest time between two of the same sound (s, default MIN_GAP).
 const GAP := {"zmoan": 0.45, "zgrowl": 0.15, "zdeath": 0.12, "hit": 0.025, "step": 0.08,
 	"spawn": 0.2, "rubble": 0.08, "zscreech": 0.2}
 ## Which bus a sound goes to (default "World").
 const BUS := {"ui_move": &"UI", "ui_select": &"UI", "ui_back": &"UI", "ui_type": &"UI", "ui_error": &"UI",
-	"ui_buy": &"UI", "groan": &"Far", "far_moan": &"Far", "far_shot": &"Far", "far_boom": &"Far",
+	"ui_buy": &"UI", "cash": &"UI", "groan": &"Far", "far_moan": &"Far", "far_shot": &"Far", "far_boom": &"Far",
 	"far_scream": &"Far", "metal_creak": &"Far", "crow": &"Far", "heartbeat": &"UI"}
 ## Reloads: what is heard when one starts and when it ends, [sound, delay].
 const RELOADS := {

@@ -118,7 +118,6 @@ func interact(actor: Player) -> void:
 			hub.to_owner(actor, &"feedback", [&"ui_error"])
 			return
 		hub.to_owner(actor, &"give_weapon", [weapon])
-	hub.to_owner(actor, &"feedback", [&"ui_buy"])
 	_bought()
 	if NetGame.online():
 		_net_bought.rpc()

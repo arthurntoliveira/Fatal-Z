@@ -121,6 +121,7 @@ func catalog() -> Array:
 		["power_up", LO, 2, power_up, false],
 		["power_up_end", LO, 1, power_up_end, false],
 		["coins", HI, 2, coins, false],
+		["cash", HI, 3, cash, false],
 		["part_pickup", HI, 3, part_pickup, false],
 		["wrench", HI, 4, wrench, false],
 		["repair", MID, 1, repair, false],
@@ -881,6 +882,21 @@ func power_up_end(_v: int, _rng: RandomNumberGenerator, rate: int) -> PackedFloa
 	return b
 
 
+## Points spent: an old cash register. The key goes down, the works
+## ratchet, the drawer rolls out and hits its stop, one strike of the bell.
+func cash(_v: int, rng: RandomNumberGenerator, rate: int) -> PackedFloat32Array:
+	var b := buf(0.9, rate)
+	click(b, rate, rng, 0.0, 0.7, j(rng, 1500.0), 180.0)
+	for k in 4:
+		click(b, rate, rng, 0.03 + k * j(rng, 0.026), 0.22, 1200.0)
+	band(b, rate, rng, 0.06, 0.14, 0.5, 700.0, 350.0, 0.6, 0)
+	tone(b, rate, 0.2, 0.9, j(rng, 130.0), 60.0, 22.0, 22.0)
+	noise(b, rate, rng, 0.2, 0.5, 35.0, 900.0, 300.0, 20.0)
+	var f := j(rng, 1050.0, 0.03)
+	ring(b, rate, 0.21, 0.35, [f, f * 2.0, f * 2.76], 7.0)
+	return b
+
+
 ## Double points: a handful of coins.
 func coins(_v: int, rng: RandomNumberGenerator, rate: int) -> PackedFloat32Array:
 	var b := buf(0.6, rate)
@@ -1256,15 +1272,12 @@ func ui_error(_v: int, rng: RandomNumberGenerator, rate: int) -> PackedFloat32Ar
 	return b
 
 
-## Paid: two coins and a drawer.
+## Done (a name saved, joined a game): a rubber stamp on the chart.
 func ui_buy(_v: int, rng: RandomNumberGenerator, rate: int) -> PackedFloat32Array:
-	var b := buf(0.4, rate)
-	tone(b, rate, 0.0, 0.6, 140.0, 70.0, 30.0, 25.0)
-	var f := j(rng, 3000.0, 0.05)
-	ring(b, rate, 0.02, 0.3, [f, f * 1.39, f * 2.08], 18.0)
-	ring(b, rate, 0.09, 0.22, [f * 1.12, f * 1.55], 20.0)
+	var b := buf(0.25, rate)
+	tone(b, rate, 0.0, 0.9, j(rng, 160.0), 70.0, 30.0, 30.0)
+	noise(b, rate, rng, 0.0, 0.6, 60.0, 2500.0, 600.0, 40.0)
 	return b
-
 
 ## One-pole low-pass over the whole buffer.
 static func _lowpass(b: PackedFloat32Array, rate: int, hz: float) -> void:

@@ -241,6 +241,10 @@ func _award(id: int, total: int, delta: int, earned: bool, kill: bool, damage: f
 	if kill:
 		Game.stats.kills += 1
 	Game.stats.damage_dealt += damage
+	# Points spent on anything (a wall gun, a barricade, a syringe, the box,
+	# the INFESTOR): the cash register.
+	if delta < 0:
+		Sfx.play(&"cash")
 	points_changed.emit(total, delta)
 
 

@@ -159,7 +159,6 @@ func interact(actor: Player) -> void:
 		if hub:
 			hub.to_owner(actor, &"feedback", [&"ui_error"])
 		return
-	hub.to_owner(actor, &"feedback", [&"ui_buy"])
 	hub.to_owner(actor, &"add_stat", ["barricades", 1])
 	var at := closest_to(actor)
 	clear(at)

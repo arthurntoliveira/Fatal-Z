@@ -206,7 +206,6 @@ func interact(actor: Player) -> void:
 		hub.to_owner(actor, &"feedback", [&"ui_error"])
 		return
 	hub.give_syringe(actor, data.id)
-	hub.to_owner(actor, &"feedback", [&"ui_buy"])
 	_dispense()
 	if NetGame.online():
 		_net_dispense.rpc()
