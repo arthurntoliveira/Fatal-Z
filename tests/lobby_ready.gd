@@ -21,7 +21,7 @@ func _ready() -> void:
 
 
 func _process(_delta: float) -> void:
-	if Time.get_ticks_msec() - started_at > 60000:
+	if Time.get_ticks_msec() - started_at > 120000:
 		check(false, "Lobby test timed out")
 		_finish()
 
@@ -42,6 +42,12 @@ func wait_for(condition: Callable, seconds: float) -> bool:
 			return false
 		await get_tree().process_frame
 	return true
+
+
+## Back in the lobby (through the loading screen, from a game).
+func _in_lobby() -> bool:
+	var scene := get_tree().current_scene
+	return scene != null and String(scene.scene_file_path) == Game.LOBBY_SCENE
 
 
 func _wait(s: float) -> void:
@@ -84,10 +90,8 @@ func _run_host() -> void:
 	await _wait(1.0)
 	check(Net.playing and Net.start_in < 0.0, "Host still on the results: nothing starts")
 	Net.play_again()
-	await _wait(0.5)
-	check(String(get_tree().current_scene.scene_file_path) == Game.LOBBY_SCENE and Net.is_ready(1),
-		"PLAY AGAIN takes the host to the lobby, ready")
-	check(await wait_for(func() -> bool: return Net.start_in > 0.0, 3.0), "Countdown once the host is back")
+	check(await wait_for(_in_lobby, 20.0) and Net.is_ready(1), "PLAY AGAIN takes the host to the lobby, ready")
+	check(await wait_for(func() -> bool: return Net.start_in > 0.0, 5.0), "Countdown once the host is back")
 	check(await wait_for(func() -> bool: return Net.playing, 6.0), "The next game starts")
 	await _wait(1.0)
 
@@ -104,8 +108,7 @@ func _run_client() -> void:
 	await _wait(2.0)
 	# Game over, PLAY AGAIN.
 	Net.play_again()
-	await _wait(0.5)
-	check(String(get_tree().current_scene.scene_file_path) == Game.LOBBY_SCENE, "PLAY AGAIN takes the client to the lobby")
+	check(await wait_for(_in_lobby, 20.0), "PLAY AGAIN takes the client to the lobby")
 	check(await wait_for(func() -> bool: return Net.is_ready(Net.local_id()), 3.0), "The client is ready in the lobby")
-	check(await wait_for(func() -> bool: return Net.playing, 15.0), "The next game starts for the client too")
+	check(await wait_for(func() -> bool: return Net.playing, 40.0), "The next game starts for the client too")
 	await _wait(1.0)

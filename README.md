@@ -28,7 +28,7 @@ There is one difficulty, HARD, in solo and multiplayer. It multiplies the round 
 |---|---|---|---|---|---|
 | ×1.3 | ×1.3 | ×1.25 | ×1.12 | 25% more often | ×1.5 |
 
-The **score** is every point earned, times 1.5. **Best runs** are kept per mode (solo and multiplayer) and per map: a higher round wins, and on the same round the higher score. Everything permanent (name, best runs, lifetime stats) is saved in `user://save.cfg`.
+The **score** is every point earned, times 1.5. **Best runs** are kept per mode (solo and multiplayer) and per map: a higher round wins, and on the same round the higher score. Everything permanent (name, best runs, lifetime stats) is saved in `user://save.cfg`, with the last good copy kept as `save.cfg.bak` (read if the save cannot be). An empty profile is never written over a player's save, and two copies of the game on one computer (testing multiplayer) never write over each other.
 
 ### The map
 
@@ -227,6 +227,8 @@ scripts/
 Everything follows the pixel art: one art pixel is about 2 world px (3 screen px at the default zoom). Effects use flat tones, hard edges and ordered dithering instead of smooth gradients (`scripts/fx/pixel_art.gd`, and the fog, vignette and pulse shaders). Text uses the Jersey 10 pixel font (project default font) at multiples of 10 px so it stays crisp.
 
 The menus play over the game's own city at night, filmed like a security camera that cuts between the areas of the map (`MenuBackdrop`), with zombies shambling about, ash, wind and moans far away. The selected row sits on a stroke of red paint, the details of a row are on a patient chart on a hospital clipboard on the right (`PaperNote`: steel clip, ruled sheet with a red margin, a dog-eared corner and a bloody thumbprint), and no screen shows key hints: the keys are listed, drawn as keys, under CONTROLS in the main menu and in the pause menu (`ControlsSheet`). The interface sounds are things in the city too (a chalk tick, a heavy latch, a dull knock, a typewriter key), synthesized like everything else.
+
+Loading screens (`LoadingScreen`) cover everything heavy, so nothing freezes in plain sight: launching the game (it opens on one: `scenes/ui/boot.tscn`), starting a game, and going back to the menus from a game (the city behind the menus loads again). The scene loads on a thread and is set up under the screen, which fades out once it has settled. It looks like the game: the night with ash falling, the FATAL Z logo where the menus have it (or the map and its line before a game), and the progress scratched in chalk tally marks like the rounds, `LOADING` with a red dot blinking like the camera's REC.
 
 The game HUD stays clean: the round, the area name for a moment when the player walks into it, health, points, the syringes held and, until the power is on, the generator parts; the weapon and its ammo at the bottom right. The score is on the results screen and in the pause menu.
 

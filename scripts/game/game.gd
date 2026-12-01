@@ -167,5 +167,16 @@ func go(scene: String) -> void:
 	_go(scene)
 
 
+## Heavy changes go through the loading screen: a game (the whole city), or a
+## menu when the city behind the menus is not up (launching, back from a
+## game). Between menus the change is instant.
 func _go(scene: String) -> void:
-	get_tree().change_scene_to_file(scene)
+	if scene == RUN_SCENE:
+		var sub := String(map.subtitle).to_upper() if map else ""
+		if Net.in_session():
+			sub += ("   ·   " if sub != "" else "") + "MULTIPLAYER"
+		LoadingScreen.open(get_tree(), scene, map.title if map else "", sub)
+	elif not MenuBackdrop.is_ready():
+		LoadingScreen.open(get_tree(), scene, "", "HOW LONG CAN YOU LAST?", true, true)
+	else:
+		get_tree().change_scene_to_file(scene)

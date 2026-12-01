@@ -6,8 +6,9 @@ extends CanvasLayer
 ##
 ## One instance is shared by all the menus (MenuScreen calls ensure()), so
 ## moving between menus never reloads it; it frees itself as soon as the
-## current scene is not a menu (the game started). The city loads on a
-## thread: the screen stays dark until it is ready, then fades in.
+## current scene is not a menu (the game started) and no LoadingScreen is up.
+## The city loads on a thread; the LoadingScreen waits for it (is_ready()),
+## so it is never set up in plain sight.
 
 const CITY := "res://scenes/maps/city.tscn"
 const ZOOM := 1.55
@@ -49,6 +50,20 @@ static func ensure(tree: SceneTree) -> void:
 	tree.root.add_child.call_deferred(_instance)
 
 
+## The city is loaded and in place.
+static func is_ready() -> bool:
+	return is_instance_valid(_instance) and not _instance._loading and _instance._city != null
+
+
+## How far the city has loaded (0..1).
+static func progress() -> float:
+	if is_ready():
+		return 1.0
+	var p := []
+	ResourceLoader.load_threaded_get_status(CITY, p)
+	return float(p[0]) if not p.is_empty() else 0.0
+
+
 func _ready() -> void:
 	layer = -1
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -78,7 +93,7 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	var scene := get_tree().current_scene
-	if scene != null and not (scene is MenuScreen):
+	if scene != null and not (scene is MenuScreen) and not LoadingScreen.active():
 		queue_free()
 		return
 	# The wind may still be being made (Sfx) when the first menu opens.

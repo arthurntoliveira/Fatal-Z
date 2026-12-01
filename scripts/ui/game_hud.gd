@@ -136,7 +136,6 @@ func _ready() -> void:
 			p.state_changed.connect(_on_player_state.bind(p))
 		_hub.player_removed.connect(func(_id: int) -> void: _update_team())
 	_update_team()
-	_show_callout(Game.map.title, BONE, Game.map.subtitle.to_upper())
 
 
 func _process(delta: float) -> void:

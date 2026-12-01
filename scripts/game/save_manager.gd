@@ -15,6 +15,8 @@ extends Node
 signal changed
 
 const PATH := "user://save.cfg"
+## The last good save, kept beside it (read when the save cannot be).
+const BACKUP := "user://save.cfg.bak"
 const VERSION := 4
 ## The modes that keep best runs (Game.SOLO, Game.MULTIPLAYER).
 const MODES := ["solo", "multiplayer"]
@@ -46,29 +48,50 @@ func has_profile() -> bool:
 
 
 func load_data() -> void:
-	var raw := {}
-	var cfg := ConfigFile.new()
-	if cfg.load(PATH) == OK and cfg.has_section("profile"):
-		for key in cfg.get_section_keys("profile"):
-			raw[key] = cfg.get_value("profile", key)
+	var raw := _read(PATH)
+	# Unreadable or cut short (another copy of the game writing it right
+	# then, a crash): the last good one.
+	if String(raw.get("player_name", "")) == "" and FileAccess.file_exists(BACKUP):
+		var backup := _read(BACKUP)
+		if String(backup.get("player_name", "")) != "":
+			raw = backup
 	data = _validate(raw)
 
 
-func save() -> void:
+func _read(path: String) -> Dictionary:
+	var raw := {}
+	var cfg := ConfigFile.new()
+	if cfg.load(path) == OK and cfg.has_section("profile"):
+		for key in cfg.get_section_keys("profile"):
+			raw[key] = cfg.get_value("profile", key)
+	return raw
+
+
+## Writes the profile. Never puts an empty profile over one that has a
+## player (only reset() does that on purpose). Two copies of the game on one
+## computer (testing multiplayer) each write through a temporary file of
+## their own, and the good save is kept as BACKUP first.
+func save(allow_empty := false) -> void:
+	if not has_profile() and not allow_empty and String(_read(PATH).get("player_name", "")) != "":
+		push_warning("Save: not writing an empty profile over a player's save.")
+		return
 	var cfg := ConfigFile.new()
 	for key in data:
 		cfg.set_value("profile", key, data[key])
-	# Write to a temporary file first, so a crash mid-write never corrupts the save.
-	var tmp := PATH + ".tmp"
-	if cfg.save(tmp) == OK:
-		DirAccess.rename_absolute(ProjectSettings.globalize_path(tmp), ProjectSettings.globalize_path(PATH))
+	var tmp := "%s.%d.tmp" % [PATH, OS.get_process_id()]
+	if cfg.save(tmp) != OK:
+		return
+	var file := ProjectSettings.globalize_path(PATH)
+	if FileAccess.file_exists(PATH) and String(_read(PATH).get("player_name", "")) != "":
+		DirAccess.copy_absolute(file, ProjectSettings.globalize_path(BACKUP))
+	DirAccess.rename_absolute(ProjectSettings.globalize_path(tmp), file)
 	changed.emit()
 
 
 ## Erases the profile (debug / "new game").
 func reset() -> void:
 	data = defaults()
-	save()
+	save(true)
 
 
 # --- Validation --------------------------------------------------------------------
