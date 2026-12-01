@@ -100,6 +100,9 @@ func _lit() -> bool:
 ## Solo: RECOVERY got the player back up as many times as it can this game
 ## (Perks.SELF_REVIVES); the machine goes dark and sells no more.
 func _sold_out() -> bool:
+	# In the editor the autoloads (Net, Game) are placeholders.
+	if Engine.is_editor_hint():
+		return false
 	return syringe_data().get("id", "") == "adrenaline" and not NetGame.online() \
 		and Game.self_revives_left() <= 0
 

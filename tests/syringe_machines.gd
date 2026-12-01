@@ -70,7 +70,7 @@ func _run() -> void:
 		world.add_child(machine)
 		machines[machine.syringe_data().id] = machine
 		check(machine.is_in_group(&"interactables"), "Machine registered: " + spot)
-		check(Perks.icon(machine.syringe_data().id).get_size() == Vector2(20, 20), "Badge generated: " + spot)
+		check(Perks.icon(machine.syringe_data().id).get_size() == Vector2(Perks.ICON_SIZE, Perks.ICON_SIZE), "Badge generated: " + spot)
 	check(machines.size() == 6, "All six existing map spots sell distinct syringes")
 	check(player.slide_cooldown == 5.0, "Default dash remains five seconds")
 	var reflex: PerkSpot = machines.reflex
