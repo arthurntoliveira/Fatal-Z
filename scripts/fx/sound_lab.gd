@@ -91,7 +91,6 @@ func catalog() -> Array:
 		["slide_drop", HI, 2, slide_drop, false],
 		["cyl_open", HI, 2, cyl_open, false],
 		["cyl_close", HI, 2, cyl_close, false],
-		["shells_drop", HI, 2, shells_drop, false],
 		["shell_in", HI, 3, shell_in, false],
 		["pump", HI, 2, pump, false],
 		["break_open", HI, 2, break_open, false],
@@ -617,20 +616,6 @@ func cyl_close(_v: int, rng: RandomNumberGenerator, rate: int) -> PackedFloat32A
 	var b := buf(0.25, rate)
 	click(b, rate, rng, 0.0, 0.9, j(rng, 2100.0), 300.0)
 	click(b, rate, rng, 0.05, 0.25, 3400.0)
-	return b
-
-
-## Empty shells tipped out of the cylinder onto the street: short, dull
-## ticks of metal on grit (no singing ring), quiet.
-func shells_drop(_v: int, rng: RandomNumberGenerator, rate: int) -> PackedFloat32Array:
-	var b := buf(0.5, rate)
-	for k in 4:
-		var t := 0.04 + rng.randf() * 0.3
-		var a := rng.randf_range(0.2, 0.45)
-		noise(b, rate, rng, t, a, 260.0, 6000.0, 2500.0, 60.0, 1200.0)
-		var f := rng.randf_range(1700.0, 2400.0)
-		tone(b, rate, t, a * 0.25, f, f, 1.0, 140.0, 0, -1.0, 0.0005)
-	crackle(b, rate, rng, 0.05, 0.3, 40.0, 0.08, 2500.0, 7000.0)
 	return b
 
 
