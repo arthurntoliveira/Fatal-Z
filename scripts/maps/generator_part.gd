@@ -1,26 +1,54 @@
 @tool
 extends Node2D
-## Ground pickups use the same two-pixel grid as the generator.
-## They bob a pixel over their shadow with a twinkling glint and a faint
-## pulsing ring, so they can be found in the dark; taking one (collect_fx(),
-## on every copy) lifts a fading copy of it off the ground with a few sparks.
+## A generator part lying on the ground, waiting to be taken (CityPower).
+##
+## Pixel art like the props of the city: a sprite built once per part on the
+## art-pixel grid (2 world px), with a dark outline, three shaded tones lit
+## from the top left (dithered where they meet), dirt and wear. It is lit by
+## the scene like everything else. Two things help to find it at night, both
+## from the world: survivors circled it in chalk on the ground (pale, like the
+## chalked wall weapons, brighter when a player is near), and its metal now
+## and then catches the light in a one-pixel glint.
+## Taking one (collect_fx(), on every copy) lifts a fading copy off the ground.
 
 @export var part: CityPower.Part = CityPower.Part.FUSE:
 	set(value):
 		part = value
 		queue_redraw()
 
-const OUTLINE := Color("272d2c")
-const STEEL := Color("adada0")
-const BRASS := Color("d1a85e")
-const GLINT := Color("ffedb6")
+const ART := 2.0
+const OUTLINE := Color(0.1, 0.09, 0.09)
+const CHALK := Color(0.92, 0.9, 0.82)
+const GLINT := Color(1.0, 0.96, 0.84)
+## Chalk circle on the ground (art px radii) and how close a player has to be
+## for it to brighten (world px).
+const RING := Vector2(17, 7)
+const NEAR := 110.0
+
+static var _sprites := {}
 
 var _t := 0.0
+var _near := 0.0
+var _chalk: Node2D
+var _glint: Node2D
 
 
 func _ready() -> void:
 	add_to_group(&"generator_parts")
 	_t = randf() * 10.0
+	# Chalk and glint ignore the night (like the chalked wall weapons); the
+	# part itself is lit by the scene.
+	var unshaded := CanvasItemMaterial.new()
+	unshaded.light_mode = CanvasItemMaterial.LIGHT_MODE_UNSHADED
+	_chalk = Node2D.new()
+	_chalk.material = unshaded
+	_chalk.show_behind_parent = true
+	_chalk.draw.connect(_draw_chalk)
+	add_child(_chalk)
+	_glint = Node2D.new()
+	_glint.material = unshaded
+	_glint.draw.connect(_draw_glint)
+	add_child(_glint)
 	if not Engine.is_editor_hint():
 		add_to_group(&"interactables")
 
@@ -29,27 +57,30 @@ func _process(delta: float) -> void:
 	if not visible:
 		return
 	_t += delta
-	queue_redraw()
+	var player := NetGame.instance.local_player if (not Engine.is_editor_hint() and NetGame.instance) else null
+	var near := is_instance_valid(player) and player.global_position.distance_to(global_position) < NEAR
+	_near = move_toward(_near, 1.0 if near else 0.0, delta * 3.0)
+	_chalk.queue_redraw()
+	_glint.queue_redraw()
 
 
-## Taken: a copy of the part rises and fades, with warm sparks.
+## Taken: a copy of the part rises and fades, with a few sparks.
 func collect_fx() -> void:
-	var ghost := Node2D.new()
-	ghost.material = material
-	ghost.texture_filter = texture_filter
+	var ghost := Sprite2D.new()
+	var tex := sprite(part)
+	ghost.texture = tex
+	ghost.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	ghost.scale = Vector2(ART, ART)
+	ghost.centered = false
+	ghost.offset = Vector2(-tex.get_width() / 2.0, -tex.get_height())
 	ghost.position = position
-	var which := part
-	ghost.draw.connect(func() -> void:
-		ghost.draw_set_transform(Vector2.ZERO, 0.0, Vector2(2, 2))
-		paint(ghost, which, 0.0))
 	get_parent().add_child(ghost)
 	var t := ghost.create_tween().set_parallel(true)
 	t.tween_property(ghost, "position:y", position.y - 30.0, 0.45).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
-	t.tween_property(ghost, "scale", Vector2.ONE * 1.25, 0.45)
+	t.tween_property(ghost, "scale", Vector2.ONE * ART * 1.2, 0.45)
 	t.tween_property(ghost, "modulate:a", 0.0, 0.45).set_ease(Tween.EASE_IN)
 	t.chain().tween_callback(ghost.queue_free)
-	WeaponFX.sparks(global_position + Vector2(0, -10), Vector2.UP, 9, 90.0, 0.4, GLINT)
-	WeaponFX.flash_light(global_position, 1.0, 1.0, BRASS, 0.35)
+	WeaponFX.sparks(global_position + Vector2(0, -10), Vector2.UP, 7, 80.0, 0.35, GLINT)
 
 
 func interact_point() -> Vector2:
@@ -72,56 +103,236 @@ func interact(actor: Player) -> void:
 		hub.power.collect(part)
 
 
+# --- Drawing -------------------------------------------------------------------------
+
 func _draw() -> void:
-	# A faint ring pulses on the ground around it.
-	var pulse := fposmod(_t * 0.6, 1.0)
-	if not Engine.is_editor_hint():
-		PixelArt.ring(self, Vector2(0, -2), 14.0 + pulse * 14.0, Color(BRASS, (1.0 - pulse) * 0.35))
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2(2, 2))
-	draw_rect(Rect2(-8, -1, 17, 3), Color(0.08, 0.07, 0.06, 0.48))
-	# Bobs a pixel over its shadow.
-	var lift := -1.0 if fposmod(_t, 1.4) < 0.7 else 0.0
-	paint(self, part, lift)
-	# A small warm glint marks salvage even when the street lights are off;
-	# every few seconds it flares into a star.
-	var flare := maxf(0.0, 1.0 - absf(fposmod(_t, 2.2) - 0.3) / 0.3)
-	var g := Vector2(11, -12 + lift)
-	var arm := 2.0 + roundf(flare * 2.0)
-	draw_line(g + Vector2(-arm, 0), g + Vector2(arm, 0), BRASS.lerp(GLINT, flare), 1)
-	draw_line(g + Vector2(0, -arm), g + Vector2(0, arm), GLINT, 1)
+	var tex := sprite(part)
+	var w := tex.get_width()
+	var h := tex.get_height()
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2(ART, ART))
+	# Its shadow on the ground, dithered.
+	for y in 3:
+		for x in range(-w / 2 - 1, w / 2 + 1):
+			if (x + y) % 2 == 0 and absf(x) < w / 2.0 + 1.0 - y:
+				draw_rect(Rect2(x, -2 + y, 1, 1), Color(0.03, 0.03, 0.04, 0.5))
+	draw_texture(tex, Vector2(-w / 2, -h))
 
 
-## The part itself, in art pixels (2 world px), raised by lift.
-static func paint(item: CanvasItem, which: int, lift: float) -> void:
-	var r := func(x: float, y: float, w: float, h: float, c: Color, filled := true, width := -1.0) -> void:
-		item.draw_rect(Rect2(x, y + lift, w, h), c, filled, width)
+## A rough chalk circle on the ground around the part: one continuous
+## hand-drawn stroke, a little lopsided, worn through in a few places.
+func _draw_chalk() -> void:
+	var a := 0.34 + 0.4 * _near
+	var steps := 220
+	var last := Vector2(INF, INF)
+	for i in steps:
+		# Worn gaps: a few short stretches of the stroke are missing.
+		if _hash(i / 11 + part * 31) % 6 == 0:
+			continue
+		var ang := TAU * i / steps
+		var wobble := 1.0 + 0.07 * sin(ang * 3.0 + part) + 0.03 * sin(ang * 7.0)
+		var p := (Vector2(cos(ang) * RING.x, sin(ang) * RING.y - 1.0) * wobble).round()
+		if p == last:
+			continue
+		last = p
+		var c := Color(CHALK, a * (0.75 if _hash(i + part * 7) % 4 == 0 else 1.0))
+		_chalk.draw_rect(Rect2(p * ART, Vector2(ART, ART)), c)
+	# The stroke overshoots where it was closed.
+	for i in 4:
+		var ang := -0.5 + i * 0.09
+		var p := Vector2(cos(ang) * (RING.x + 1.0), sin(ang) * (RING.y + 0.5) - 1.0)
+		_chalk.draw_rect(Rect2(p.round() * ART, Vector2(ART, ART)), Color(CHALK, a * 0.8))
+
+
+## Now and then the metal catches the light: one bright pixel that flares
+## into a tiny cross and goes out.
+func _draw_glint() -> void:
+	var period := 3.1
+	var k := fposmod(_t + part * 0.7, period)
+	if k > 0.3:
+		return
+	var f := 1.0 - absf(k - 0.15) / 0.15
+	var tex := sprite(part)
+	var spot: Vector2 = _spec(part)
+	var at := (Vector2(-tex.get_width() / 2, -tex.get_height()) + spot) * ART
+	var c := Color(GLINT, 0.55 + 0.45 * f)
+	_glint.draw_rect(Rect2(at, Vector2(ART, ART)), c)
+	if f > 0.5:
+		for d in [Vector2.LEFT, Vector2.RIGHT, Vector2.UP, Vector2.DOWN]:
+			_glint.draw_rect(Rect2(at + d * ART, Vector2(ART, ART)), Color(GLINT, 0.5 * f))
+
+
+static func _hash(n: int) -> int:
+	var x := (n * 73856093) ^ ((n * 19349663) >> 3)
+	return absi(x) & 0x7fffffff
+
+
+# --- The sprites -----------------------------------------------------------------------
+## Each part is made of layers painted in order: a mask (which art pixels it
+## covers), three tones and how they fall (edge light, or the bands of a
+## cylinder lying down or standing up). Then details, dirt, and the outline
+## around everything.
+
+## Where the light catches the metal (art px in the sprite).
+static func _spec(which: int) -> Vector2:
 	match which:
 		CityPower.Part.FUSE:
-			r.call(-9, -6, 18, 6, OUTLINE)
-			r.call(-6, -5, 12, 4, Color("659294"))
-			item.draw_line(Vector2(-5, -3 + lift), Vector2(5, -3 + lift), Color("eace89"), 1.0)
-			for x in [-9, 6]:
-				r.call(x, -7, 4, 8, BRASS)
-				r.call(x, -7, 3, 2, Color("eee1b9"))
+			return Vector2(19, 3)
 		CityPower.Part.WIRING:
-			for x in [-6, -2, 2]:
-				r.call(x, -7, 8, 7, OUTLINE, false, 2)
-				r.call(x, -8, 8, 7, Color("ad6845"), false, 1)
-			r.call(-2, -9, 3, 10, Color("6e8274"))
-			r.call(8, -4, 4, 2, BRASS)
+			return Vector2(22, 7)
 		CityPower.Part.BELT:
-			var loop := PackedVector2Array()
-			for v in [Vector2(-9, -3), Vector2(-5, -8), Vector2(4, -9), Vector2(9, -5),
-					Vector2(6, -1), Vector2(-4, 0), Vector2(-9, -3)]:
-				loop.append(v + Vector2(0, lift))
-			item.draw_polyline(loop, OUTLINE, 3)
-			item.draw_polyline(loop, Color("8e806a"), 1)
-			for x in [-3, 0, 3]:
-				r.call(x, -8, 1, 2, STEEL)
-		CityPower.Part.FILTER:
-			r.call(-3, -12, 5, 3, BRASS)
-			r.call(-6, -10, 12, 10, OUTLINE)
-			r.call(-5, -9, 10, 7, Color("b2794e"))
-			for x in [-4, -1, 2]:
-				r.call(x, -8, 1, 6, Color("e0c49b"))
-			r.call(-6, -2, 12, 2, STEEL)
+			return Vector2(5, 3)
+	return Vector2(5, 5)
+
+
+static func sprite(which: int) -> ImageTexture:
+	if _sprites.has(which):
+		return _sprites[which]
+	var spec := _design(which)
+	var size: Vector2i = spec.size
+	var img := Image.create(size.x, size.y, false, Image.FORMAT_RGBA8)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 4211 + which
+	for layer in spec.layers:
+		var mask: Callable = layer.mask
+		for y in size.y:
+			for x in size.x:
+				if not mask.call(x, y):
+					continue
+				img.set_pixel(x, y, _tone(layer, mask, x, y))
+	for d in spec.get("details", []):
+		img.set_pixel(d[0], d[1], d[2])
+	# Dirt and wear on the painted pixels.
+	for y in size.y:
+		for x in size.x:
+			var c := img.get_pixel(x, y)
+			# Not on light labels or ceramic: specks there read as faces.
+			if c.a > 0.5 and c.get_luminance() < 0.62 and rng.randf() < float(spec.get("dirt", 0.06)):
+				img.set_pixel(x, y, c.darkened(0.16))
+	# Dark outline around the whole shape (holes included).
+	var out := img.duplicate() as Image
+	for y in size.y:
+		for x in size.x:
+			if img.get_pixel(x, y).a > 0.5:
+				continue
+			for n in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+				var q: Vector2i = Vector2i(x, y) + n
+				if q.x >= 0 and q.y >= 0 and q.x < size.x and q.y < size.y and img.get_pixel(q.x, q.y).a > 0.5:
+					out.set_pixel(x, y, OUTLINE)
+					break
+	var tex := ImageTexture.create_from_image(out)
+	_sprites[which] = tex
+	return tex
+
+
+## The tone of a layer pixel: light from the top left.
+static func _tone(layer: Dictionary, mask: Callable, x: int, y: int) -> Color:
+	var base: Color = layer.base
+	var hi: Color = layer.hi
+	var lo: Color = layer.lo
+	match String(layer.get("shade", "edge")):
+		"hcyl", "vcyl":
+			# A cylinder: a band of light near the top (lying) or left (standing).
+			var along := y if layer.shade == "hcyl" else x
+			var a := along
+			var b := along
+			while mask.call(x if layer.shade == "hcyl" else a - 1, a - 1 if layer.shade == "hcyl" else y):
+				a -= 1
+			while mask.call(x if layer.shade == "hcyl" else b + 1, b + 1 if layer.shade == "hcyl" else y):
+				b += 1
+			var r := float(along - a) / maxf(float(b - a), 1.0)
+			if r < 0.22:
+				return hi
+			if r < 0.36:
+				return hi if (x + y) % 2 == 0 else base
+			if r > 0.8:
+				return lo
+			if r > 0.66:
+				return lo if (x + y) % 2 == 0 else base
+			return base
+	# Edge light: lit where the shape faces up or left, shaded down or right.
+	if not mask.call(x, y - 1) or not mask.call(x - 1, y):
+		return hi
+	if not mask.call(x, y + 1) or not mask.call(x + 1, y):
+		return lo
+	return base
+
+
+static func _box(x0: int, y0: int, x1: int, y1: int) -> Callable:
+	return func(x: int, y: int) -> bool: return x >= x0 and x <= x1 and y >= y0 and y <= y1
+
+
+static func _ring(cx: float, cy: float, rx: float, ry: float, t: float) -> Callable:
+	return func(x: int, y: int) -> bool:
+		var o := pow((x - cx) / rx, 2.0) + pow((y - cy) / ry, 2.0)
+		var i := pow((x - cx) / maxf(rx - t, 0.5), 2.0) + pow((y - cy) / maxf(ry - t, 0.5), 2.0)
+		return o <= 1.0 and i > 1.0
+
+
+static func _layer(mask: Callable, base: Color, hi: Color, lo: Color, shade := "edge") -> Dictionary:
+	return {"mask": mask, "base": base, "hi": hi, "lo": lo, "shade": shade}
+
+
+static func _design(which: int) -> Dictionary:
+	var brass := [Color(0.72, 0.54, 0.27), Color(0.93, 0.77, 0.42), Color(0.45, 0.31, 0.14)]
+	var steel := [Color(0.6, 0.61, 0.6), Color(0.84, 0.85, 0.82), Color(0.36, 0.37, 0.37)]
+	var ink := Color(0.24, 0.21, 0.19)
+	match which:
+		CityPower.Part.FUSE:
+			# An industrial cartridge fuse: ceramic body, red rating band,
+			# brass caps and steel blades, lying on its side.
+			# The printed rating: one line of tiny type on each side of the band.
+			var details := []
+			for x in [7, 9, 14, 16]:
+				details.append([x, 6, Color(0.5, 0.45, 0.4)])
+			return {"size": Vector2i(24, 12), "dirt": 0.05, "layers": [
+				_layer(_box(0, 5, 23, 7), steel[0], steel[1], steel[2]),
+				_layer(_box(6, 3, 17, 9), Color(0.8, 0.76, 0.66), Color(0.94, 0.91, 0.82), Color(0.55, 0.51, 0.44), "hcyl"),
+				_layer(_box(10, 3, 12, 9), Color(0.62, 0.13, 0.1), Color(0.8, 0.24, 0.17), Color(0.4, 0.07, 0.05), "hcyl"),
+				_layer(_box(3, 2, 5, 10), brass[0], brass[1], brass[2], "hcyl"),
+				_layer(_box(18, 2, 20, 10), brass[0], brass[1], brass[2], "hcyl"),
+			], "details": details}
+		CityPower.Part.WIRING:
+			# A wiring loom coiled on the ground, seen from above: turns of
+			# gray sheath one inside the other, a wrap of black tape across
+			# them, and the loose ends of the wires (red, yellow, blue) with
+			# bare copper tips.
+			var sheath := [Color(0.4, 0.42, 0.44), Color(0.62, 0.64, 0.66), Color(0.22, 0.23, 0.25)]
+			var details := []
+			for e in [[5, Color(0.66, 0.15, 0.1)], [7, Color(0.82, 0.66, 0.2)], [9, Color(0.22, 0.4, 0.66)]]:
+				for x in range(18, 22):
+					details.append([x, e[0], e[1]])
+				details.append([22, e[0], brass[1]])
+			return {"size": Vector2i(24, 14), "dirt": 0.04, "layers": [
+				_layer(_ring(9.5, 7.0, 9.5, 6.0, 2.2), sheath[0], sheath[1], sheath[2]),
+				_layer(_ring(9.5, 7.0, 5.6, 3.4, 2.2), sheath[0], sheath[1], sheath[2]),
+				_layer(_box(12, 1, 13, 12), Color(0.13, 0.13, 0.15), Color(0.3, 0.3, 0.34), Color(0.06, 0.06, 0.07)),
+			], "details": details}
+		CityPower.Part.BELT:
+			# A rubber drive belt lying flat: ridges along it, the maker's mark
+			# half worn off.
+			var details := []
+			# The ridges catch the light across the near side of the loop.
+			for x in range(3, 21, 2):
+				var y := 10 if x > 5 and x < 18 else 9
+				details.append([x, y, Color(0.5, 0.48, 0.44)])
+			# The maker's mark on the far side, half worn off.
+			for x in [8, 9, 10, 12, 14, 15]:
+				details.append([x, 1, Color(0.72, 0.68, 0.58)])
+			return {"size": Vector2i(24, 13), "dirt": 0.03, "layers": [
+				_layer(_ring(11.5, 6.5, 11.5, 6.0, 2.6), Color(0.21, 0.19, 0.18), Color(0.42, 0.4, 0.37), Color(0.08, 0.08, 0.08)),
+			], "details": details}
+	# FILTER: a fuel filter canister standing up: painted can, a label, a
+	# threaded brass neck, steel rims, rust.
+	# The label: the red stripe of the brand.
+	var details := []
+	for x in range(4, 12):
+		details.append([x, 9, Color(0.62, 0.13, 0.1)])
+	for p in [[11, 6], [10, 13], [4, 12], [11, 12]]:
+		details.append([p[0], p[1], Color(0.42, 0.22, 0.1)])
+	return {"size": Vector2i(16, 17), "dirt": 0.07, "layers": [
+		_layer(_box(3, 4, 12, 15), Color(0.68, 0.27, 0.12), Color(0.88, 0.47, 0.24), Color(0.42, 0.14, 0.07), "vcyl"),
+		_layer(_box(3, 8, 12, 11), Color(0.84, 0.79, 0.65), Color(0.95, 0.92, 0.8), Color(0.6, 0.55, 0.44), "vcyl"),
+		_layer(_box(4, 3, 11, 4), steel[0], steel[1], steel[2], "vcyl"),
+		_layer(_box(3, 15, 12, 16), steel[0], steel[1], steel[2], "vcyl"),
+		_layer(_box(6, 0, 9, 2), brass[0], brass[1], brass[2], "vcyl"),
+	], "details": details}
