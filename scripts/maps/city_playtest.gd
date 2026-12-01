@@ -19,7 +19,7 @@ const DirectorScript := preload("res://scripts/rounds/round_director.gd")
 const GameHudScript := preload("res://scripts/ui/game_hud.gd")
 const AshFallScript := preload("res://scripts/maps/ash_fall.gd")
 ## How far a fire and the generator are heard (world px).
-const FIRE_REACH := 420.0
+const FIRE_REACH := 480.0
 const ENGINE_REACH := 720.0
 
 @export var player_path: NodePath = ^"Player"

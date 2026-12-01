@@ -231,6 +231,8 @@ func switch_slot(step: int) -> void:
 ## Adds a weapon with full ammo and takes it in hand. With the hands full,
 ## the gun in the hands is dropped for it. Already carried: refills it.
 func give_weapon(i: int) -> void:
+	# Its own shot sound is made now, if it is not yet.
+	Sfx.prepare_weapon(i)
 	if has_weapon(i):
 		refill(i)
 		slot = slots.find(i)
@@ -370,13 +372,14 @@ func reload() -> void:
 	_reload_time = data.reload * player.perk_param("quick_hands", "reload_mult", 1.0)
 	_reload_left = _reload_time
 	reload_changed.emit(true)
-	Sfx.reload_start(String(data.type))
+	Sfx.reload(String(data.type), _reload_time, index)
 
 
 func _cancel_reload() -> void:
 	if reloading:
 		reloading = false
 		if player.is_local:
+			Sfx.cancel_reload()
 			Cursor.set_reload_progress(-1.0)
 		reload_changed.emit(false)
 
@@ -393,7 +396,6 @@ func _update_reload(delta: float) -> void:
 		_reserve[index] -= take
 		Cursor.set_reload_progress(-1.0)
 		_kick = 2.5      # magazine "clack"
-		Sfx.reload_end(String(data.type))
 		reload_changed.emit(false)
 		ammo_changed.emit(_ammo[index], data.mag, _reserve[index])
 

@@ -803,7 +803,7 @@ func _update_voice(delta: float) -> void:
 	if state == State.CHASE or state == State.EMERGE:
 		_moan_in -= delta
 		if _moan_in <= 0.0:
-			_moan_in = randf_range(4.0, 11.0)
+			_moan_in = randf_range(7.0, 16.0)
 			var pitch := 0.8 if kind == "tank" else (1.25 if kind == "leaper" else randf_range(0.9, 1.1))
 			_sound(&"zmoan", 0.0, pitch)
 

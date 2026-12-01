@@ -99,6 +99,12 @@ func catalog() -> Array:
 		["bolt_close", HI, 2, bolt_close, false],
 		["tube_open", HI, 2, tube_open, false],
 		["tube_load", HI, 2, tube_load, false],
+		["rustle", MID, 3, rustle, false],
+		["mag_tap", HI, 2, mag_tap, false],
+		["belt", HI, 2, belt, false],
+		["cart_in", HI, 3, cart_in, false],
+		["cyl_spin", HI, 2, cyl_spin, false],
+		["rocket_slide", MID, 2, rocket_slide, false],
 		["explosion", MID, 3, explosion, false],
 		["zmoan", LO, 5, zombie_moan, false],
 		["zgrowl", LO, 4, zombie_growl, false],
@@ -426,11 +432,85 @@ func gun(_v: int, rng: RandomNumberGenerator, rate: int, p: Dictionary) -> Packe
 	tone(b, rate, 0.0, float(p.boom), j(rng, float(p.f0)), float(p.f1), 28.0, float(p.boom_decay))
 	noise(b, rate, rng, 0.004, float(p.tail), j(rng, float(p.tail_decay)), float(p.tail_lp), float(p.tail_lp) * 0.6,
 		3.0, 40.0, -1.0, 0.015)
+	# Each gun's own voice (weapon_voice()): the key its body rings in, the
+	# chrome that sings, the incendiary hiss, the rattle of a drum or a belt.
+	if p.has("res"):
+		band(b, rate, rng, 0.0, 0.09, float(p.res_amp), float(p.res), float(p.res) * 0.82, 0.22, 1)
+	if p.has("ring"):
+		ring(b, rate, 0.002, 0.12, [float(p.ring), float(p.ring) * 1.63], 26.0)
+	if p.has("hiss"):
+		band(b, rate, rng, 0.02, 0.5, 0.35, 3800.0, 2600.0, 1.0, 1)
+	if p.has("rattle"):
+		for k in 3:
+			click(b, rate, rng, 0.03 + k * j(rng, 0.018), 0.05, float(p.get("click", 3000.0)) * 0.7)
 	for e: Array in p.events:
-		_event(b, rate, rng, j(rng, float(e[0]), 0.05), String(e[1]), float(e[2]))
+		var kind := String(e[1])
+		if kind == "click" and p.has("click"):
+			click(b, rate, rng, j(rng, float(e[0]), 0.05), float(e[2]), float(p.click))
+		else:
+			_event(b, rate, rng, j(rng, float(e[0]), 0.05), kind, float(e[2]))
 	drive(b, float(p.drive))
 	echo(b, rate, j(rng, float(p.echo)), float(p.echo_gain), 1200.0, 2)
 	return b
+
+
+## The voice of one gun of WeaponCatalog: the sound of its type, turned by
+## what the gun is (small or big, chrome, wood, tactical, a drum, a belt,
+## incendiary, pump or semi-auto) and by a signature of its own drawn from
+## its name: pitch, body resonance, brightness, tail, echo, action. {} for
+## the launchers (their type sound is the gun).
+static func weapon_voice(i: int) -> Dictionary:
+	var entry: Array = WeaponCatalog.WEAPONS[posmod(i, WeaponCatalog.WEAPONS.size())]
+	var gun_name := String(entry[0])
+	var type := String(entry[2])
+	if not GUNS.has(type):
+		return {}
+	var p: Dictionary = GUNS["suppressed" if gun_name.begins_with("Suppressed") else type].duplicate(true)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(gun_name)
+	var size := rng.randf_range(0.88, 1.12)
+	if _has_any(gun_name, ["Pocket", "Compact", "Mini", "Machine"]):
+		size *= 0.8
+	if _has_any(gun_name, ["Desert", "Hand Cannon", "Heavy", "Hunting", "Long", "Belt", "Box LMG"]):
+		size *= 1.25
+	p.f0 = float(p.f0) / size
+	p.f1 = float(p.f1) / size
+	p.boom = float(p.boom) * sqrt(size)
+	p.tail = float(p.tail) * size
+	p.tail_decay = float(p.tail_decay) / size
+	p.body_decay = float(p.body_decay) / sqrt(size)
+	p.lp0 = float(p.lp0) * rng.randf_range(0.75, 1.25)
+	p.crack = float(p.crack) * rng.randf_range(0.8, 1.2)
+	p.crack_lp = float(p.crack_lp) * rng.randf_range(0.8, 1.2)
+	p.echo = float(p.echo) * rng.randf_range(0.8, 1.25)
+	p.drive = float(p.drive) * rng.randf_range(0.85, 1.2)
+	p.res = rng.randf_range(380.0, 1400.0) / sqrt(size)
+	p.res_amp = rng.randf_range(0.25, 0.5)
+	p.click = rng.randf_range(2200.0, 4200.0)
+	if gun_name.contains("Chrome"):
+		p.ring = rng.randf_range(2300.0, 3100.0)
+	if _has_any(gun_name, ["Wood", "Classic", "Frontier", "Coach", "Jungle"]):
+		p.lp0 = float(p.lp0) * 0.7
+		p.crack = float(p.crack) * 0.8
+		p.res = float(p.res) * 0.8
+	if _has_any(gun_name, ["Tactical", "PDW", "Bullpup", "Carbine"]):
+		p.tail_decay = float(p.tail_decay) * 1.4
+		p.crack = float(p.crack) * 1.15
+		p.echo_gain = float(p.echo_gain) * 0.8
+	if gun_name.contains("Ember"):
+		p.hiss = true
+	if _has_any(gun_name, ["Drum", "Belt", "Box"]):
+		p.rattle = true
+	if type == "shotgun" and _has_any(gun_name, ["Riot", "Combat", "Tactical"]):
+		p.events = []
+	return p
+
+
+static func _has_any(text: String, words: Array) -> bool:
+	for w: String in words:
+		if text.contains(w):
+			return true
+	return false
 
 
 ## Mechanical events after a shot (and inside reloads).
@@ -490,15 +570,14 @@ func dry_fire(_v: int, rng: RandomNumberGenerator, rate: int) -> PackedFloat32Ar
 
 
 func explosion(_v: int, rng: RandomNumberGenerator, rate: int) -> PackedFloat32Array:
-	var b := buf(2.8, rate)
-	noise(b, rate, rng, 0.0, 1.0, 40.0, 9000.0, 2000.0, 30.0)
-	tone(b, rate, 0.0, 1.4, j(rng, 95.0), 26.0, 6.0, 4.0)
-	noise(b, rate, rng, 0.0, 1.3, j(rng, 1.6), 600.0, 90.0, 2.5, 0.0, -1.0, 0.01)
-	noise(b, rate, rng, 0.0, 0.8, 8.0, 3000.0, 400.0, 6.0)
-	# Debris raining down.
-	crackle(b, rate, rng, 0.15, 1.5, 28.0, 0.25, 1500.0, 6000.0)
-	drive(b, 2.4)
-	echo(b, rate, j(rng, 0.26), 0.32, 700.0, 3)
+	var b := buf(1.8, rate)
+	noise(b, rate, rng, 0.0, 0.9, 45.0, 8000.0, 2000.0, 30.0)
+	tone(b, rate, 0.0, 1.1, j(rng, 100.0), 34.0, 8.0, 6.0)
+	noise(b, rate, rng, 0.0, 0.9, j(rng, 2.8), 700.0, 120.0, 3.5, 0.0, -1.0, 0.01)
+	# A few bits of debris coming down.
+	crackle(b, rate, rng, 0.12, 0.8, 14.0, 0.18, 1500.0, 6000.0)
+	drive(b, 1.5)
+	echo(b, rate, j(rng, 0.22), 0.2, 700.0, 2)
 	return b
 
 
@@ -677,6 +756,60 @@ func tube_load(_v: int, rng: RandomNumberGenerator, rate: int) -> PackedFloat32A
 	tone(b, rate, 0.0, 0.6, j(rng, 140.0), 80.0, 30.0, 30.0)
 	click(b, rate, rng, 0.0, 0.7, 1300.0, 180.0)
 	click(b, rate, rng, j(rng, 0.12), 0.6, 2000.0)
+	return b
+
+
+## A hand in a pouch: cloth and webbing.
+func rustle(_v: int, rng: RandomNumberGenerator, rate: int) -> PackedFloat32Array:
+	var b := buf(0.25, rate)
+	band(b, rate, rng, 0.0, j(rng, 0.18), 0.6, j(rng, 2200.0, 0.2), 1500.0, 1.2, 0)
+	crackle(b, rate, rng, 0.0, 0.16, 50.0, 0.1, 2000.0, 6000.0)
+	return b
+
+
+## The palm slapping the magazine home.
+func mag_tap(_v: int, rng: RandomNumberGenerator, rate: int) -> PackedFloat32Array:
+	var b := buf(0.15, rate)
+	noise(b, rate, rng, 0.0, 0.9, 70.0, 1800.0, 500.0, 40.0)
+	tone(b, rate, 0.0, 0.5, j(rng, 210.0), 120.0, 40.0, 50.0)
+	click(b, rate, rng, 0.004, 0.3, 2700.0)
+	return b
+
+
+## An ammunition belt pulled through: a run of links.
+func belt(_v: int, rng: RandomNumberGenerator, rate: int) -> PackedFloat32Array:
+	var b := buf(0.4, rate)
+	for k in 7:
+		click(b, rate, rng, k * j(rng, 0.045, 0.2), rng.randf_range(0.15, 0.3), rng.randf_range(1800.0, 2600.0))
+	band(b, rate, rng, 0.0, 0.32, 0.3, 1400.0, 1100.0, 0.8, 0)
+	return b
+
+
+## One cartridge pushed into a chamber of the cylinder.
+func cart_in(_v: int, rng: RandomNumberGenerator, rate: int) -> PackedFloat32Array:
+	var b := buf(0.1, rate)
+	click(b, rate, rng, 0.0, 0.5, j(rng, 3000.0, 0.12))
+	noise(b, rate, rng, 0.0, 0.3, 120.0, 1500.0, 600.0, 40.0)
+	return b
+
+
+## The cylinder spun: a quick ratchet.
+func cyl_spin(_v: int, rng: RandomNumberGenerator, rate: int) -> PackedFloat32Array:
+	var b := buf(0.35, rate)
+	var t := 0.0
+	var gap := 0.022
+	while t < 0.3:
+		click(b, rate, rng, t, 0.22 * (1.0 - t / 0.35), 3300.0)
+		t += gap
+		gap *= 1.12
+	return b
+
+
+## A rocket slid into the tube.
+func rocket_slide(_v: int, rng: RandomNumberGenerator, rate: int) -> PackedFloat32Array:
+	var b := buf(0.4, rate)
+	band(b, rate, rng, 0.0, 0.32, 0.7, 650.0, 420.0, 0.5, 0)
+	noise(b, rate, rng, 0.3, 0.6, 40.0, 900.0, 300.0, 20.0)
 	return b
 
 
@@ -882,20 +1015,27 @@ func power_up_end(_v: int, _rng: RandomNumberGenerator, rate: int) -> PackedFloa
 	return b
 
 
-## Points spent: an old cash register. The key goes down, the works
-## ratchet, the drawer rolls out and hits its stop, one strike of the bell.
+## Points spent: an old brass cash register. A key struck, the crank
+## ratcheting round, the drawer rolling out on its runners and slamming
+## against its stop, and the "ching" of its bell (one strike, two struck
+## tones beating a little, gone quickly).
 func cash(_v: int, rng: RandomNumberGenerator, rate: int) -> PackedFloat32Array:
 	var b := buf(0.9, rate)
-	click(b, rate, rng, 0.0, 0.7, j(rng, 1500.0), 180.0)
-	for k in 4:
-		click(b, rate, rng, 0.03 + k * j(rng, 0.026), 0.22, 1200.0)
-	band(b, rate, rng, 0.06, 0.14, 0.5, 700.0, 350.0, 0.6, 0)
-	tone(b, rate, 0.2, 0.9, j(rng, 130.0), 60.0, 22.0, 22.0)
-	noise(b, rate, rng, 0.2, 0.5, 35.0, 900.0, 300.0, 20.0)
-	var f := j(rng, 1050.0, 0.03)
-	ring(b, rate, 0.21, 0.35, [f, f * 2.0, f * 2.76], 7.0)
+	click(b, rate, rng, 0.0, 0.6, j(rng, 1400.0), 200.0)
+	click(b, rate, rng, j(rng, 0.045), 0.45, 1600.0, 180.0)
+	var t := 0.08
+	while t < 0.2:
+		click(b, rate, rng, t, 0.16, 1100.0)
+		t += j(rng, 0.024, 0.15)
+	band(b, rate, rng, 0.17, 0.12, 0.55, 520.0, 300.0, 0.7, 0)
+	tone(b, rate, 0.28, 1.0, j(rng, 120.0), 55.0, 25.0, 22.0)
+	noise(b, rate, rng, 0.28, 0.6, 35.0, 1100.0, 300.0, 20.0)
+	click(b, rate, rng, 0.285, 0.3, 900.0)
+	var f := j(rng, 1650.0, 0.03)
+	tone(b, rate, 0.3, 0.3, f, f, 1.0, 9.0, 0, -1.0, 0.001)
+	tone(b, rate, 0.3, 0.26, f * 1.008, f * 1.008, 1.0, 9.0, 0, -1.0, 0.001)
+	tone(b, rate, 0.3, 0.1, f * 2.41, f * 2.41, 1.0, 16.0, 0, -1.0, 0.001)
 	return b
-
 
 ## Double points: a handful of coins.
 func coins(_v: int, rng: RandomNumberGenerator, rate: int) -> PackedFloat32Array:

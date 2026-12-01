@@ -8,7 +8,7 @@ extends Node
 const EVENTS := [&"far_moan", &"far_moan", &"far_shot", &"far_boom", &"far_scream",
 	&"metal_creak", &"metal_creak", &"crow"]
 ## Seconds between far sounds.
-const EVERY := Vector2(6.0, 15.0)
+const EVERY := Vector2(9.0, 20.0)
 
 var _wind: AudioStreamPlayer
 var _next := 4.0
@@ -27,7 +27,7 @@ func _process(delta: float) -> void:
 		_wind.stream = Sfx.wind()
 		if _wind.stream:
 			_wind.play()
-			create_tween().tween_property(_wind, "volume_db", Sfx.MASTER_DB - 20.0, 4.0)
+			create_tween().tween_property(_wind, "volume_db", Sfx.MASTER_DB - 30.0, 4.0)
 	_next -= delta
 	if _next > 0.0:
 		return

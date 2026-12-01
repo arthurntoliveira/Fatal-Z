@@ -72,7 +72,7 @@ func _ready() -> void:
 	add_child(_wind)
 	if _wind.stream:
 		_wind.play()
-	create_tween().tween_property(_wind, "volume_db", -21.0, 3.0)
+	create_tween().tween_property(_wind, "volume_db", -27.0, 3.0)
 	ResourceLoader.load_threaded_request(CITY)
 
 
