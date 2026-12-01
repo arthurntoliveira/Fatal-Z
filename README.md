@@ -87,11 +87,11 @@ Zombies come out of the dark doorways around the player (a pair of eyes lights u
 
 | Type | Art | Behavior |
 |---|---|---|
-| Walker | `Zombie1` | The common one: shambles in and claws. |
+| Walker | `Zombie1` | The common one: shambles in and claws. From round 4 some are runners (more every round, up to over half). |
 | Leaper | `Zombie4` | Fast and fragile; crouches and pounces. Shoot it in the air to knock it down. From round 3. |
 | Spitter | `Zombie3` | Keeps its distance and spits goo that leaves a burning, slowing acid pool. From round 5. |
 | Tank | `Zombie2` | Big and tough; winds up and charges. Hitting a wall stuns it. From round 7, one or two at a time. |
-| PATIENT ZERO | `Zombie2` | The mini-boss of every 10th round, tougher each time. Charges, and every few seconds slams the ground (a red ring warns a second ahead). Drops a Max Ammo. |
+| PATIENT ZERO | `Zombie2` | The mini-boss of every 10th round, tougher each time. Charges at where the player is going and steers through the start of it; up close it slams the ground, from further away it leaps at the player and slams where it lands (a red ring marks the spot, the leap clears low cover). Enraged below half health: faster, slams sooner, wider and more often, and follows a slam with a charge. Drops a Max Ammo. |
 
 Health regenerates after a few seconds without damage.
 
