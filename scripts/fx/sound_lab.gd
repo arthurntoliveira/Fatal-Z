@@ -85,26 +85,26 @@ func catalog() -> Array:
 		["slide", MID, 2, slide, false],
 		["melee_swing", MID, 3, melee_swing, false],
 		["melee_hit", HI, 3, melee_hit, false],
-		["mag_out", HI, 2, mag_out, false],
-		["mag_in", HI, 2, mag_in, false],
-		["rack", HI, 2, rack, false],
-		["slide_drop", HI, 2, slide_drop, false],
-		["cyl_open", HI, 2, cyl_open, false],
-		["cyl_close", HI, 2, cyl_close, false],
-		["shell_in", HI, 3, shell_in, false],
-		["pump", HI, 2, pump, false],
-		["break_open", HI, 2, break_open, false],
-		["break_close", HI, 2, break_close, false],
-		["bolt_open", HI, 2, bolt_open, false],
-		["bolt_close", HI, 2, bolt_close, false],
-		["tube_open", HI, 2, tube_open, false],
-		["tube_load", HI, 2, tube_load, false],
-		["rustle", MID, 3, rustle, false],
-		["mag_tap", HI, 2, mag_tap, false],
-		["belt", HI, 2, belt, false],
-		["cart_in", HI, 3, cart_in, false],
-		["cyl_spin", HI, 2, cyl_spin, false],
-		["rocket_slide", MID, 2, rocket_slide, false],
+		["mag_out", HI, 4, mag_out, false],
+		["mag_in", HI, 4, mag_in, false],
+		["rack", HI, 4, rack, false],
+		["slide_drop", HI, 4, slide_drop, false],
+		["cyl_open", HI, 4, cyl_open, false],
+		["cyl_close", HI, 4, cyl_close, false],
+		["shell_in", HI, 4, shell_in, false],
+		["pump", HI, 4, pump, false],
+		["break_open", HI, 4, break_open, false],
+		["break_close", HI, 4, break_close, false],
+		["bolt_open", HI, 4, bolt_open, false],
+		["bolt_close", HI, 4, bolt_close, false],
+		["tube_open", HI, 4, tube_open, false],
+		["tube_load", HI, 4, tube_load, false],
+		["rustle", MID, 4, rustle, false],
+		["mag_tap", HI, 4, mag_tap, false],
+		["belt", HI, 4, belt, false],
+		["cart_in", HI, 4, cart_in, false],
+		["cyl_spin", HI, 4, cyl_spin, false],
+		["rocket_slide", MID, 4, rocket_slide, false],
 		["explosion", MID, 3, explosion, false],
 		["zmoan", LO, 5, zombie_moan, false],
 		["zgrowl", LO, 4, zombie_growl, false],
@@ -308,6 +308,134 @@ static func crackle(b: PackedFloat32Array, rate: int, rng: RandomNumberGenerator
 		var size := pow(rng.randf(), 2.5)
 		var k := (1.0 - (t - at) / dur) if fade else 1.0
 		noise(b, rate, rng, t, amp * (0.25 + size) * k, rng.randf_range(700.0, 2400.0), lp, lp, 1.0, hp, 0.008)
+
+
+## A part of a gun striking another, the way it really happens: two to four
+## micro-impacts a millisecond or so apart (parts never meet all at once),
+## the tick of the strike itself, and the modes of the part rung by those
+## impacts (two-pole resonators, so the ring keeps the grain of what struck
+## it instead of the purity of a sine). metal: 0 polymer .. 1 steel (more
+## modes, longer ring). thud_hz > 0: the dull knock of the frame and the hand.
+static func knock(b: PackedFloat32Array, rate: int, rng: RandomNumberGenerator, at: float, amp: float,
+		hz := 2500.0, metal := 0.6, thud_hz := 0.0) -> void:
+	var start := int(at * rate)
+	# Long enough for the slowest ring to die out (to 0.1%).
+	var slowest := minf(lerpf(320.0, 90.0, metal), 75.0 if thud_hz > 0.0 else INF)
+	var n := mini(int(7.0 / slowest * rate), b.size() - start)
+	if n <= 0:
+		return
+	var ex := PackedFloat32Array()
+	ex.resize(n)
+	ex.fill(0.0)
+	var t := 0
+	var g := 1.0
+	for _h in rng.randi_range(2, 4):
+		var width := maxi(int(rate * rng.randf_range(0.0003, 0.001)), 2)
+		for i in width:
+			if t + i < n:
+				ex[t + i] += randf_noise(rng) * g * (1.0 - float(i) / width)
+		t += int(rate * rng.randf_range(0.0007, 0.0035))
+		g *= rng.randf_range(0.3, 0.65)
+	# The tick: the impacts themselves, high-passed.
+	var hl := 0.0
+	var ha := _coef(2200.0, rate)
+	for i in n:
+		hl += (ex[i] - hl) * ha
+		b[start + i] += (ex[i] - hl) * amp * 0.7
+	# The ring of the part: a handful of inharmonic modes.
+	var ratios := [1.0, 1.47, 2.09, 2.76, 3.51, 4.37]
+	var modes := 2 + int(round(metal * 4.0))
+	for m in modes:
+		var f := hz * float(ratios[m]) * rng.randf_range(0.95, 1.05)
+		if f > rate * 0.4:
+			break
+		# Held in the hand and pinned in the frame: damped, it never sings.
+		var dec := lerpf(320.0, 90.0, metal) * (1.0 + m * 0.4)
+		_resonate(b, start, ex, rate, f, dec, amp * lerpf(0.3, 0.5, metal) / (1.0 + m * 0.7))
+	if thud_hz > 0.0:
+		# Struck through the hand and the frame: dark and short.
+		var dark := ex.duplicate()
+		var low := 0.0
+		var la := _coef(900.0, rate)
+		for i in n:
+			low += (dark[i] - low) * la
+			dark[i] = low
+		_resonate(b, start, dark, rate, j(rng, thud_hz, 0.08), 75.0, amp * 0.55)
+		_resonate(b, start, dark, rate, j(rng, thud_hz * 2.3, 0.08), 120.0, amp * 0.25)
+
+
+## One mode: ex through a two-pole resonator at hz (decay 1/s), added into b
+## from start with its peak at amp.
+static func _resonate(b: PackedFloat32Array, start: int, ex: PackedFloat32Array, rate: int, hz: float,
+		decay: float, amp: float) -> void:
+	var r := exp(-decay / rate)
+	var w := TAU * hz / rate
+	var c1 := 2.0 * r * cos(w)
+	var c2 := -r * r
+	var y1 := 0.0
+	var y2 := 0.0
+	var out := PackedFloat32Array()
+	out.resize(ex.size())
+	var peak := 0.0
+	for i in ex.size():
+		var y := ex[i] + c1 * y1 + c2 * y2
+		y2 = y1
+		y1 = y
+		out[i] = y
+		peak = maxf(peak, absf(y))
+	if peak <= 0.0:
+		return
+	var k := amp / peak
+	for i in mini(out.size(), b.size() - start):
+		b[start + i] += out[i] * k
+
+
+## Metal or polymer sliding on metal: friction noise in two bands that move
+## with the speed (f0 -> f1), roughened by the grain of the surfaces, swelling
+## as the hand speeds it up and cut short where the part stops.
+static func scrape(b: PackedFloat32Array, rate: int, rng: RandomNumberGenerator, at: float, dur: float,
+		amp: float, f0: float, f1: float, rough := 0.6) -> void:
+	var start := int(at * rate)
+	var n := maxi(int(dur * rate), 1)
+	var end := mini(start + n, b.size())
+	var lo1 := 0.0
+	var bp1 := 0.0
+	var lo2 := 0.0
+	var bp2 := 0.0
+	var grain := 0.0
+	var ga := _coef(rng.randf_range(90.0, 160.0), rate)
+	for i in range(start, end):
+		var u := float(i - start) / n
+		var x := randf_noise(rng)
+		var fc := minf(lerpf(f0, f1, u), rate / 6.5)
+		var g1 := 2.0 * sin(PI * fc / rate)
+		lo1 += g1 * bp1
+		bp1 += g1 * (x - lo1 - 0.9 * bp1)
+		var fc2 := minf(fc * 2.6, rate / 6.5)
+		var g2 := 2.0 * sin(PI * fc2 / rate)
+		lo2 += g2 * bp2
+		bp2 += g2 * (x - lo2 - 1.2 * bp2)
+		grain += (absf(randf_noise(rng)) * 2.0 - grain) * ga
+		var rasp := lerpf(1.0, clampf(grain, 0.0, 2.0), rough)
+		var e := smoothstep(0.0, 0.35, u) * (1.0 - smoothstep(0.88, 1.0, u))
+		b[i] += (bp1 * 0.8 + bp2 * 0.45) * rasp * e * amp
+
+
+## The space around the hands: a few short early reflections at uneven
+## delays (no comb ring) and a little darker each, a street, not a studio.
+static func room(b: PackedFloat32Array, rate: int, rng: RandomNumberGenerator, wet := 0.22) -> void:
+	var src := b.duplicate()
+	var low := 0.0
+	var a := _coef(3500.0, rate)
+	for i in src.size():
+		low += (src[i] - low) * a
+		src[i] = low
+	var taps := [[0.0067, 1.0], [0.0113, 0.75], [0.0171, 0.55], [0.0239, 0.4], [0.0317, 0.28]]
+	for tap: Array in taps:
+		var d := int(j(rng, float(tap[0]), 0.08) * rate)
+		var g := wet * float(tap[1]) * (1.0 if rng.randf() < 0.5 else -1.0)
+		for i in range(d, b.size()):
+			b[i] += src[i - d] * g
 
 
 ## A rough throat: a buzzing source (pitch f0a -> f0b, wavering) through two
@@ -650,168 +778,233 @@ func melee_hit(_v: int, rng: RandomNumberGenerator, rate: int) -> PackedFloat32A
 
 
 # --- Reloads -------------------------------------------------------------------------------
+# Every step is the real sequence of the hands and the parts: knock() for parts
+# striking, scrape() for parts sliding, room() for the street around them.
 
+## The release pressed and the empty magazine sliding out of the grip.
 func mag_out(_v: int, rng: RandomNumberGenerator, rate: int) -> PackedFloat32Array:
-	var b := buf(0.25, rate)
-	click(b, rate, rng, 0.0, 0.6, j(rng, 2900.0))
-	band(b, rate, rng, 0.012, j(rng, 0.09), 0.5, 2600.0, 1800.0, 0.6, 1)
+	var b := buf(0.3, rate)
+	knock(b, rate, rng, 0.0, 0.45, j(rng, 3400.0), 0.35)
+	var t := j(rng, 0.018, 0.3)
+	scrape(b, rate, rng, t, j(rng, 0.08, 0.2), 0.5, j(rng, 1700.0), 1100.0, 0.7)
+	knock(b, rate, rng, t + 0.075, 0.18, j(rng, 2300.0), 0.5)
+	room(b, rate, rng)
 	return b
 
 
+## A full magazine slid into the well until the catch takes it.
 func mag_in(_v: int, rng: RandomNumberGenerator, rate: int) -> PackedFloat32Array:
-	var b := buf(0.25, rate)
-	click(b, rate, rng, 0.0, 0.8, j(rng, 2400.0), 380.0)
-	noise(b, rate, rng, 0.0, 0.6, 50.0, 1200.0, 500.0, 30.0)
-	click(b, rate, rng, j(rng, 0.035), 0.4, 3100.0)
+	var b := buf(0.3, rate)
+	scrape(b, rate, rng, 0.0, j(rng, 0.045, 0.2), 0.45, 1200.0, j(rng, 1800.0), 0.7)
+	var t := j(rng, 0.045, 0.15)
+	knock(b, rate, rng, t, 0.9, j(rng, 2500.0, 0.12), 0.65, j(rng, 330.0))
+	knock(b, rate, rng, t + j(rng, 0.022, 0.3), 0.25, j(rng, 3300.0), 0.5)
+	room(b, rate, rng)
 	return b
 
 
-## The charging handle: back, and it slams forward.
+## The charging handle: drawn back against the spring, let go, slams home.
 func rack(_v: int, rng: RandomNumberGenerator, rate: int) -> PackedFloat32Array:
-	var b := buf(0.35, rate)
-	band(b, rate, rng, 0.0, 0.07, 0.6, 2200.0, 1700.0, 0.6, 0)
-	click(b, rate, rng, 0.07, 0.6, 2000.0, 300.0)
-	band(b, rate, rng, 0.1, 0.05, 0.5, 1800.0, 2400.0, 0.6, 0)
-	click(b, rate, rng, j(rng, 0.15, 0.05), 0.9, 2300.0, 350.0)
+	var b := buf(0.42, rate)
+	knock(b, rate, rng, 0.0, 0.35, j(rng, 2700.0), 0.5)
+	scrape(b, rate, rng, 0.008, j(rng, 0.065, 0.15), 0.6, 1500.0, 2300.0, 0.6)
+	var back := j(rng, 0.07, 0.1)
+	knock(b, rate, rng, back, 0.55, j(rng, 2100.0), 0.7, 260.0)
+	var home := back + j(rng, 0.075, 0.2)
+	scrape(b, rate, rng, home - 0.028, 0.028, 0.5, 2400.0, 1700.0, 0.5)
+	knock(b, rate, rng, home, 1.0, j(rng, 2300.0, 0.1), 0.8, j(rng, 320.0))
+	knock(b, rate, rng, home + j(rng, 0.03, 0.3), 0.2, j(rng, 3600.0), 0.6)
+	room(b, rate, rng)
 	return b
 
 
-## A pistol's slide snapping home.
+## A pistol's slide let go: it snaps home.
 func slide_drop(_v: int, rng: RandomNumberGenerator, rate: int) -> PackedFloat32Array:
-	var b := buf(0.2, rate)
-	band(b, rate, rng, 0.0, 0.03, 0.4, 2400.0, 2000.0, 0.6, 0)
-	click(b, rate, rng, 0.03, 0.9, j(rng, 2600.0), 420.0)
+	var b := buf(0.25, rate)
+	knock(b, rate, rng, 0.0, 0.3, j(rng, 3000.0), 0.4)
+	scrape(b, rate, rng, 0.006, 0.024, 0.45, 2600.0, 1900.0, 0.5)
+	knock(b, rate, rng, 0.03, 1.0, j(rng, 2700.0, 0.1), 0.8, j(rng, 400.0))
+	knock(b, rate, rng, 0.03 + j(rng, 0.025, 0.3), 0.15, j(rng, 4100.0), 0.6)
+	room(b, rate, rng)
 	return b
 
 
+## The latch pushed, the cylinder swung out against the frame, still spinning.
 func cyl_open(_v: int, rng: RandomNumberGenerator, rate: int) -> PackedFloat32Array:
-	var b := buf(0.3, rate)
-	click(b, rate, rng, 0.0, 0.6, 2400.0)
-	for k in 4:
-		click(b, rate, rng, 0.04 + k * j(rng, 0.03), 0.18, 3600.0)
+	var b := buf(0.35, rate)
+	knock(b, rate, rng, 0.0, 0.5, j(rng, 3000.0), 0.6)
+	scrape(b, rate, rng, 0.012, j(rng, 0.06, 0.2), 0.35, 900.0, 1300.0, 0.4)
+	var t := j(rng, 0.075, 0.1)
+	knock(b, rate, rng, t, 0.75, j(rng, 2200.0), 0.75, 300.0)
+	for k in 3:
+		knock(b, rate, rng, t + 0.03 + k * j(rng, 0.028, 0.25), 0.12, j(rng, 3800.0, 0.1), 0.7)
+	room(b, rate, rng)
 	return b
 
 
+## The cylinder swung back in: the slam and the latch snapping.
 func cyl_close(_v: int, rng: RandomNumberGenerator, rate: int) -> PackedFloat32Array:
-	var b := buf(0.25, rate)
-	click(b, rate, rng, 0.0, 0.9, j(rng, 2100.0), 300.0)
-	click(b, rate, rng, 0.05, 0.25, 3400.0)
+	var b := buf(0.3, rate)
+	scrape(b, rate, rng, 0.0, 0.025, 0.35, 1300.0, 900.0, 0.4)
+	knock(b, rate, rng, 0.025, 1.0, j(rng, 2000.0), 0.8, j(rng, 300.0))
+	knock(b, rate, rng, 0.025 + j(rng, 0.045, 0.2), 0.3, j(rng, 3400.0), 0.6)
+	room(b, rate, rng)
 	return b
 
 
-## A shotgun shell pushed into the tube.
+## A shell pushed by the thumb past the loading gate into the tube.
 func shell_in(_v: int, rng: RandomNumberGenerator, rate: int) -> PackedFloat32Array:
-	var b := buf(0.2, rate)
-	band(b, rate, rng, 0.0, 0.05, 0.4, 1200.0, 900.0, 0.7, 1)
-	click(b, rate, rng, 0.04, 0.5, j(rng, 1600.0), 250.0)
-	tone(b, rate, 0.04, 0.2, 500.0, 380.0, 40.0, 70.0)
+	var b := buf(0.25, rate)
+	scrape(b, rate, rng, 0.0, j(rng, 0.045, 0.2), 0.4, 900.0, 1400.0, 0.8)
+	var t := j(rng, 0.04, 0.15)
+	knock(b, rate, rng, t, 0.6, j(rng, 1800.0), 0.55, j(rng, 240.0))
+	knock(b, rate, rng, t + j(rng, 0.008, 0.3), 0.3, j(rng, 1100.0), 0.2)
+	noise(b, rate, rng, t, 0.3, 80.0, 1500.0, 500.0, 40.0, 100.0)
+	room(b, rate, rng)
 	return b
 
 
+## The fore-end racked back to its stop and run forward again.
 func pump(_v: int, rng: RandomNumberGenerator, rate: int) -> PackedFloat32Array:
-	var b := buf(0.4, rate)
-	_event(b, rate, rng, 0.0, "pump_back", 0.8)
-	_event(b, rate, rng, j(rng, 0.15, 0.05), "pump_fwd", 0.9)
+	var b := buf(0.45, rate)
+	scrape(b, rate, rng, 0.0, j(rng, 0.075, 0.15), 0.6, 1300.0, 900.0, 0.7)
+	var back := j(rng, 0.075, 0.1)
+	knock(b, rate, rng, back, 0.75, j(rng, 1600.0), 0.7, j(rng, 230.0))
+	var fwd := back + j(rng, 0.1, 0.2)
+	scrape(b, rate, rng, fwd, j(rng, 0.06, 0.15), 0.65, 900.0, 1400.0, 0.7)
+	knock(b, rate, rng, fwd + 0.06, 1.0, j(rng, 1800.0), 0.75, j(rng, 260.0))
+	knock(b, rate, rng, fwd + 0.06 + j(rng, 0.02, 0.3), 0.25, j(rng, 3000.0), 0.6)
+	room(b, rate, rng)
 	return b
 
 
+## The lever thrown, the hinge turning, the barrels (or the cover) dropping
+## to their stop and the extractor ticking.
 func break_open(_v: int, rng: RandomNumberGenerator, rate: int) -> PackedFloat32Array:
-	var b := buf(0.3, rate)
-	click(b, rate, rng, 0.0, 0.8, 1900.0, 250.0)
-	band(b, rate, rng, 0.03, 0.14, 0.3, 900.0, 700.0, 0.08, 0)
-	return b
-
-
-func break_close(_v: int, rng: RandomNumberGenerator, rate: int) -> PackedFloat32Array:
-	var b := buf(0.25, rate)
-	click(b, rate, rng, 0.0, 1.0, j(rng, 1700.0), 300.0)
-	noise(b, rate, rng, 0.0, 0.6, 40.0, 900.0, 300.0, 20.0)
-	return b
-
-
-func bolt_open(_v: int, rng: RandomNumberGenerator, rate: int) -> PackedFloat32Array:
-	var b := buf(0.3, rate)
-	_event(b, rate, rng, 0.0, "bolt_up", 0.7)
-	_event(b, rate, rng, j(rng, 0.12, 0.05), "bolt_back", 0.6)
-	return b
-
-
-func bolt_close(_v: int, rng: RandomNumberGenerator, rate: int) -> PackedFloat32Array:
-	var b := buf(0.3, rate)
-	_event(b, rate, rng, 0.0, "bolt_fwd", 0.8)
-	click(b, rate, rng, j(rng, 0.11, 0.05), 0.6, 2300.0, 280.0)
-	return b
-
-
-func tube_open(_v: int, rng: RandomNumberGenerator, rate: int) -> PackedFloat32Array:
-	var b := buf(0.3, rate)
-	band(b, rate, rng, 0.0, 0.12, 0.5, 900.0, 600.0, 0.4, 0)
-	click(b, rate, rng, 0.1, 0.7, 1500.0, 200.0)
-	return b
-
-
-func tube_load(_v: int, rng: RandomNumberGenerator, rate: int) -> PackedFloat32Array:
 	var b := buf(0.4, rate)
-	noise(b, rate, rng, 0.0, 1.0, 25.0, 700.0, 250.0, 15.0)
-	tone(b, rate, 0.0, 0.6, j(rng, 140.0), 80.0, 30.0, 30.0)
-	click(b, rate, rng, 0.0, 0.7, 1300.0, 180.0)
-	click(b, rate, rng, j(rng, 0.12), 0.6, 2000.0)
+	knock(b, rate, rng, 0.0, 0.7, j(rng, 1900.0), 0.65, 250.0)
+	scrape(b, rate, rng, 0.02, j(rng, 0.11, 0.15), 0.25, 600.0, 450.0, 0.9)
+	var t := j(rng, 0.13, 0.1)
+	knock(b, rate, rng, t, 0.6, j(rng, 1500.0), 0.6, 210.0)
+	knock(b, rate, rng, t + j(rng, 0.012, 0.3), 0.25, j(rng, 2900.0), 0.5)
+	room(b, rate, rng)
 	return b
 
 
-## A hand in a pouch: cloth and webbing.
+## Swung shut: the slam and the lever snapping back.
+func break_close(_v: int, rng: RandomNumberGenerator, rate: int) -> PackedFloat32Array:
+	var b := buf(0.35, rate)
+	scrape(b, rate, rng, 0.0, 0.035, 0.2, 500.0, 700.0, 0.9)
+	knock(b, rate, rng, 0.035, 1.0, j(rng, 1700.0), 0.75, j(rng, 280.0))
+	knock(b, rate, rng, 0.035 + j(rng, 0.03, 0.25), 0.4, j(rng, 2600.0), 0.6)
+	room(b, rate, rng)
+	return b
+
+
+## The bolt handle lifted out of its notch and drawn back to the stop.
+func bolt_open(_v: int, rng: RandomNumberGenerator, rate: int) -> PackedFloat32Array:
+	var b := buf(0.35, rate)
+	knock(b, rate, rng, 0.0, 0.6, j(rng, 2200.0), 0.6, 280.0)
+	var t := j(rng, 0.1, 0.15)
+	scrape(b, rate, rng, t, j(rng, 0.07, 0.15), 0.55, 2000.0, 1400.0, 0.6)
+	knock(b, rate, rng, t + 0.07, 0.65, j(rng, 2500.0), 0.7)
+	room(b, rate, rng)
+	return b
+
+
+## Pushed home picking up a round, then turned down and locked.
+func bolt_close(_v: int, rng: RandomNumberGenerator, rate: int) -> PackedFloat32Array:
+	var b := buf(0.35, rate)
+	scrape(b, rate, rng, 0.0, j(rng, 0.055, 0.15), 0.55, 1400.0, 2100.0, 0.6)
+	knock(b, rate, rng, 0.055, 0.9, j(rng, 2000.0), 0.75, j(rng, 270.0))
+	knock(b, rate, rng, 0.055 + j(rng, 0.075, 0.2), 0.7, j(rng, 2300.0), 0.7, 290.0)
+	room(b, rate, rng)
+	return b
+
+
+## The launcher's breech opened.
+func tube_open(_v: int, rng: RandomNumberGenerator, rate: int) -> PackedFloat32Array:
+	var b := buf(0.35, rate)
+	scrape(b, rate, rng, 0.0, 0.11, 0.45, 800.0, 550.0, 0.5)
+	knock(b, rate, rng, 0.1, 0.7, j(rng, 1400.0), 0.5, 200.0)
+	room(b, rate, rng)
+	return b
+
+
+## The round seated deep in the tube and the breech closed on it.
+func tube_load(_v: int, rng: RandomNumberGenerator, rate: int) -> PackedFloat32Array:
+	var b := buf(0.45, rate)
+	knock(b, rate, rng, 0.0, 1.0, j(rng, 1200.0), 0.55, j(rng, 140.0))
+	noise(b, rate, rng, 0.0, 0.5, 30.0, 700.0, 250.0, 15.0)
+	knock(b, rate, rng, j(rng, 0.12), 0.55, j(rng, 2100.0), 0.65)
+	room(b, rate, rng)
+	return b
+
+
+## A hand in a pouch: a few brushes of cloth and webbing.
 func rustle(_v: int, rng: RandomNumberGenerator, rate: int) -> PackedFloat32Array:
-	var b := buf(0.25, rate)
-	band(b, rate, rng, 0.0, j(rng, 0.18), 0.6, j(rng, 2200.0, 0.2), 1500.0, 1.2, 0)
-	crackle(b, rate, rng, 0.0, 0.16, 50.0, 0.1, 2000.0, 6000.0)
+	var b := buf(0.3, rate)
+	var t := 0.0
+	for _k in rng.randi_range(2, 4):
+		scrape(b, rate, rng, t, rng.randf_range(0.06, 0.14), rng.randf_range(0.3, 0.55),
+			rng.randf_range(1800.0, 3200.0), rng.randf_range(1300.0, 2400.0), 0.9)
+		t += rng.randf_range(0.03, 0.07)
+	crackle(b, rate, rng, 0.0, 0.18, 45.0, 0.08, 2000.0, 7000.0)
 	return b
 
 
-## The palm slapping the magazine home.
+## The palm slapping the magazine home: skin on polymer, the mag shifting.
 func mag_tap(_v: int, rng: RandomNumberGenerator, rate: int) -> PackedFloat32Array:
-	var b := buf(0.15, rate)
-	noise(b, rate, rng, 0.0, 0.9, 70.0, 1800.0, 500.0, 40.0)
-	tone(b, rate, 0.0, 0.5, j(rng, 210.0), 120.0, 40.0, 50.0)
-	click(b, rate, rng, 0.004, 0.3, 2700.0)
+	var b := buf(0.2, rate)
+	noise(b, rate, rng, 0.0, 0.7, 90.0, 2600.0, 700.0, 60.0, 120.0, -1.0, 0.0015)
+	knock(b, rate, rng, 0.001, 0.6, j(rng, 1400.0), 0.15, j(rng, 190.0))
+	knock(b, rate, rng, j(rng, 0.006, 0.3), 0.2, j(rng, 2900.0), 0.55)
+	room(b, rate, rng)
 	return b
 
 
 ## An ammunition belt pulled through: a run of links.
 func belt(_v: int, rng: RandomNumberGenerator, rate: int) -> PackedFloat32Array:
-	var b := buf(0.4, rate)
-	for k in 7:
-		click(b, rate, rng, k * j(rng, 0.045, 0.2), rng.randf_range(0.15, 0.3), rng.randf_range(1800.0, 2600.0))
-	band(b, rate, rng, 0.0, 0.32, 0.3, 1400.0, 1100.0, 0.8, 0)
+	var b := buf(0.45, rate)
+	var t := 0.0
+	for _k in 7:
+		knock(b, rate, rng, t, rng.randf_range(0.15, 0.3), rng.randf_range(2200.0, 3200.0), 0.7)
+		t += j(rng, 0.045, 0.25)
+	scrape(b, rate, rng, 0.0, 0.32, 0.25, 1300.0, 1000.0, 0.8)
+	room(b, rate, rng)
 	return b
 
 
 ## One cartridge pushed into a chamber of the cylinder.
 func cart_in(_v: int, rng: RandomNumberGenerator, rate: int) -> PackedFloat32Array:
-	var b := buf(0.1, rate)
-	click(b, rate, rng, 0.0, 0.5, j(rng, 3000.0, 0.12))
-	noise(b, rate, rng, 0.0, 0.3, 120.0, 1500.0, 600.0, 40.0)
+	var b := buf(0.14, rate)
+	scrape(b, rate, rng, 0.0, 0.018, 0.25, 2400.0, 3000.0, 0.5)
+	knock(b, rate, rng, 0.018, 0.55, j(rng, 3300.0, 0.12), 0.7, j(rng, 600.0))
+	room(b, rate, rng)
 	return b
 
 
-## The cylinder spun: a quick ratchet.
+## The cylinder spun: a ratchet slowing down over its own whir.
 func cyl_spin(_v: int, rng: RandomNumberGenerator, rate: int) -> PackedFloat32Array:
-	var b := buf(0.35, rate)
+	var b := buf(0.4, rate)
 	var t := 0.0
 	var gap := 0.022
 	while t < 0.3:
-		click(b, rate, rng, t, 0.22 * (1.0 - t / 0.35), 3300.0)
-		t += gap
+		knock(b, rate, rng, t, 0.22 * (1.0 - t / 0.35), j(rng, 3500.0, 0.05), 0.6)
+		t += gap * rng.randf_range(0.9, 1.1)
 		gap *= 1.12
+	scrape(b, rate, rng, 0.0, 0.3, 0.12, 1800.0, 1200.0, 0.5)
+	room(b, rate, rng)
 	return b
 
 
-## A rocket slid into the tube.
+## A rocket slid into the tube until it seats.
 func rocket_slide(_v: int, rng: RandomNumberGenerator, rate: int) -> PackedFloat32Array:
-	var b := buf(0.4, rate)
-	band(b, rate, rng, 0.0, 0.32, 0.7, 650.0, 420.0, 0.5, 0)
-	noise(b, rate, rng, 0.3, 0.6, 40.0, 900.0, 300.0, 20.0)
+	var b := buf(0.45, rate)
+	scrape(b, rate, rng, 0.0, 0.32, 0.6, 650.0, 420.0, 0.6)
+	knock(b, rate, rng, 0.3, 0.6, j(rng, 900.0), 0.35, j(rng, 160.0))
+	room(b, rate, rng)
 	return b
-
 
 # --- Zombies -------------------------------------------------------------------------------
 

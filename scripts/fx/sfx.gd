@@ -376,6 +376,10 @@ func reload(weapon_type: String, seconds: float, weapon := -1) -> void:
 		pitch = 1.0 + float(posmod(hash(WeaponCatalog.WEAPONS[posmod(weapon, WeaponCatalog.count())][0]), 7) - 3) * 0.025
 	for s: Array in RELOADS.get(weapon_type, RELOADS["pistol"]):
 		var at := float(s[1]) * seconds
+		# Hands are never on a grid: each step a touch early or late (later
+		# only a little, the last step still lands before the gun is ready).
+		if at > 0.0:
+			at = maxf(at + randf_range(-0.025, 0.012) * seconds, 0.01)
 		if at <= 0.0:
 			play(StringName(s[0]), 0.0, pitch)
 		else:
