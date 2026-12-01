@@ -154,6 +154,7 @@ Behavior checks (Godot 4.7):
 ```sh
 godot --headless --path . --fixed-fps 60 tests/syringe_machines.tscn
 godot --headless --path . --fixed-fps 60 tests/self_revive.tscn
+godot --headless --path . --fixed-fps 60 tests/city_power.tscn
 ```
 
 ## Weapon Infestor

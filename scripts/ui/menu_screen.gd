@@ -147,7 +147,7 @@ func _refresh_detail() -> void:
 # --- Helpers for screens -----------------------------------------------------------
 
 ## Screen title, the line under it and, at the bottom, what the screen is
-## waiting for ("" = nothing, e.g. "WAITING FOR THE HOST").
+## waiting for ("" = nothing, e.g. "WAITING FOR GUILHERME" in the lobby).
 func set_header(title: String, subtitle: String, status := "") -> void:
 	_title.text = title
 	_subtitle.text = subtitle
