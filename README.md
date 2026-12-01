@@ -19,7 +19,7 @@ A man is heading off on vacation when he has an accident. He falls into a coma. 
    - **Barricades:** lines of junk piled across the streets (concrete blocks, sandbags, barbed wire, wrecked cars, barrels, crates, rubble) close off each area of the city. Walk up to one and press F to clear it (750 to 1500): it collapses and the area behind it opens. A barricade between two areas already opened another way comes down by itself. Zombies only come out of the doorways of open areas, and the Mystery Box only moves to spots in open areas.
    - **The Mystery Box** (950): it spins through the weapons and lands on a random one; press F to take it. A pillar of light shows where it is from afar; when it is off screen, a marker on the screen edge and a small arrow around the player point at it. After a few rolls a bear may come out instead: the points come back and the box moves to another open spot.
    The player carries two guns; taking a third one replaces the gun in the hands. Every gun has a magazine and a limited reserve of ammo. V (pad B) swings the rifle butt (it cuts a reload short): it hits the zombies right in front, knocks them back and staggers them (tanks and PATIENT ZERO only get pushed), and a few strikes kill a walker at any round (the damage grows with the zombie health).
-6. **Power-ups** drop from kills now and then (at most four a round): MAX AMMO, INSTA-KILL (30 s), DOUBLE POINTS (30 s) and NUKE (every zombie on the map dies, +400 points).
+6. **Power-ups** pop out of a zombie and bounce on the ground; they drop from kills now and then (at most four a round): MAX AMMO, INSTA-KILL (30 s), DOUBLE POINTS (30 s) and NUKE (every zombie on the map dies, +400 points).
 7. **Game over** when the player dies: the round reached, the score and the stats of the game (kills, points earned, accuracy, barricades cleared, box rolls, mini-bosses killed, time), the best run of that mode on that map, and NEW BEST RUN when the game beat it.
 
 There is one difficulty, HARD, in solo and multiplayer. It multiplies the round numbers (`scripts/rounds/rounds.gd`), and its table is `scripts/game/difficulty.gd`:
@@ -99,6 +99,8 @@ Health regenerates after a few seconds without damage.
 
 Use **F** (pad X) to collect four generator parts. The whole team shares
 them for the match, including when a player goes down or disconnects.
+The HUD shows the four parts under the objective: faded until found, then
+in color with a gold mark.
 
 | Part | Location |
 |---|---|
@@ -107,8 +109,9 @@ them for the match, including when a player goes down or disconnects.
 | Drive belt | Survivor camp, next to the supply crates |
 | Fuel filter | Gas station, outside the garage |
 
-With all four parts, use the diesel engine in the factory scrapyard to
-repair it, then use the breaker on the right of the engine to turn on the
+With all four parts, hold **F** at the diesel engine in the factory scrapyard
+for a couple of seconds to install them (the wrench clanks and sparks fly off
+the engine), then use the breaker on the right of the engine to turn on the
 streetlights, syringe machines and INFESTOR. Repair and activation are free.
 
 ## Syringe machines
@@ -125,6 +128,13 @@ game (crawling, still shooting, ignored by the zombies). After 8 seconds they
 get back up on half health and shove the zombies around them away. The fall
 uses up the syringe, and after 3 self revives in a game the hospital machine
 goes dark. In multiplayer RECOVERY halves the time to revive a teammate.
+
+Going down: blood pools under the body (and smears behind it while crawling),
+the colors drain from the screen and the player hears their own heart. A ring
+on the ground at their feet tells the time: blood red and draining while they
+bleed out (pale green while a teammate revives them), or filling in the
+syringe's color while RECOVERY gets them back up alone. Syringes lost in the
+fall drop off the HUD.
 
 | Syringe | Machine | Price | Effect |
 |---|---|---:|---|

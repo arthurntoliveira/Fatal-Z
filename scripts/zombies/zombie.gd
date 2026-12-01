@@ -610,6 +610,8 @@ func shove(dir: Vector2, force: float) -> void:
 	if state == State.DEAD or puppet:
 		return
 	_knock += dir * force / sqrt(float(stats.mass))
+	# Feet scraping back on the ground.
+	WeaponFX.dust(global_position + Vector2(0, -2), -dir, 4, 0.45)
 	if state == State.EMERGE or state == State.LEAP:
 		return
 	if kind == "walker" or kind == "leaper" or kind == "spitter":

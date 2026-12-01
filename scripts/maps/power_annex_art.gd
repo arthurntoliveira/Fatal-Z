@@ -38,6 +38,8 @@ var _t := 0.0
 ## Seconds since the engine started (it shakes hard for the first moment).
 var _running := INF
 var _shake := Vector2.ZERO
+## Seconds left of a knock from the wrench while the parts go in (jolt()).
+var _jolt := 0.0
 
 
 func _ready() -> void:
@@ -89,6 +91,11 @@ func _process(delta: float) -> void:
 	match piece:
 		Piece.ENGINE:
 			if not _online:
+				_jolt = maxf(_jolt - delta, 0.0)
+				var was := _shake
+				_shake = Vector2(roundf(randf_range(-1.0, 1.0)), 0.0) if _jolt > 0.0 else Vector2.ZERO
+				if _shake != was:
+					queue_redraw()
 				return
 			_running += delta
 			# Catching: a hard, uneven shudder that settles into the idle beat.
@@ -108,6 +115,11 @@ func _process(delta: float) -> void:
 					lamp.color = base.lightened(0.15 + 0.1 * sin(_t * 4.0))
 				_:
 					lamp.color = base.darkened(0.35 if fposmod(_t, 3.1) < 0.12 else 0.0)
+
+
+## The wrench knocks the engine (installing the parts): a short rattle.
+func jolt() -> void:
+	_jolt = 0.12
 
 
 func _draw() -> void:

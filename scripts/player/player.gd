@@ -140,6 +140,8 @@ var pending_perk := ""
 var injection_remaining := 0.0
 var _perk_base := {}
 var _syringe_fx: SyringeFX
+## Blood, the ring of time and the heartbeat while down.
+var downed_fx: DownedFX
 
 
 func _ready() -> void:
@@ -163,6 +165,10 @@ func _ready() -> void:
 	camera.reset_smoothing()
 	sprite.play(&"idle")
 	_make_shadow()
+	downed_fx = DownedFX.new()
+	downed_fx.name = "DownedFX"
+	add_child(downed_fx)
+	move_child(downed_fx, 1)
 	sprite.frame_changed.connect(_on_sprite_frame_changed)
 	sprite.sprite_frames.set_animation_loop(&"knocked", false)
 	set_multiplayer_authority(peer_id)
@@ -382,6 +388,9 @@ func _update_animation(input: Vector2) -> void:
 			sprite.visible = true
 			if sprite.animation != &"knocked":
 				sprite.play(&"knocked")
+			# Breathing hard on the ground, in time with the heart.
+			var b := downed_fx.beat if is_local else Pulse.heartbeat()
+			sprite.scale *= Vector2(1.0 + 0.035 * b, 1.0 - 0.05 * b)
 
 
 ## Turns the sprite toward x and returns 1 (right) or -1 (left).
@@ -499,8 +508,12 @@ func revive() -> void:
 func _get_up_alone() -> void:
 	revive()
 	_iframes = 3.0
-	SyringeFX.burst(global_position, Perks.get_perk("adrenaline").get("color", Color.WHITE))
+	var tint: Color = Perks.get_perk("adrenaline").get("color", Color.WHITE)
+	SyringeFX.burst(global_position, tint)
+	WeaponFX.shockwave(global_position + Vector2(0, -4), 150.0, tint, tint.lightened(0.6), 0.5)
+	WeaponFX.screen_punch(0.55, Color(tint, 0.18))
 	get_tree().call_group(&"player_camera", &"add_trauma", 0.35)
+	get_tree().call_group(&"player_camera", &"add_zoom_punch", 0.06)
 	for z in get_tree().get_nodes_in_group(&"zombies"):
 		var zombie := z as Node2D
 		if zombie and zombie.global_position.distance_to(global_position) < 150.0 and zombie.has_method(&"shove"):

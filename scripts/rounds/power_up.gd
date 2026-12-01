@@ -1,7 +1,8 @@
 class_name PowerUp
 extends Node2D
 ## A power-up dropped by a zombie (CoD Zombies style): a glowing pixel icon
-## that floats and throbs, picked up by walking over it. It blinks
+## that pops out of the zombie, bounces on the ground, then floats and throbs over its own shadow,
+## picked up by walking over it. It blinks
 ## before it disappears (Rounds.DROP_LIFETIME). The Round Director applies the
 ## effect (activate_power_up()). Multiplayer: every copy shows it; the host
 ## sees who walks over it and tells the others it was taken (take()).
@@ -16,6 +17,9 @@ signal collected(kind: String)
 const COLOR := Color(0.55, 1.0, 0.45)
 const CELL := 3.0
 const PICKUP_RADIUS := 30.0
+## The pop out of the zombie: how long it flies and how high.
+const POP_TIME := 0.55
+const POP_HEIGHT := 34.0
 ## 9x9 art-pixel icons ("#" = light, "+" = shade).
 const ICONS := {
 	"max_ammo": [
@@ -86,13 +90,31 @@ func take() -> void:
 	_taken = true
 	Sfx.play(&"power_up", 0.0, 1.0, 0.0)
 	WeaponFX.sparks(global_position + Vector2(0, -18), Vector2.UP, 14, 220.0, 0.3, COLOR)
+	WeaponFX.shockwave(global_position + Vector2(0, -2), 46.0, COLOR, COLOR.lightened(0.6), 0.35)
+	WeaponFX.flash_light(global_position + Vector2(0, -18), 1.2, 1.2, COLOR, 0.3)
 	queue_free()
+
+
+## Height above its resting place: a hop out of the zombie and one small
+## bounce on landing (0 after that).
+func _pop() -> float:
+	if _t < POP_TIME:
+		return -sin(PI * _t / POP_TIME) * POP_HEIGHT
+	var b := (_t - POP_TIME) / 0.22
+	return -sin(PI * b) * 7.0 if b < 1.0 else 0.0
 
 
 func _draw() -> void:
 	var hb := Pulse.heartbeat()
-	var bob := roundf(sin(_t * 3.0) * 2.0 - hb * 2.0)
+	var pop := _pop()
+	var landed := _t >= POP_TIME + 0.22
+	var bob := roundf(sin(_t * 3.0) * 2.0 - hb * 2.0) if landed else roundf(pop / CELL) * CELL
 	var origin := Vector2(-4.5, -9.0 - 9.0) * CELL + Vector2(0, bob)
+	# Its shadow on the ground, smaller while it is up in the air.
+	var shadow := 1.0 - clampf(-pop / POP_HEIGHT, 0.0, 1.0) * 0.5
+	for x in range(-3, 4):
+		var w := 1 if absi(x) == 3 else 2
+		draw_rect(Rect2(Vector2(x * shadow, -w * 0.5).round() * CELL, Vector2(CELL, CELL * w)), Color(0.0, 0.0, 0.0, 0.35))
 	# Ground glow (dithered ring).
 	for i in 12:
 		var a := TAU * i / 12.0

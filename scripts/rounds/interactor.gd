@@ -58,6 +58,11 @@ func prompt() -> Dictionary:
 	return _prompt
 
 
+## The thing F would use right now (null = nothing).
+func current() -> Node:
+	return _current
+
+
 ## 0..1 while F is being held for a "hold" prompt (-1 when not holding).
 func hold_progress() -> float:
 	var need := float(_prompt.get("hold", 0.0))

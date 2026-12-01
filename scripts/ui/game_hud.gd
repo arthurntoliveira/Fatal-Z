@@ -31,6 +31,7 @@ const BONE_DIM := Color(0.58, 0.55, 0.49)
 const RUST := Color(0.86, 0.47, 0.18)
 const GOLD := Color(1.0, 0.8, 0.4)
 const DAMAGE_LAYER := 5
+const GeneratorPartScript := preload("res://scripts/maps/generator_part.gd")
 ## Seconds (real time) between the death and the results screen.
 const RESULTS_DELAY := 4.2
 ## Arrow around the player pointing to the Mystery Box when it is off screen:
@@ -56,6 +57,9 @@ var _points_label: Label
 var _points_pop: Label
 var _score_label: Label
 var _generator_goal: Label
+## The four generator parts under the objective: dark until found.
+var _parts_row: HBoxContainer
+var _parts_shown := PackedInt32Array()
 var _dash_box: VBoxContainer
 var _dash_label: Label
 var _dash_bar: Control
@@ -79,6 +83,10 @@ var _boss_bar: Control
 var _boss: Zombie
 var _damage_mat: ShaderMaterial
 var _damage_rect: ColorRect
+## Down: the world loses its color and throbs with the heart (downed.gdshader).
+var _downed_mat: ShaderMaterial
+var _downed_rect: ColorRect
+var _downed := 0.0
 var _shade: ColorRect
 var _flash_rect: ColorRect
 var _health_bar: Control
@@ -167,7 +175,8 @@ func _process(delta: float) -> void:
 	if _player and _player.is_standing() and missing > 0.6:
 		amount += Pulse.heartbeat() * 0.25
 	if _player and not _player.is_standing():
-		amount = 0.75
+		amount = 0.6 + 0.3 * (_player.downed_fx.beat if _player.downed_fx else 0.0)
+	_update_downed(delta)
 	_damage_mat.set_shader_parameter(&"intensity", clampf(amount, 0.0, 1.0))
 	_damage_rect.visible = amount > 0.01
 
@@ -232,6 +241,28 @@ func _build() -> void:
 	_dash_box.add_child(_dash_bar)
 	_generator_goal = _label(19, GOLD)
 	box.add_child(_generator_goal)
+	_parts_row = HBoxContainer.new()
+	_parts_row.add_theme_constant_override("separation", 10)
+	_parts_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_child(_parts_row)
+	for i in CityPower.PART_NAMES.size():
+		var icon := TextureRect.new()
+		icon.texture = GeneratorPartScript.sprite(i)
+		icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		icon.custom_minimum_size = Vector2(48, 34)
+		icon.pivot_offset = Vector2(24, 17)
+		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_parts_row.add_child(icon)
+		# A gold mark under the ones found.
+		var mark := ColorRect.new()
+		mark.name = "Found"
+		mark.color = GOLD
+		mark.position = Vector2(10, 34)
+		mark.size = Vector2(28, 2)
+		mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		icon.add_child(mark)
 
 	# Bottom left: acquired syringes, in purchase order, and the application.
 	_perk_box = VBoxContainer.new()
@@ -383,7 +414,33 @@ func _build_damage_layer() -> void:
 	_damage_mat.set_shader_parameter(&"inner", 0.42)
 	_damage_rect.material = _damage_mat
 	_damage_rect.visible = false
+	_downed_rect = ColorRect.new()
+	_downed_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_downed_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_downed_mat = ShaderMaterial.new()
+	_downed_mat.shader = preload("res://assets/shaders/downed.gdshader")
+	_downed_rect.material = _downed_mat
+	_downed_rect.visible = false
+	vignette.add_child(_downed_rect)
 	vignette.add_child(_damage_rect)
+
+
+## The color drains while down (getting up alone it seeps back in as the
+## adrenaline comes) and stays low while dead watching a teammate.
+func _update_downed(delta: float) -> void:
+	var target := 0.0
+	if _player and not _over:
+		if _player.is_down():
+			target = 1.0
+			if _player.self_reviving:
+				target -= 0.6 * (1.0 - clampf(_player.bleed / Perks.SELF_REVIVE_TIME, 0.0, 1.0))
+		elif _player.is_dead() and NetGame.online():
+			target = 0.55
+	_downed = move_toward(_downed, target, delta * (0.9 if target > _downed else 2.2))
+	_downed_rect.visible = _downed > 0.005
+	if _downed_rect.visible:
+		_downed_mat.set_shader_parameter(&"amount", _downed)
+		_downed_mat.set_shader_parameter(&"beat", _player.downed_fx.beat if _player and _player.downed_fx else 0.0)
 
 
 func _label(size: int, color: Color) -> Label:
@@ -522,8 +579,12 @@ func _update_perks() -> void:
 	if key != _perk_key:
 		_perk_key = key
 		for child in _perk_row.get_children():
+			var was := String(child.name).trim_prefix("Syringe_")
 			_perk_row.remove_child(child)
-			child.queue_free()
+			if was not in ids and was in _known_perks:
+				_drop_card(child as Control)
+			else:
+				child.queue_free()
 		for id in ids:
 			_add_perk_icon(id, id == _player.pending_perk)
 		for id in _player.perks:
@@ -538,6 +599,20 @@ func _update_perks() -> void:
 		_inject_label.text = "APPLYING %s  %.1f s" % [data.name, _player.injection_remaining]
 		_inject_label.label_settings.font_color = data.color
 		_inject_bar.queue_redraw()
+
+
+## A syringe lost (going down): its card turns red and falls off the HUD.
+func _drop_card(card: Control) -> void:
+	var at := _perk_row.global_position + card.position
+	_perk_box.get_parent().add_child(card)
+	card.global_position = at
+	card.pivot_offset = card.size / 2.0
+	card.modulate = Color(1.0, 0.35, 0.3)
+	var t := card.create_tween().set_parallel(true)
+	t.tween_property(card, "position:y", card.position.y + 90.0, 0.8).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	t.tween_property(card, "rotation", randf_range(-0.9, 0.9), 0.8)
+	t.tween_property(card, "modulate:a", 0.0, 0.8).set_ease(Tween.EASE_IN)
+	t.chain().tween_callback(card.queue_free)
 
 
 func _add_perk_icon(id: String, pending: bool) -> void:
@@ -623,6 +698,9 @@ func _draw_edge() -> void:
 	var inner := view.grow(-26.0)
 	var xf := get_viewport().get_canvas_transform()
 	var center := inner.get_center()
+	for p in (_hub.all_players() if _hub else [_player]):
+		if is_instance_valid(p) and (p as Player).is_down():
+			_draw_down_ring(p, xf)
 	for z in get_tree().get_nodes_in_group(&"zombies"):
 		var zn := z as Zombie
 		if zn.state == Zombie.State.EMERGE:
@@ -672,6 +750,36 @@ func _draw_edge() -> void:
 						_edge.draw_rect(Rect2(p + Vector2(x * 2 - 5, y * 2 - 7), Vector2(2, 2)), col)
 
 
+## The ring of time at the feet of a player who is down (DownedFX.ring()),
+## drawn here so it keeps its color over the drained screen. The cells behind
+## the legs are left out, so it lies on the ground around them.
+func _draw_down_ring(p: Player, xf: Transform2D) -> void:
+	var r: Array = p.downed_fx.ring()
+	var k: float = r[0]
+	var color: Color = r[1]
+	var dim: float = r[2]
+	var cell := roundf(DownedFX.ART * xf.get_scale().x)
+	var origin: Vector2 = (xf * (p.global_position + Vector2(0, -2))).round()
+	var lit := roundi(k * DownedFX.RING_CELLS)
+	var pulse := 0.85 + 0.15 * p.downed_fx.beat
+	var cells: Array[Vector2] = []
+	var shown: Array[bool] = []
+	for i in DownedFX.RING_CELLS:
+		var a := -PI / 2.0 + TAU * i / DownedFX.RING_CELLS
+		var q := (Vector2(cos(a), sin(a)) * DownedFX.RING_RADIUS).round()
+		cells.append(origin + q * cell - Vector2.ONE * cell / 2.0)
+		shown.append(not (q.y < 0.0 and absf(q.x) < 5.0))
+	for i in cells.size():
+		if shown[i]:
+			_edge.draw_rect(Rect2(cells[i] - Vector2.ONE * cell * 0.5, Vector2.ONE * cell * 2.0), Color(INK, 0.5 * pulse))
+	for i in cells.size():
+		if shown[i]:
+			_edge.draw_rect(Rect2(cells[i], Vector2.ONE * cell), Color(color, (0.95 if i < lit else dim) * pulse))
+	# The head of the ring, where it is filling or draining.
+	if lit > 0 and lit < cells.size() and shown[lit - 1]:
+		_edge.draw_rect(Rect2(cells[lit - 1], Vector2.ONE * cell), color.lightened(0.6))
+
+
 ## A pixel cross (a teammate is down here).
 func _cross(p: Vector2, col: Color) -> void:
 	p = p.round()
@@ -716,6 +824,26 @@ func _draw_boss_bar() -> void:
 func _update_generator_goal() -> void:
 	_generator_goal.text = _hub.power.objective()
 	_generator_goal.visible = not _generator_goal.text.is_empty()
+	var grid := _hub.power
+	_parts_row.visible = grid.stage == CityPower.Stage.BROKEN
+	for i in _parts_row.get_child_count():
+		var icon := _parts_row.get_child(i) as TextureRect
+		var found := i in grid.collected
+		icon.get_node(^"Found").visible = found
+		if not found:
+			# Not found yet: a faded shape of it, like a gap on a tool board.
+			icon.modulate = Color(0.22, 0.22, 0.22, 0.4)
+			continue
+		icon.modulate = Color.WHITE
+		if i in _parts_shown:
+			continue
+		# Just found: it drops into its place with a flash.
+		icon.scale = Vector2.ONE * 1.6
+		icon.modulate = Color(2.2, 2.0, 1.6)
+		var t := icon.create_tween().set_parallel(true)
+		t.tween_property(icon, "scale", Vector2.ONE, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		t.tween_property(icon, "modulate", Color.WHITE, 0.5)
+	_parts_shown = grid.collected.duplicate()
 
 
 func _update_prompt() -> void:

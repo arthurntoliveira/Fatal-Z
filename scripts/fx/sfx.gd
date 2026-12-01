@@ -242,6 +242,21 @@ func _build() -> void:
 		var i := mini(int(t / 0.06), 4)
 		var lt := t - i * 0.06
 		return (_square(notes[i] * t) * 0.15 + sin(TAU * notes[i] * t) * 0.3) * exp(-lt * (3.0 if i == 4 else 12.0)))
+	# Down: the heart in your ears (one beat; played twice for the lub-dub).
+	_streams[&"heartbeat"] = _render(0.26, func(t: float, s: Dictionary) -> float:
+		var thump := sin(TAU * _sweep(t, 78.0, 38.0, 14.0)) * exp(-t * 16.0) * smoothstep(0.0, 0.012, t)
+		return _shape(thump + _lowpass(s, _noise(s), 0.03) * exp(-t * 30.0) * 0.6, 1.8))
+	# Back on your feet: a sharp breath in, and the body hitting the ground running.
+	_streams[&"get_up"] = _render(0.55, func(t: float, s: Dictionary) -> float:
+		var k := minf(t / 0.38, 1.0)
+		var breath := _lowpass(s, _noise(s), 0.06 + 0.3 * k) * sin(PI * k) * 0.9
+		var lt := maxf(t - 0.36, 0.0)
+		var step := sin(TAU * _sweep(lt, 120.0, 55.0, 20.0)) * exp(-lt * 20.0) * (1.0 if t > 0.36 else 0.0)
+		return _shape(breath + step, 1.4))
+	# Wrench on the generator: a dull metal clank.
+	_streams[&"wrench"] = _render(0.2, func(t: float, s: Dictionary) -> float:
+		var clank := (sin(TAU * 820.0 * t) * 0.5 + sin(TAU * 1310.0 * t) * 0.35 + sin(TAU * 2470.0 * t) * 0.15) * exp(-t * 26.0)
+		return _shape(clank + _lowpass(s, _noise(s), 0.5) * exp(-t * 90.0) * 0.7, 1.3))
 
 
 ## The menus' wind: a seamless loop of gusts over a low hum (built the first
