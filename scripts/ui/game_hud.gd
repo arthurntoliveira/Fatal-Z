@@ -2,11 +2,13 @@ extends CanvasLayer
 ## Game HUD of the Zombies mode.
 ##
 ## - Top left: the round (chalk tally marks for rounds 1 to 5, then the
-##   number, in blood red; it blinks between rounds), the area the player is
-##   in (or the map) and zombies left, the health bar with a beating pixel heart (Pulse), the
-##   points (the money: "+N" when earned, "-N" when spent) and the
-##   score.
-## - Below the score: the slide recharge (seconds and a bar), only while it recharges.
+##   number, in blood red; it blinks between rounds), the name of the area
+##   for a moment when the player walks into it, the health bar with a
+##   beating pixel heart (Pulse), the points (the money: "+N" when earned,
+##   "-N" when spent) and, until the power is on, the generator parts.
+##   Kept clean on purpose: no score, no slide timer, no zombie count (the
+##   score is on the results screen and in the pause menu).
+## - Bottom left: the syringes held (the one being applied fills in).
 ## - Bottom center: what F does right now (buy a wall weapon, roll the box,
 ##   take a gun) with its price (gold when affordable, red when not), and the
 ##   timed power-ups running (INSTA-KILL, DOUBLE POINTS) with their seconds.
@@ -55,20 +57,15 @@ var _round_number: Label
 var _info: Label
 var _points_label: Label
 var _points_pop: Label
-var _score_label: Label
 var _generator_goal: Label
 ## The four generator parts under the objective: dark until found.
 var _parts_row: HBoxContainer
 var _parts_shown := PackedInt32Array()
-var _dash_box: VBoxContainer
-var _dash_label: Label
-var _dash_bar: Control
-## Seconds since the slide came back (SLIDE READY shows for a moment).
-var _dash_ready_t := INF
+## The area the player is in: its name shows for a moment on the way in.
+var _area_name := ""
+var _area_t := 0.0
 var _perk_box: VBoxContainer
 var _perk_row: HBoxContainer
-var _inject_label: Label
-var _inject_bar: Control
 var _perk_key := ""
 var _known_perks: Array[String] = []
 var _callout: Label
@@ -153,7 +150,6 @@ func _process(delta: float) -> void:
 	_round_box.queue_redraw()
 	_update_round_label()
 	_update_info()
-	_update_dash()
 	_update_perks()
 	_update_prompt()
 	_update_power_ups()
@@ -224,21 +220,6 @@ func _build() -> void:
 	_points_pop.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_points_pop.modulate.a = 0.0
 	row.add_child(_points_pop)
-	_score_label = _label(20, BONE_DIM)
-	box.add_child(_score_label)
-	_dash_box = VBoxContainer.new()
-	_dash_box.add_theme_constant_override("separation", 2)
-	_dash_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_dash_box.visible = false
-	box.add_child(_dash_box)
-	_dash_label = _label(19, GOLD)
-	_dash_box.add_child(_dash_label)
-	_dash_bar = Control.new()
-	_dash_bar.custom_minimum_size = Vector2(bar_width * 0.6, 6)
-	_dash_bar.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	_dash_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_dash_bar.draw.connect(_draw_dash)
-	_dash_box.add_child(_dash_bar)
 	_generator_goal = _label(19, GOLD)
 	box.add_child(_generator_goal)
 	_parts_row = HBoxContainer.new()
@@ -274,14 +255,6 @@ func _build() -> void:
 	_perk_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_perk_box.visible = false
 	root.add_child(_perk_box)
-	_inject_label = _label(22, BONE)
-	_perk_box.add_child(_inject_label)
-	_inject_bar = Control.new()
-	_inject_bar.custom_minimum_size = Vector2(250, 6)
-	_inject_bar.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	_inject_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_inject_bar.draw.connect(_draw_injection)
-	_perk_box.add_child(_inject_bar)
 	_perk_row = HBoxContainer.new()
 	_perk_row.add_theme_constant_override("separation", 8)
 	_perk_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -499,19 +472,20 @@ func _update_round_label() -> void:
 		_round_number.label_settings.font_color = _round_color()
 
 
+## The name of the area shows when the player walks into it, then fades.
 func _update_info() -> void:
-	var parts := [Game.map.title]
+	var area_name := String(Game.map.title)
 	var areas := get_tree().get_first_node_in_group(&"map_areas") as MapAreas
 	if areas and _player:
 		var here := areas.area_at(_player.global_position)
 		if not here.is_empty():
-			parts[0] = String(here.get("name", parts[0]))
-	if _director and _director.phase == RoundDirector.Phase.ROUND:
-		parts.append("ZOMBIES LEFT %d" % _director.remaining())
-	elif _director and _director.phase == RoundDirector.Phase.BREAK:
-		parts.append("NEXT ROUND")
-	_info.text = "   ·   ".join(parts)
-	_score_label.text = "SCORE  %s" % _thousands(int(Game.stats.get("score", 0)))
+			area_name = String(here.get("name", area_name))
+	if area_name != _area_name:
+		_area_name = area_name
+		_area_t = 0.0
+		_info.text = area_name
+	_area_t += get_process_delta_time()
+	_info.modulate.a = clampf(1.0 - (_area_t - 3.0) / 0.8, 0.0, 1.0)
 
 
 func _on_round_started(n: int) -> void:
@@ -526,43 +500,6 @@ func _on_round_started(n: int) -> void:
 func _on_round_ended(n: int) -> void:
 	_between = true
 	_show_notice("ROUND %d SURVIVED" % n, BONE)
-
-
-# --- Dash -------------------------------------------------------------------------
-
-## Only while the slide recharges (and a moment after, to say it is back).
-func _update_dash() -> void:
-	var shown := is_instance_valid(_player) and _player.armed and not _over and _player.is_standing()
-	if not shown:
-		_dash_box.visible = false
-		return
-	var delta := get_process_delta_time()
-	if _player.slide_cooldown_remaining > 0.0:
-		_dash_ready_t = 0.0
-		# Round up so the HUD never says 0.0 seconds before the slide is ready.
-		var seconds := ceilf(_player.slide_cooldown_remaining * 10.0) / 10.0
-		_dash_label.text = "SLIDE  %.1f s" % seconds
-		_dash_label.label_settings.font_color = RUST
-		_dash_box.visible = true
-	else:
-		_dash_ready_t += delta
-		_dash_label.text = "SLIDE READY"
-		_dash_label.label_settings.font_color = GOLD
-		_dash_box.visible = _dash_ready_t < 0.8
-	_dash_bar.queue_redraw()
-
-
-func _draw_dash() -> void:
-	if not is_instance_valid(_player):
-		return
-	var progress := 1.0 - clampf(_player.slide_cooldown_remaining / maxf(_player.slide_cooldown, 0.001), 0.0, 1.0)
-	if not _player.is_standing():
-		progress = 0.0
-	_dash_bar.draw_rect(Rect2(Vector2.ZERO, _dash_bar.size), INK)
-	var inner := Rect2(Vector2(1, 1), _dash_bar.size - Vector2(2, 2))
-	_dash_bar.draw_rect(inner, Color(BONE_DIM, 0.3))
-	inner.size.x *= progress
-	_dash_bar.draw_rect(inner, _dash_label.label_settings.font_color)
 
 
 # --- Syringe inventory ---------------------------------------------------------------
@@ -592,13 +529,11 @@ func _update_perks() -> void:
 				var data := Perks.get_perk(id)
 				_show_notice("%s ACTIVE" % data.name, data.color)
 		_known_perks.assign(_player.perks)
-	_inject_label.visible = _player.is_injecting()
-	_inject_bar.visible = _player.is_injecting()
+	# The syringe being applied fills in as the dose goes in.
 	if _player.is_injecting():
-		var data := Perks.get_perk(_player.pending_perk)
-		_inject_label.text = "APPLYING %s  %.1f s" % [data.name, _player.injection_remaining]
-		_inject_label.label_settings.font_color = data.color
-		_inject_bar.queue_redraw()
+		var card := _perk_row.get_node_or_null(NodePath("Syringe_" + _player.pending_perk)) as Control
+		if card:
+			card.modulate.a = 0.3 + 0.6 * (1.0 - _player.injection_remaining / Perks.INJECTION_TIME)
 
 
 ## A syringe lost (going down): its card turns red and falls off the HUD.
@@ -641,15 +576,6 @@ func _add_perk_icon(id: String, pending: bool) -> void:
 		icon.pivot_offset = Vector2(22, 22)
 		icon.scale = Vector2.ONE * 1.2
 		create_tween().tween_property(icon, "scale", Vector2.ONE, 0.2)
-
-
-func _draw_injection() -> void:
-	if not is_instance_valid(_player) or not _player.is_injecting():
-		return
-	_inject_bar.draw_rect(Rect2(Vector2.ZERO, _inject_bar.size), INK)
-	var progress := 1.0 - _player.injection_remaining / Perks.INJECTION_TIME
-	_inject_bar.draw_rect(Rect2(Vector2.ZERO, Vector2(_inject_bar.size.x * progress, _inject_bar.size.y)),
-		Perks.get_perk(_player.pending_perk).color)
 
 
 # --- Health -----------------------------------------------------------------------
@@ -902,9 +828,8 @@ func _on_player_state(_old: int, new: int, p: Player) -> void:
 		return
 	var who: String = Net.player_name(p.peer_id)
 	if new == Player.State.DOWNED:
-		if p == _player:
-			_show_notice("YOU ARE DOWN", BLOOD)
-		else:
+		# Down yourself: the screen and the banner say it already.
+		if p != _player:
 			_show_notice("%s IS DOWN" % who, BLOOD)
 	elif new == Player.State.DEAD and p != _player and NetGame.online():
 		_show_notice("%s BLED OUT" % who, BLOOD)
@@ -1078,7 +1003,8 @@ func _build_pause() -> void:
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(title)
 	var where := _label(20, BONE_DIM)
-	where.text = "%s   ·   ROUND %d" % [Game.map.title, maxi(_round, 1)]
+	where.text = "%s   ·   ROUND %d   ·   SCORE %s" % [Game.map.title, maxi(_round, 1),
+		_thousands(int(Game.stats.get("score", 0)))]
 	if NetGame.online():
 		where.text += "\nTHE GAME GOES ON"
 	where.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER

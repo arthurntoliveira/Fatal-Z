@@ -6,6 +6,9 @@ extends Node
 ## - The host runs the game (zombies, rounds, points, the Mystery Box...) and
 ##   the others follow it; every player moves and shoots their own character
 ##   (see NetGame). Up to MAX_PLAYERS players.
+## - The lobby starts the game when every player in it is READY (after a
+##   START_DELAY countdown, run by the host). After a game each player picks
+##   PLAY AGAIN (back to the lobby, ready: play_again()) or the main menu.
 ## - Transport: ENet on PORT (UDP). The host may need to allow Godot through
 ##   the Windows firewall the first time.
 ## - Finding games: the host shouts "here is a game" (a UDP broadcast) every
@@ -36,16 +39,18 @@ const PORT := 24680
 const DISCOVERY_PORT := 24681
 const MAX_PLAYERS := 4
 ## Bumped when the network messages change: other versions cannot join.
-const PROTOCOL := 5
+const PROTOCOL := 6
 const GAME_ID := "fatal-z"
 const BROADCAST_EVERY := 1.0
 ## A game not heard of for this long leaves the list.
 const GAME_TIMEOUT := 3.5
+## Seconds from everyone being ready to the game starting.
+const START_DELAY := 3.0
 ## A connection silent for this long is lost (ms).
 const TIMEOUT_MIN_MS := 4000
 const TIMEOUT_MAX_MS := 8000
 
-## peer id -> {"name": String}
+## peer id -> {"name": String, "ready": bool}
 var players := {}
 ## Games found on the network: "ip" -> {"ip", "name", "map", "players", "max",
 ## "playing", "seen"}
@@ -56,6 +61,8 @@ var map_id := ""
 var playing := false
 ## Why the last session ended (shown by the menus), then cleared.
 var last_error := ""
+## Seconds until the game starts (everyone is ready), -1 when not counting.
+var start_in := -1.0
 
 var _session := false
 var _hosting := false
@@ -88,6 +95,9 @@ func _process(delta: float) -> void:
 		if _beacon_t <= 0.0:
 			_beacon_t = BROADCAST_EVERY
 			_broadcast()
+		_update_countdown(delta)
+	elif _session and start_in > 0.0:
+		start_in = maxf(start_in - delta, 0.0)
 	if _listener:
 		_listen()
 
@@ -145,7 +155,7 @@ func host() -> String:
 	_session = true
 	_hosting = true
 	playing = false
-	players = {1: {"name": local_name()}}
+	players = {1: {"name": local_name(), "ready": false}}
 	if map_id == "":
 		map_id = Game.map.id if Game.map else MapCatalog.all()[0].id
 	_open_beacon()
@@ -180,6 +190,7 @@ func leave() -> void:
 	_hosting = false
 	_session = false
 	playing = false
+	start_in = -1.0
 	players = {}
 	if multiplayer.multiplayer_peer and not (multiplayer.multiplayer_peer is OfflineMultiplayerPeer):
 		multiplayer.multiplayer_peer.close()
@@ -195,17 +206,85 @@ func set_settings(new_map: String) -> void:
 	settings_changed.emit()
 
 
-## Host: everyone goes into the game.
+## Host: everyone goes into the game (no one is ready any more after it).
 func start_game() -> void:
 	if not (is_host() and _session):
 		return
+	start_in = -1.0
+	for id in players:
+		players[id]["ready"] = false
 	_start.rpc(map_id, players)
 
 
-## Host: the game is over, everyone may go back to the lobby.
-func back_to_lobby() -> void:
-	if is_host() and _session:
-		_to_lobby.rpc()
+## Whether a player in the session is ready to start.
+func is_ready(id: int) -> bool:
+	return bool(players.get(id, {}).get("ready", false))
+
+
+## Everyone in the session is ready.
+func all_ready() -> bool:
+	if players.is_empty():
+		return false
+	for id in players:
+		if not is_ready(int(id)):
+			return false
+	return true
+
+
+## This player is (or is not) ready to start. The host keeps the list.
+func set_ready(on: bool) -> void:
+	if not _session:
+		return
+	if multiplayer.is_server():
+		_apply_ready(1, on)
+	else:
+		_ask_ready.rpc_id(1, on)
+
+
+## After a game: back to the lobby, already ready, to wait for the others.
+func play_again() -> void:
+	if not _session:
+		return
+	playing = false
+	Game.go(Game.LOBBY_SCENE)
+	set_ready(true)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _ask_ready(on: bool) -> void:
+	if multiplayer.is_server():
+		_apply_ready(multiplayer.get_remote_sender_id(), on)
+
+
+func _apply_ready(id: int, on: bool) -> void:
+	if not players.has(id):
+		return
+	players[id]["ready"] = on
+	_roster.rpc(players)
+	players_changed.emit()
+
+
+## Host, in the lobby: counts down once everyone is ready (and stops if
+## someone is not any more, or someone joins), then starts.
+func _update_countdown(delta: float) -> void:
+	if not all_ready():
+		if start_in >= 0.0:
+			start_in = -1.0
+			_countdown.rpc(-1.0)
+		return
+	if start_in < 0.0:
+		start_in = START_DELAY
+		_countdown.rpc(start_in)
+		players_changed.emit()
+	start_in -= delta
+	if start_in <= 0.0:
+		start_game()
+
+
+@rpc("authority", "call_remote", "reliable")
+func _countdown(seconds: float) -> void:
+	start_in = seconds
+	players_changed.emit()
 
 
 func arg(key: String, default := "") -> String:
@@ -223,13 +302,9 @@ func _start(new_map: String, roster: Dictionary) -> void:
 	map_id = new_map
 	players = roster
 	playing = true
+	start_in = -1.0
 	Game.start_game(MapCatalog.get_map(map_id))
 
-
-@rpc("authority", "call_local", "reliable")
-func _to_lobby() -> void:
-	playing = false
-	Game.go(Game.LOBBY_SCENE)
 
 
 # --- Joining handshake --------------------------------------------------------------
@@ -261,7 +336,7 @@ func _register(player: String, protocol: int) -> void:
 			if multiplayer.multiplayer_peer is ENetMultiplayerPeer:
 				(multiplayer.multiplayer_peer as ENetMultiplayerPeer).disconnect_peer(id))
 		return
-	players[id] = {"name": _unique_name(player.strip_edges().left(16).to_upper())}
+	players[id] = {"name": _unique_name(player.strip_edges().left(16).to_upper()), "ready": false}
 	var enet := multiplayer.multiplayer_peer as ENetMultiplayerPeer
 	if enet and enet.get_peer(id):
 		enet.get_peer(id).set_timeout(0, TIMEOUT_MIN_MS, TIMEOUT_MAX_MS)

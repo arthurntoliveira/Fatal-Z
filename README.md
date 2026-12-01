@@ -20,7 +20,7 @@ A man is heading off on vacation when he has an accident. He falls into a coma. 
    - **The Mystery Box** (950): it spins through the weapons and lands on a random one; press F to take it. A pillar of light shows where it is from afar; when it is off screen, a marker on the screen edge and a small arrow around the player point at it. After a few rolls a bear may come out instead: the points come back and the box moves to another open spot.
    The player carries two guns; taking a third one replaces the gun in the hands. Every gun has a magazine and a limited reserve of ammo. V (pad B) swings the rifle butt (it cuts a reload short): it hits the zombies right in front, knocks them back and staggers them (tanks and PATIENT ZERO only get pushed), and a few strikes kill a walker at any round (the damage grows with the zombie health).
 6. **Power-ups** pop out of a zombie and bounce on the ground; they drop from kills now and then (at most four a round): MAX AMMO, INSTA-KILL (30 s), DOUBLE POINTS (30 s) and NUKE (every zombie on the map dies, +400 points).
-7. **Game over** when the player dies: the round reached, the score and the stats of the game (kills, points earned, accuracy, barricades cleared, box rolls, mini-bosses killed, time), the best run of that mode on that map, and NEW BEST RUN when the game beat it.
+7. **Game over** when the player dies: the round reached, the score and the stats of the game (kills, points earned, accuracy, barricades cleared, box rolls, mini-bosses killed, time), the best run of that mode on that map, and NEW BEST RUN when the game beat it. Two choices: PLAY AGAIN (the same map again) or MAIN MENU.
 
 There is one difficulty, HARD, in solo and multiplayer. It multiplies the round numbers (`scripts/rounds/rounds.gd`), and its table is `scripts/game/difficulty.gd`:
 
@@ -49,11 +49,11 @@ There is one map, **THE CITY**: the whole city, split into eight areas by barric
 
 Up to 4 players on the same network: a LAN, or a virtual LAN like Radmin VPN to play over the internet (everyone joins the same Radmin network first).
 
-- **MULTIPLAYER > HOST A GAME** opens a lobby on this computer. The host picks the map and starts the game. The lobby shows the host's addresses (the Radmin one is 26.x.x.x).
+- **MULTIPLAYER > HOST A GAME** opens a lobby on this computer. The host picks the map; everyone marks themselves READY, and the game starts after a 3-second countdown once all of them are. The lobby shows the host's addresses (the Radmin one is 26.x.x.x).
 - **Joining:** open games show up in the MULTIPLAYER list by themselves (the host broadcasts on the network every second). If one does not, **JOIN BY IP** connects to the host's address.
 - The game is the same as solo, for the whole team: zombies go after the nearest player on their feet, and there are more of them the more players there are. **Points are each player's own** (kills and hits pay the player who shot; the Nuke pays everyone). Power-ups count for everyone (Max Ammo fills every player's guns). Only the player who rolled the Mystery Box can take its gun.
 - **Down, not out:** a player who loses all health goes down: they crawl and can still shoot. A teammate holds F next to them for 3 seconds to revive them (half health). After 30 seconds they bleed out and watch a teammate until the next round, when they come back with the starting pistol. The game is over when nobody is left standing.
-- Escape opens a menu but does not stop the game (resume or leave). If the host leaves, the game ends for everyone. Games cannot be joined once started. Multiplayer games have their own best runs, apart from solo: the round the team reached and the player's own score.
+- Escape opens a menu but does not stop the game (resume or leave). If the host leaves, the game ends for everyone. Games cannot be joined once started. After a game, PLAY AGAIN takes a player back to the lobby already READY (the next game starts when everyone is back and ready); MAIN MENU leaves the session (the host leaving ends it for everyone). Multiplayer games have their own best runs, apart from solo: the round the team reached and the player's own score.
 - Network: ENet on UDP port 24680 (games are found on UDP 24681). The first time, Windows may ask to let Godot through the firewall: allow it on private networks.
 
 How it works: the host runs the game (the Round Director, the zombies, points, the Mystery Box, barricades, power-ups) and the other copies follow it. Each player runs their own character and gun: movement, aim and shots are local, so there is no input lag, and the hits are sent to the host. See `scripts/net/net.gd` (session, lobby, finding games) and `scripts/net/net_game.gd` (what is sent during a game).
@@ -70,7 +70,7 @@ Open the project in Godot and press F5. The game starts at the name screen on th
 |---|---|
 | Move | WASD / arrows / left stick |
 | Aim | Mouse (hold right button to zoom in) |
-| Slide (5-second cooldown, shown below the score while it recharges) | Space / pad A |
+| Slide (5-second cooldown) | Space / pad A |
 | Shoot | Left mouse button |
 | Rifle butt (melee) | V / pad B |
 | Reload | R |
@@ -182,6 +182,13 @@ godot --headless --path . --max-fps 120 tests/weapon_upgrade_network.tscn -- --u
 godot --headless --path . --max-fps 120 tests/weapon_upgrade_network.tscn -- --upgrade-client
 ```
 
+The lobby READY flow (countdown, PLAY AGAIN back to the lobby) runs the same way, on the game's port 24680 (start the host first):
+
+```sh
+godot --headless --path . tests/lobby_ready.tscn -- --ready-host
+godot --headless --path . tests/lobby_ready.tscn -- --ready-client
+```
+
 ## Project structure
 
 ```
@@ -211,14 +218,16 @@ scripts/
   player/          movement, slide, camera and aim line
   zombies/         zombie types (and the boss), behavior, spit and doors
   weapons/         weapon catalog, weapon handling and weapon effects
-  ui/              crosshair, HUDs and the menu screens (MenuScreen base, the city behind them, the paper notes)
+  ui/              crosshair, HUDs and the menu screens (MenuScreen base, the city behind them, the clipboard)
 ```
 
 ### Visual style
 
 Everything follows the pixel art: one art pixel is about 2 world px (3 screen px at the default zoom). Effects use flat tones, hard edges and ordered dithering instead of smooth gradients (`scripts/fx/pixel_art.gd`, and the fog, vignette and pulse shaders). Text uses the Jersey 10 pixel font (project default font) at multiples of 10 px so it stays crisp.
 
-The menus play over the game's own city at night, filmed like a security camera that cuts between the areas of the map (`MenuBackdrop`), with zombies shambling about, ash, wind and moans far away. The selected row sits on a stroke of red paint, the details of a row are on a scrap of paper taped up on the right (`PaperNote`), and no screen shows key hints: the keys are listed, drawn as keys, under CONTROLS in the main menu and in the pause menu (`ControlsSheet`). The interface sounds are things in the city too (a chalk tick, a heavy latch, a dull knock, a typewriter key), synthesized like everything else.
+The menus play over the game's own city at night, filmed like a security camera that cuts between the areas of the map (`MenuBackdrop`), with zombies shambling about, ash, wind and moans far away. The selected row sits on a stroke of red paint, the details of a row are on a patient chart on a hospital clipboard on the right (`PaperNote`: steel clip, ruled sheet with a red margin, a dog-eared corner and a bloody thumbprint), and no screen shows key hints: the keys are listed, drawn as keys, under CONTROLS in the main menu and in the pause menu (`ControlsSheet`). The interface sounds are things in the city too (a chalk tick, a heavy latch, a dull knock, a typewriter key), synthesized like everything else.
+
+The game HUD stays clean: the round, the area name for a moment when the player walks into it, health, points, the syringes held and, until the power is on, the generator parts; the weapon and its ammo at the bottom right. The score is on the results screen and in the pause menu.
 
 Feedback while playing: zombies flash on every hit, damage numbers rise from them (hits in quick succession add up; killing hits are gold), a pixel heart beside the health bar beats (a fixed, purely visual heartbeat: `Pulse`), and markers on the screen edge point at nearby zombies off screen and at the Mystery Box. Every sound (guns, hits, kills, reloads, slides, explosions, the boss, the rounds, the Mystery Box, barricades, power-ups, the menus) is synthesized at startup by the `Sfx` autoload (`scripts/fx/sfx.gd`), so the game uses no audio files.
 

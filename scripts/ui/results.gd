@@ -5,12 +5,12 @@ extends MenuScreen
 ## multiplayer) on that map, and NEW BEST RUN when this game beat it. The run
 ## was already saved by Game.finish_game().
 ##
-## Multiplayer: the host takes everyone back to the lobby (or leaves); the
-## others wait for the host or leave.
+## Two choices: PLAY AGAIN or the MAIN MENU. Solo, PLAY AGAIN starts the same
+## map again. Multiplayer, it goes back to the lobby already READY, where the
+## next game starts once everyone is ready (Net.play_again()); the main menu
+## leaves the session (the host leaving closes it for everyone).
 
-const ITEMS := ["PLAY AGAIN", "SOLO", "MENU"]
-const ITEMS_HOST := ["BACK TO THE LOBBY", "LEAVE"]
-const ITEMS_GUEST := ["LEAVE"]
+const ITEMS := ["PLAY AGAIN", "MAIN MENU"]
 
 ## Most chalk marks drawn under the round (more than that: the number only).
 const TALLY_MAX := 40
@@ -25,8 +25,7 @@ func _setup() -> void:
 	if r.is_empty():
 		Game.go.call_deferred(Game.MENU_SCENE)
 		return
-	set_header("GAME OVER", "%s%s" % [r.map, "   ·   MULTIPLAYER" if Net.in_session() else ""],
-		"" if not Net.in_session() or Net.is_host() else "WAITING FOR THE HOST")
+	set_header("GAME OVER", "%s%s" % [r.map, "   ·   MULTIPLAYER" if Net.in_session() else ""])
 	var rounds := int(r.round)
 	var caption := label(30, BONE_DIM)
 	caption.text = "YOU SURVIVED"
@@ -121,45 +120,42 @@ func _stamp(text: String) -> Control:
 	return box
 
 
-func _items() -> Array:
-	if Net.in_session():
-		return ITEMS_HOST if Net.is_host() else ITEMS_GUEST
-	return ITEMS
-
-
 func _row_count() -> int:
-	return _items().size()
+	return ITEMS.size()
 
 
 func _row_label(i: int) -> String:
-	return _items()[i]
+	return ITEMS[i]
 
 
 func _on_accept(i: int) -> void:
 	if _leaving:
 		return
-	match _items()[i]:
-		"BACK TO THE LOBBY":
-			_leaving = true
-			Net.back_to_lobby()
-		"LEAVE":
-			Net.leave()
-			leave_to(Game.MULTI_SCENE)
+	match ITEMS[i]:
 		"PLAY AGAIN":
+			if Net.in_session():
+				leave_to_lobby()
+				return
 			_leaving = true
 			fade(0.0, 1.0, 0.4)
 			get_tree().create_timer(0.45).timeout.connect(Game.retry)
-		"SOLO":
-			leave_to(Game.SOLO_SCENE)
-		"MENU":
-			leave_to(Game.MENU_SCENE)
+		"MAIN MENU":
+			_on_back()
+
+
+## Multiplayer: back to the lobby, ready for the next game.
+func leave_to_lobby() -> void:
+	_leaving = true
+	create_tween().tween_property(self, "modulate:a", 0.0, 0.25)
+	get_tree().create_timer(0.28).timeout.connect(func() -> void:
+		if is_inside_tree():
+			Net.play_again())
 
 
 func _on_back() -> void:
-	if Net.in_session():
-		Net.leave()
-		leave_to(Game.MULTI_SCENE)
+	if _leaving:
 		return
+	Net.leave()
 	leave_to(Game.MENU_SCENE)
 
 

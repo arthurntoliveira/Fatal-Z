@@ -9,7 +9,8 @@ extends Control
 ## - Rows on the left: the selected one sits on a stroke of red paint that
 ##   slides and wipes to it; a value that changes shows arrows (click them,
 ##   or A / D).
-## - A scrap of paper taped on the right (PaperNote): the detail of the row.
+## - A patient chart on a clipboard on the right (PaperNote): the detail of
+##   the row.
 ## - No key hints on the screens (the CONTROLS screen lists the keys); the
 ##   bottom line only says what the screen is waiting for, if anything.
 ## - Controls: W/S or arrows choose a row, A/D or arrows change its value,
@@ -251,6 +252,7 @@ func _refresh() -> void:
 			a.mouse_filter = Control.MOUSE_FILTER_STOP if arrows_on else Control.MOUSE_FILTER_IGNORE
 	detail_icon.visible = false
 	_refresh_detail()
+	_panel.queue_redraw()
 
 
 func _change(i: int, step: int) -> void:
@@ -461,8 +463,9 @@ func _build_layout() -> void:
 	box.add_child(detail_title)
 	detail_text = pen_label(20, PEN)
 	detail_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	detail_text.custom_minimum_size = Vector2(368, 0)
+	detail_text.custom_minimum_size = Vector2(356, 0)
 	box.add_child(detail_text)
+	_panel.attach(detail_title, detail_text, detail_icon)
 	_notice = label(30, BONE)
 	_notice.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_notice.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)

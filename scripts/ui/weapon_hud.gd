@@ -13,7 +13,6 @@ const AlienUpgrade := preload("res://scripts/weapons/alien_upgrade.gd")
 var _icon: TextureRect
 var _name: Label
 var _ammo: Label
-var _index: Label
 var _box: VBoxContainer
 var _pop: Tween
 var _reloading := false
@@ -70,8 +69,6 @@ func _build() -> void:
 	_box.add_child(_name)
 	_ammo = _label(40, Color.WHITE)
 	_box.add_child(_ammo)
-	_index = _label(20, BONE_DIM)
-	_box.add_child(_index)
 
 
 func _label(size: int, color: Color) -> Label:
@@ -104,10 +101,6 @@ func _on_weapon_changed(data: Dictionary) -> void:
 	_icon.pivot_offset = used * zoom / 2.0
 	_name.text = String(data.name).to_upper()
 	_name.label_settings.font_color = AlienUpgrade.COLOR if bool(data.get("alien", false)) else BONE
-	var h := get_node_or_null(holder_path)
-	var count: int = h.slots.size() if h else 1
-	var at: int = h.slot + 1 if h else 1
-	_index.text = "%s  ·  %d / %d" % [String(data.type).replace("_", "-").to_upper(), at, count]
 	if _pop:
 		_pop.kill()
 	_icon.scale = Vector2(0.6, 0.6)
