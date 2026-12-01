@@ -909,10 +909,14 @@ static func _thousands(n: int) -> String:
 
 # --- Pause ---------------------------------------------------------------------
 
-const PAUSE_ITEMS := ["RESUME", "RESTART", "QUIT TO MENU"]
+const PAUSE_ITEMS := ["RESUME", "CONTROLS", "RESTART", "QUIT TO MENU"]
 ## Multiplayer: the game goes on behind the menu.
-const PAUSE_ITEMS_ONLINE := ["RESUME", "LEAVE THE GAME"]
+const PAUSE_ITEMS_ONLINE := ["RESUME", "CONTROLS", "LEAVE THE GAME"]
 var _pause: Control
+var _pause_list: Control
+## CONTROLS: the keys (ControlsSheet) in place of the list, until BACK.
+var _pause_controls: Control
+var _controls_open := false
 var _pause_labels: Array[Label] = []
 var _pause_row := 0
 var _menu_open := false
@@ -972,16 +976,60 @@ func _build_pause() -> void:
 				get_viewport().set_input_as_handled())
 		box.add_child(l)
 		_pause_labels.append(l)
-	var gap2 := gap.duplicate() as Control
-	box.add_child(gap2)
-	var hint := _label(20, BONE_DIM)
-	hint.text = "W / S  SELECT      ENTER  CONFIRM      ESC  RESUME"
-	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	box.add_child(hint)
+	_pause_list = box
+	_build_pause_controls()
+
+
+func _build_pause_controls() -> void:
+	var view := VBoxContainer.new()
+	view.set_anchors_preset(Control.PRESET_CENTER)
+	view.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	view.grow_vertical = Control.GROW_DIRECTION_BOTH
+	view.alignment = BoxContainer.ALIGNMENT_CENTER
+	view.add_theme_constant_override("separation", 22)
+	view.visible = false
+	_pause.add_child(view)
+	var title := _label(80, BLOOD)
+	title.text = "CONTROLS"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	view.add_child(title)
+	var sheet := ControlsSheet.new()
+	sheet.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	view.add_child(sheet)
+	var back := _label(40, BONE)
+	back.text = "BACK"
+	back.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	var stroke := StyleBoxFlat.new()
+	stroke.bg_color = BLOOD
+	stroke.content_margin_left = 24
+	stroke.content_margin_right = 24
+	stroke.anti_aliasing = false
+	back.add_theme_stylebox_override("normal", stroke)
+	back.mouse_filter = Control.MOUSE_FILTER_STOP
+	back.gui_input.connect(func(event: InputEvent) -> void:
+		if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+			_show_controls(false)
+			get_viewport().set_input_as_handled())
+	view.add_child(back)
+	_pause_controls = view
+
+
+func _show_controls(on: bool) -> void:
+	_controls_open = on
+	_pause_list.visible = not on
+	_pause_controls.visible = on
+	Sfx.play(&"ui_select" if on else &"ui_back", 0.0, 1.0, 0.0)
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	if _over:
+		return
+	if _menu_open and _controls_open:
+		# The controls are open: any of these goes back to the list.
+		if event.is_action_pressed(&"ui_cancel") or event.is_action_pressed(&"ui_accept") \
+				or event.is_action_pressed(&"interact"):
+			_show_controls(false)
+		get_viewport().set_input_as_handled()
 		return
 	var open := _menu_open
 	if event.is_action_pressed(&"ui_cancel"):
@@ -1006,6 +1054,7 @@ func _set_paused(on: bool) -> void:
 		_pause.queue_free()
 		_pause = null
 		_pause_labels.clear()
+	_controls_open = false
 	if _pause == null:
 		_build_pause()
 	_menu_open = on
@@ -1026,6 +1075,8 @@ func _pause_accept() -> void:
 	match _pause_items()[_pause_row]:
 		"RESUME":
 			_set_paused(false)
+		"CONTROLS":
+			_show_controls(true)
 		"RESTART":
 			get_tree().paused = false
 			Game.retry()

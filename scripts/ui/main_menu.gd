@@ -1,14 +1,14 @@
 extends MenuScreen
 ## Main menu: SOLO (the map, then the game), MULTIPLAYER (host or
-## join a game on the local network, see Net), CREDITS, QUIT. The player name
+## join a game on the local network, see Net), CONTROLS, CREDITS, QUIT. The player name
 ## sits in the top right corner (MenuScreen header). SOLO and MULTIPLAYER show
 ## the best run of their mode; QUIT shows the lifetime stats.
 
-const ITEMS := ["SOLO", "MULTIPLAYER", "CREDITS", "QUIT"]
+const ITEMS := ["SOLO", "MULTIPLAYER", "CONTROLS", "CREDITS", "QUIT"]
 
 
 func _setup() -> void:
-	set_header("FATAL Z", "HOW LONG CAN YOU LAST?", "W / S  select      ENTER  open      ESC  quit")
+	set_header("FATAL Z", "HOW LONG CAN YOU LAST?")
 	show_logo()
 	# Command line testing (see Net): straight to the multiplayer screen.
 	if (Net.arg("mp-host") != "" or Net.arg("mp-join") != "") and not Net.has_meta(&"auto_done"):
@@ -41,6 +41,8 @@ func _on_accept(i: int) -> void:
 			leave_to(Game.SOLO_SCENE)
 		"MULTIPLAYER":
 			leave_to(Game.MULTI_SCENE)
+		"CONTROLS":
+			leave_to(Game.CONTROLS_SCENE)
 		"CREDITS":
 			leave_to(Game.CREDITS_SCENE)
 		"QUIT":
@@ -65,6 +67,9 @@ func _refresh_detail() -> void:
 		"MULTIPLAYER":
 			detail_title.text = "MULTIPLAYER"
 			detail_text.text = "Up to %d survivors on one network (LAN or Radmin VPN).\nPoints are your own.\nHold F over a fallen friend to get them up.\n\nBEST RUN\n%s" % [Net.MAX_PLAYERS, run_text(Game.best_run(Game.MULTIPLAYER))]
+		"CONTROLS":
+			detail_title.text = "CONTROLS"
+			detail_text.text = "Every key of the game and of the menus.\nAlso in the pause menu, during a game."
 		"CREDITS":
 			detail_title.text = "CREDITS"
 			detail_text.text = "The people who kept the lights on."

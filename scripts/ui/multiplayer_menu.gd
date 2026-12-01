@@ -12,8 +12,7 @@ var _connecting := false
 
 
 func _setup() -> void:
-	set_header("MULTIPLAYER", "SURVIVE THE NIGHT TOGETHER",
-		"W / S  select      ENTER  open      ESC  back")
+	set_header("MULTIPLAYER", "SURVIVE THE NIGHT TOGETHER")
 	Net.leave()
 	Net.browse()
 	Net.games_changed.connect(_on_games_changed)
@@ -179,13 +178,13 @@ func _open_field() -> void:
 	_field.visible = true
 	_field.grab_focus()
 	_field.caret_column = _field.text.length()
-	set_header("MULTIPLAYER", "SURVIVE THE NIGHT TOGETHER", "TYPE THE HOST ADDRESS      ENTER  join      ESC  cancel")
+	set_header("MULTIPLAYER", "SURVIVE THE NIGHT TOGETHER", "TYPE THE HOST ADDRESS")
 
 
 func _close_field() -> void:
 	_field.visible = false
 	_field.release_focus()
-	set_header("MULTIPLAYER", "SURVIVE THE NIGHT TOGETHER", "W / S  select      ENTER  open      ESC  back")
+	set_header("MULTIPLAYER", "SURVIVE THE NIGHT TOGETHER")
 
 
 func _on_field_input(event: InputEvent) -> void:

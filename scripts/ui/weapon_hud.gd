@@ -1,6 +1,6 @@
 extends CanvasLayer
-## Weapon HUD (bottom right): gun icon, name, ammo (magazine / reserve) and
-## the controls.
+## Weapon HUD (bottom right): gun icon, name and ammo (magazine / reserve).
+## The controls are listed in the pause menu (CONTROLS), not on screen.
 ## Listens to the WeaponHolder signals.
 
 const BONE := Color(0.91, 0.86, 0.74)
@@ -72,9 +72,6 @@ func _build() -> void:
 	_box.add_child(_ammo)
 	_index = _label(20, BONE_DIM)
 	_box.add_child(_index)
-	var hint := _label(20, BONE_DIM)
-	hint.text = "LMB shoot  ·  SPACE slide  ·  RMB aim  ·  R reload  ·  V melee  ·  Q / E switch  ·  F buy  ·  ESC pause"
-	_box.add_child(hint)
 
 
 func _label(size: int, color: Color) -> Label:

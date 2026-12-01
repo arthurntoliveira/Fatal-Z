@@ -26,8 +26,7 @@ func _setup() -> void:
 		Game.go.call_deferred(Game.MENU_SCENE)
 		return
 	set_header("GAME OVER", "%s%s" % [r.map, "   ·   MULTIPLAYER" if Net.in_session() else ""],
-		"W / S  select      ENTER  confirm" if not Net.in_session() or Net.is_host()
-		else "WAITING FOR THE HOST      ENTER  leave")
+		"" if not Net.in_session() or Net.is_host() else "WAITING FOR THE HOST")
 	var rounds := int(r.round)
 	var caption := label(30, BONE_DIM)
 	caption.text = "YOU SURVIVED"

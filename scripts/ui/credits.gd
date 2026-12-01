@@ -11,8 +11,9 @@ const CREDITS := [
 
 
 func _setup() -> void:
-	set_header("CREDITS", "THE PEOPLE WHO KEPT THE LIGHTS ON", "ESC  back")
+	set_header("CREDITS", "THE PEOPLE WHO KEPT THE LIGHTS ON")
 	show_panel(false)
+	_list.position.y = 610.0
 	var box := VBoxContainer.new()
 	box.position = Vector2(LEFT, 196)
 	box.add_theme_constant_override("separation", 4)
@@ -27,7 +28,11 @@ func _setup() -> void:
 
 
 func _row_count() -> int:
-	return 0
+	return 1
+
+
+func _row_label(_i: int) -> String:
+	return "BACK"
 
 
 func _on_accept(_i: int) -> void:

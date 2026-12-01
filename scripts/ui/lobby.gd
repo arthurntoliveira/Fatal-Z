@@ -10,9 +10,7 @@ func _setup() -> void:
 	if not Net.in_session():
 		Game.go.call_deferred(Game.MULTI_SCENE)
 		return
-	set_header("LOBBY", "HOSTED BY %s" % _host_name(),
-		"W / S  select      A / D  change      ENTER  confirm      ESC  leave" if Net.is_host()
-		else "WAITING FOR THE HOST TO START      ESC  leave")
+	set_header("LOBBY", "HOSTED BY %s" % _host_name(), _hint_text())
 	_rows = ["MAP", "START", "LEAVE"] if Net.is_host() else ["MAP", "LEAVE"]
 	row = 1 if Net.is_host() else 0
 	Net.players_changed.connect(_on_players_changed)
@@ -30,9 +28,9 @@ func _on_players_changed() -> void:
 	_check_autostart()
 
 
+## What a player who is not the host waits for.
 func _hint_text() -> String:
-	return "W / S  select      A / D  change      ENTER  confirm      ESC  leave" if Net.is_host() \
-		else "WAITING FOR THE HOST TO START      ESC  leave"
+	return "" if Net.is_host() else "WAITING FOR THE HOST TO START"
 
 
 ## Command line testing: --mp-autostart=N starts when N players are in.

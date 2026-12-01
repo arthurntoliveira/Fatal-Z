@@ -10,7 +10,8 @@ extends Control
 ##   slides and wipes to it; a value that changes shows arrows (click them,
 ##   or A / D).
 ## - A scrap of paper taped on the right (PaperNote): the detail of the row.
-## - The key hints at the bottom, drawn as keys; ENTER and ESC can be clicked.
+## - No key hints on the screens (the CONTROLS screen lists the keys); the
+##   bottom line only says what the screen is waiting for, if anything.
 ## - Controls: W/S or arrows choose a row, A/D or arrows change its value,
 ##   Enter / F accepts, Esc or right click goes back. Mouse: hover selects,
 ##   left click accepts (or changes the value), right click changes it back.
@@ -30,8 +31,6 @@ const PEN := Color(0.16, 0.13, 0.11)
 const RED_PEN := Color(0.6, 0.07, 0.05)
 ## Left edge of the header and the rows.
 const LEFT := 80.0
-## Keys of the hints that can be clicked.
-const CLICK_KEYS := ["ESC", "ENTER"]
 
 var row := 0
 var _keys: Array[Label] = []
@@ -47,7 +46,7 @@ var _subtitle: Label
 var _logo: Control
 var _drips: Array = []
 var _profile: Label
-var _hints: HBoxContainer
+var _status: Label
 var _notice: Label
 var _notice_tween: Tween
 var _panel: PaperNote
@@ -139,16 +138,6 @@ func _on_back() -> void:
 	pass
 
 
-## A key of the hints was clicked: ESC goes back, ENTER accepts the row.
-func _on_hint(key: String) -> void:
-	if key == "ESC":
-		Sfx.play(&"ui_back", 0.0, 1.0, 0.0)
-		_on_back()
-	elif key == "ENTER" and _row_count() > 0:
-		Sfx.play(&"ui_select", 0.0, 1.0, 0.0)
-		_on_accept(row)
-
-
 ## Fills the detail panel for the selected row.
 func _refresh_detail() -> void:
 	pass
@@ -156,12 +145,12 @@ func _refresh_detail() -> void:
 
 # --- Helpers for screens -----------------------------------------------------------
 
-## Screen title, the line under it and the key hints ("KEY  action" pairs
-## split by wide gaps, e.g. "W / S  select      ESC  back").
-func set_header(title: String, subtitle: String, hint: String) -> void:
+## Screen title, the line under it and, at the bottom, what the screen is
+## waiting for ("" = nothing, e.g. "WAITING FOR THE HOST").
+func set_header(title: String, subtitle: String, status := "") -> void:
 	_title.text = title
 	_subtitle.text = subtitle
-	_set_hints(hint)
+	_status.text = status
 
 
 ## The big FATAL Z logo instead of the screen title (first screens).
@@ -482,10 +471,9 @@ func _build_layout() -> void:
 	_notice.offset_bottom = -84
 	_notice.modulate.a = 0.0
 	add_child(_notice)
-	_hints = HBoxContainer.new()
-	_hints.position = Vector2(LEFT, 664)
-	_hints.add_theme_constant_override("separation", 26)
-	add_child(_hints)
+	_status = label(20, BONE_DIM)
+	_status.position = Vector2(LEFT, 666)
+	add_child(_status)
 
 
 ## Detail panel visibility (screens without details hide it).
@@ -514,66 +502,6 @@ func _arrow(i: int, dir: int) -> Control:
 			var x := 2.0 + (j if dir > 0 else 4 - j) * 2.0
 			a.draw_rect(Rect2(x, cy - half * 2.0 - 1.0, 2.0, half * 4.0 + 2.0), RUST))
 	return a
-
-
-## Hints: "KEY  action" pairs drawn as a key and a word.
-func _set_hints(hint: String) -> void:
-	for c in _hints.get_children():
-		c.queue_free()
-	var parts := RegEx.create_from_string("\\s{3,}").sub(hint, "\t", true).split("\t", false)
-	for part in parts:
-		var kv := part.split("  ", false, 1)
-		if kv.size() == 2:
-			_hints.add_child(_key_hint(kv[0].strip_edges(), kv[1].strip_edges()))
-		else:
-			var l := label(20, BONE_DIM)
-			l.text = part.strip_edges()
-			_hints.add_child(l)
-
-
-func _key_hint(key: String, action: String) -> Control:
-	var box := HBoxContainer.new()
-	box.add_theme_constant_override("separation", 8)
-	var cap := PanelContainer.new()
-	cap.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.1, 0.09, 0.09, 0.95)
-	style.border_color = BONE_DIM
-	style.set_border_width_all(2)
-	style.border_width_bottom = 4
-	style.content_margin_left = 8
-	style.content_margin_right = 8
-	style.content_margin_top = 0
-	style.content_margin_bottom = 0
-	style.anti_aliasing = false
-	cap.add_theme_stylebox_override("panel", style)
-	var k := label(20, BONE)
-	k.text = key
-	k.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	cap.add_child(k)
-	box.add_child(cap)
-	var act := label(20, BONE_DIM)
-	act.text = action.to_upper()
-	act.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	box.add_child(act)
-	if key in CLICK_KEYS:
-		box.mouse_filter = Control.MOUSE_FILTER_STOP
-		box.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-		box.mouse_entered.connect(func() -> void:
-			style.border_color = RUST
-			act.label_settings.font_color = BONE)
-		box.mouse_exited.connect(func() -> void:
-			style.border_color = BONE_DIM
-			act.label_settings.font_color = BONE_DIM)
-		box.gui_input.connect(func(event: InputEvent) -> void:
-			if _leaving or not (event is InputEventMouseButton) or not event.pressed \
-					or event.button_index != MOUSE_BUTTON_LEFT:
-				return
-			box.get_viewport().set_input_as_handled()
-			_on_hint(key))
-	else:
-		box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	return box
 
 
 ## Slides the paint stroke to the selected row and wipes it to its width.

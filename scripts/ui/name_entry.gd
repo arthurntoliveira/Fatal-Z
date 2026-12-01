@@ -23,7 +23,7 @@ func _setup() -> void:
 		_done = true
 		Game.go.call_deferred(Game.MENU_SCENE)
 		return
-	set_header("", "", "TYPE HIS NAME      ENTER  wake up")
+	set_header("", "")
 	show_logo()
 	show_panel(false)
 	_lore = label(30, BONE)
@@ -59,8 +59,34 @@ func _setup() -> void:
 	_field.text_submitted.connect(_submit)
 	_field.text_changed.connect(func(_t: String) -> void: Sfx.play(&"ui_type", -2.0, 1.0, 0.15))
 	_band.add_child(_field)
+	_band.add_child(_wake_button())
 	_field.grab_focus.call_deferred()
 	_type_lore()
+
+
+## WAKE UP, on the band: a click does what ENTER does in the field.
+func _wake_button() -> Label:
+	var b := label(30, BONE)
+	b.text = "WAKE UP"
+	b.position = Vector2(_band.size.x + 20, 18)
+	b.mouse_filter = Control.MOUSE_FILTER_STOP
+	var paint := StyleBoxFlat.new()
+	paint.bg_color = BLOOD
+	paint.content_margin_left = 18
+	paint.content_margin_right = 18
+	paint.content_margin_top = 4
+	paint.content_margin_bottom = 6
+	paint.anti_aliasing = false
+	b.add_theme_stylebox_override("normal", paint)
+	b.mouse_entered.connect(func() -> void:
+		paint.bg_color = BLOOD.lightened(0.15)
+		Sfx.play(&"ui_move", 0.0, 1.0, 0.1))
+	b.mouse_exited.connect(func() -> void: paint.bg_color = BLOOD)
+	b.gui_input.connect(func(event: InputEvent) -> void:
+		if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+			get_viewport().set_input_as_handled()
+			_submit(_field.text))
+	return b
 
 
 ## Types the story out by the clock (not by frames), a key sound per letter
@@ -108,11 +134,6 @@ func _draw_band() -> void:
 		var bar := 2.0 if k % 3 else 4.0
 		_band.draw_rect(Rect2(x, 16, bar, h - 36), PEN)
 		x += bar + (2.0 if k % 2 else 4.0)
-
-
-func _on_hint(key: String) -> void:
-	if key == "ENTER" and is_instance_valid(_field):
-		_submit(_field.text)
 
 
 func _submit(text: String) -> void:
