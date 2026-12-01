@@ -290,10 +290,13 @@ func impact(pos: Vector2, normal: Vector2) -> void:
 	dust(pos, normal, 6, 0.4)
 
 
-func sparks(pos: Vector2, dir: Vector2, amount: int, speed: float, life: float, color := Color(1.0, 0.8, 0.4)) -> void:
+## additive: false over fire (added over orange they burn out to lime green).
+func sparks(pos: Vector2, dir: Vector2, amount: int, speed: float, life: float, color := Color(1.0, 0.8, 0.4),
+		additive := true) -> void:
 	var sp := Sparks.new()
 	sp.position = pos
-	sp.material = _additive
+	if additive:
+		sp.material = _additive
 	sp.color = color
 	for i in amount:
 		var d := dir.rotated(randf_range(-1.1, 1.1)) if dir != Vector2.ZERO else Vector2.from_angle(randf() * TAU)
@@ -497,12 +500,15 @@ func explosion(pos: Vector2, radius: float, damage := 250.0, by := 0, alien := f
 	fire.scale_amount_min = 0.7
 	fire.scale_amount_max = 1.7
 	var ramp := Gradient.new()
-	# Saturated from the start: the filmic tonemap turns pure white into gray.
-	ramp.set_color(0, Color(1.0, 0.78, 0.3, 1.0))
-	ramp.add_point(0.18, Color(1.0, 0.5, 0.1, 1.0))
-	ramp.add_point(0.42, Color(0.7, 0.22, 0.05, 0.85))
-	ramp.add_point(0.62, Color(0.16, 0.12, 0.1, 0.6))
-	ramp.set_color(ramp.get_point_count() - 1, Color(0.08, 0.07, 0.07, 0.0))
+	# Saturated from the start: the filmic tonemap turns pure white into gray
+	# (and a pale yellow into green). Orange, then straight to sooty black,
+	# thinning out: never a brick-brown phase (it read as a flat mud stain).
+	ramp.set_color(0, Color(1.0, 0.62, 0.25, 1.0))
+	ramp.add_point(0.16, Color(1.0, 0.5, 0.12, 1.0))
+	ramp.add_point(0.3, Color(0.92, 0.3, 0.07, 0.9))
+	ramp.add_point(0.4, Color(0.14, 0.11, 0.1, 0.62))
+	ramp.add_point(0.7, Color(0.08, 0.07, 0.07, 0.3))
+	ramp.set_color(ramp.get_point_count() - 1, Color(0.06, 0.05, 0.05, 0.0))
 	fire.color_ramp = ramp
 	overlay.add_child(fire)
 	fire.global_position = pos
@@ -515,7 +521,9 @@ func explosion(pos: Vector2, radius: float, damage := 250.0, by := 0, alien := f
 	glow.initial_velocity_max = radius * 1.4
 	glow.scale_amount_min = 0.8
 	glow.scale_amount_max = 1.8
-	glow.color_ramp = _fade(Color(1.0, 0.62, 0.25, 0.45))
+	# Deep orange and light: a paler glow, added over the fire, burns out to
+	# gray-green.
+	glow.color_ramp = _fade(Color(1.0, 0.42, 0.12, 0.26))
 	overlay.add_child(glow)
 	glow.global_position = pos
 	_auto_free(glow)
@@ -535,7 +543,7 @@ func explosion(pos: Vector2, radius: float, damage := 250.0, by := 0, alien := f
 	# The ground kicked up all around, chunks of it flying, a few embers.
 	dust_ring(pos, radius, 0.55, 28)
 	debris(pos, Color(0.2, 0.18, 0.17), 16, 2.2)
-	sparks(pos, Vector2.ZERO, 10, radius * 2.6, 0.3)
+	sparks(pos, Vector2.ZERO, 10, radius * 2.6, 0.3, Color(1.0, 0.62, 0.28), false)
 	# Scorch mark on the ground.
 	var d := decals()
 	if d:
