@@ -554,7 +554,8 @@ func _on_power_up(kind: String, duration: float) -> void:
 		_power_ups[kind] = duration
 	if kind == "nuke":
 		get_tree().call_group(&"player_camera", &"add_trauma", 0.5)
-		Sfx.play(&"explosion", 0.0, 0.75, 0.0)
+		# Everywhere at once, not from a spot: kept under a blast close by.
+		Sfx.play(&"explosion", -4.0, 0.75, 0.0)
 	# Each one sounds like what it does, under the dark chord of the pickup.
 	match kind:
 		"max_ammo":

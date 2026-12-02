@@ -31,12 +31,19 @@ const MASTER_DB := -7.0
 const LIFT_QUIET := 3.0
 const LIFT_LOUD := 1.0
 const UI_LIFT := 0.6
-## Positional sounds: heard up to this far (world px).
+## Positional sounds: heard up to this far (world px), fading with distance
+## at ATTENUATION (the curve of AudioStreamPlayer2D).
 const HEAR := 1500.0
+const ATTENUATION := 1.4
+## Sounds that carry: they fade less with distance (times ATTENUATION).
+const CARRY := {"explosion": 0.7}
 
 ## Level of each sound in the mix (dB, default 0). Zombies and wind sit
 ## under the steps and the fires, so the street can be heard.
 const LEVEL := {
+	# The grenade launcher's thoomp is mostly low end, which the ear hardly
+	# counts: it needs more level to sit with the other guns.
+	"shot_grenade": 7.5,
 	"shot_smg": -2.0, "shot_suppressed": -4.0, "shot_sniper": 1.0, "shot_shotgun": 1.0, "shot_sawed_off": 1.5,
 	"empty": -8.0, "hit": -9.0, "kill": -5.0, "step": -14.0, "hurt": -3.0, "slide": -9.0,
 	"melee_swing": -9.0, "melee_hit": -3.0,
@@ -44,7 +51,7 @@ const LEVEL := {
 	"shell_in": -8.0, "pump": -5.0, "break_open": -7.0, "break_close": -6.0,
 	"bolt_open": -7.0, "bolt_close": -6.0, "tube_open": -8.0, "tube_load": -6.0,
 	"rustle": -15.0, "mag_tap": -9.0, "belt": -11.0, "cart_in": -10.0, "cyl_spin": -11.0, "rocket_slide": -9.0,
-	"explosion": -5.0, "zmoan": -19.0, "zgrowl": -13.0, "zscreech": -11.0, "zhork": -13.0, "ztank": -9.0,
+	"explosion": 3.0, "zmoan": -19.0, "zgrowl": -13.0, "zscreech": -11.0, "zhork": -13.0, "ztank": -9.0,
 	"zdeath": -16.0, "boss_roar": -2.0, "spawn": -14.0, "slam": -3.0,
 	"heartbeat": 0.0, "get_up": -5.0, "heal": -15.0, "syringe_cap": -11.0, "syringe_stab": -7.0,
 	"syringe_push": -13.0, "syringe_rush": -3.0, "vend": -6.0,
@@ -116,7 +123,7 @@ func _ready() -> void:
 	for i in VOICES_2D:
 		var p := AudioStreamPlayer2D.new()
 		p.max_distance = HEAR
-		p.attenuation = 1.4
+		p.attenuation = ATTENUATION
 		p.panning_strength = 0.7
 		add_child(p)
 		_players_2d.append(p)
@@ -339,6 +346,7 @@ func play_at(id: StringName, pos: Vector2, volume_db := 0.0, pitch := 1.0, vary 
 	p.stream = s
 	p.bus = BUS.get(String(id), &"World")
 	p.global_position = pos
+	p.attenuation = ATTENUATION * float(CARRY.get(String(id), 1.0))
 	p.volume_db = level(id) + volume_db
 	p.pitch_scale = maxf(pitch * randf_range(1.0 - vary, 1.0 + vary), 0.05)
 	p.play()
