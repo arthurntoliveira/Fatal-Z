@@ -311,57 +311,89 @@ static func crackle(b: PackedFloat32Array, rate: int, rng: RandomNumberGenerator
 
 
 ## A part of a gun striking another, the way it really happens: two to four
-## micro-impacts a millisecond or so apart (parts never meet all at once),
-## the tick of the strike itself, and the modes of the part rung by those
-## impacts (two-pole resonators, so the ring keeps the grain of what struck
-## it instead of the purity of a sine). metal: 0 polymer .. 1 steel (more
-## modes, longer ring). thud_hz > 0: the dull knock of the frame and the hand.
+## contacts a millisecond or so apart (parts never meet all at once), each a
+## soft pulse as long as the contact lasts (hard steel: short and bright;
+## polymer: longer and duller), ringing a dense cloud of the part's modes at
+## random pitches (never the same twice, never one clear note), the crack of
+## the contact and, with thud_hz, the dull knock of the frame and the hand.
+## metal: 0 polymer .. 1 steel.
 static func knock(b: PackedFloat32Array, rate: int, rng: RandomNumberGenerator, at: float, amp: float,
 		hz := 2500.0, metal := 0.6, thud_hz := 0.0) -> void:
 	var start := int(at * rate)
-	# Long enough for the slowest ring to die out (to 0.1%).
-	var slowest := minf(lerpf(320.0, 90.0, metal), 75.0 if thud_hz > 0.0 else INF)
-	var n := mini(int(7.0 / slowest * rate), b.size() - start)
+	var damp := lerpf(320.0, 120.0, metal)
+	var n := mini(int(6.0 / damp * rate), b.size() - start)
 	if n <= 0:
 		return
 	var ex := PackedFloat32Array()
 	ex.resize(n)
 	ex.fill(0.0)
-	var t := 0
+	var contact := lerpf(0.0008, 0.00012, metal)
+	var t := 0.0
 	var g := 1.0
 	for _h in rng.randi_range(2, 4):
-		var width := maxi(int(rate * rng.randf_range(0.0003, 0.001)), 2)
-		for i in width:
-			if t + i < n:
-				ex[t + i] += randf_noise(rng) * g * (1.0 - float(i) / width)
-		t += int(rate * rng.randf_range(0.0007, 0.0035))
-		g *= rng.randf_range(0.3, 0.65)
-	# The tick: the impacts themselves, high-passed.
-	var hl := 0.0
-	var ha := _coef(2200.0, rate)
-	for i in n:
-		hl += (ex[i] - hl) * ha
-		b[start + i] += (ex[i] - hl) * amp * 0.7
-	# The ring of the part: a handful of inharmonic modes.
-	var ratios := [1.0, 1.47, 2.09, 2.76, 3.51, 4.37]
-	var modes := 2 + int(round(metal * 4.0))
-	for m in modes:
-		var f := hz * float(ratios[m]) * rng.randf_range(0.95, 1.05)
+		var w := maxi(int(contact * rng.randf_range(0.7, 1.5) * rate), 2)
+		var s0 := int(t * rate)
+		for i in w:
+			if s0 + i < n:
+				ex[s0 + i] += g * (0.5 - 0.5 * cos(TAU * float(i + 1) / float(w + 1)))
+		t += rng.randf_range(0.0006, 0.004)
+		g *= rng.randf_range(0.25, 0.6)
+	# The modes: many, at random pitches around hz, the high ones dying first.
+	var modal := PackedFloat32Array()
+	modal.resize(n)
+	modal.fill(0.0)
+	for _m in int(lerpf(7.0, 16.0, metal)):
+		var f := hz * pow(2.0, rng.randf_range(-0.9, 1.9))
 		if f > rate * 0.4:
-			break
-		# Held in the hand and pinned in the frame: damped, it never sings.
-		var dec := lerpf(320.0, 90.0, metal) * (1.0 + m * 0.4)
-		_resonate(b, start, ex, rate, f, dec, amp * lerpf(0.3, 0.5, metal) / (1.0 + m * 0.7))
-	if thud_hz > 0.0:
-		# Struck through the hand and the frame: dark and short.
-		var dark := ex.duplicate()
-		var low := 0.0
-		var la := _coef(900.0, rate)
+			continue
+		var r := exp(-damp * rng.randf_range(0.9, 1.6) * maxf(sqrt(f / hz), 0.85) / rate)
+		var wf := TAU * f / rate
+		var c1 := 2.0 * r * cos(wf)
+		var c2 := -r * r
+		var gin := rng.randf_range(0.15, 1.0) * sin(wf)
+		var y1 := 0.0
+		var y2 := 0.0
 		for i in n:
-			low += (dark[i] - low) * la
-			dark[i] = low
-		_resonate(b, start, dark, rate, j(rng, thud_hz, 0.08), 75.0, amp * 0.55)
-		_resonate(b, start, dark, rate, j(rng, thud_hz * 2.3, 0.08), 120.0, amp * 0.25)
+			var y := ex[i] * gin + c1 * y1 + c2 * y2
+			y2 = y1
+			y1 = y
+			modal[i] += y
+	_add_peaked(b, start, modal, amp * lerpf(0.45, 0.7, metal))
+	# The crack of the contact: a short burst, not brighter than a mic hears.
+	var crack := PackedFloat32Array()
+	crack.resize(mini(int(0.006 * rate), n))
+	var low := 0.0
+	var la := _coef(lerpf(3500.0, 8000.0, metal), rate)
+	for i in crack.size():
+		low += (randf_noise(rng) - low) * la
+		crack[i] = low * exp(-float(i) / (0.0012 * rate))
+	_add_peaked(b, start, crack, amp * 0.35)
+	if thud_hz > 0.0:
+		# Through the hand and the frame: a dark, short knock, not a note.
+		var nb := mini(int(0.06 * rate), b.size() - start)
+		var body := PackedFloat32Array()
+		body.resize(nb)
+		var bl := 0.0
+		var bl2 := 0.0
+		var ba := _coef(thud_hz * 2.2, rate)
+		for i in nb:
+			bl += (randf_noise(rng) - bl) * ba
+			bl2 += (bl - bl2) * ba
+			body[i] = bl2 * exp(-float(i) / (0.012 * rate)) * minf(float(i) / (0.0008 * rate), 1.0)
+		_resonate(body, 0, body.duplicate(), rate, j(rng, thud_hz, 0.1), 260.0, 0.6)
+		_add_peaked(b, start, body, amp * 0.5)
+
+
+## Adds src into b from start, scaled so its peak is amp.
+static func _add_peaked(b: PackedFloat32Array, start: int, src: PackedFloat32Array, amp: float) -> void:
+	var peak := 0.0
+	for x in src:
+		peak = maxf(peak, absf(x))
+	if peak <= 0.0:
+		return
+	var k := amp / peak
+	for i in mini(src.size(), b.size() - start):
+		b[start + i] += src[i] * k
 
 
 ## One mode: ex through a two-pole resonator at hz (decay 1/s), added into b
@@ -376,67 +408,75 @@ static func _resonate(b: PackedFloat32Array, start: int, ex: PackedFloat32Array,
 	var y2 := 0.0
 	var out := PackedFloat32Array()
 	out.resize(ex.size())
-	var peak := 0.0
 	for i in ex.size():
 		var y := ex[i] + c1 * y1 + c2 * y2
 		y2 = y1
 		y1 = y
 		out[i] = y
-		peak = maxf(peak, absf(y))
-	if peak <= 0.0:
-		return
-	var k := amp / peak
-	for i in mini(out.size(), b.size() - start):
-		b[start + i] += out[i] * k
+	_add_peaked(b, start, out, amp)
 
 
-## Metal or polymer sliding on metal: friction noise in two bands that move
-## with the speed (f0 -> f1), roughened by the grain of the surfaces, swelling
-## as the hand speeds it up and cut short where the part stops.
+## A part sliding on metal: not a hiss but stick-slip, a run of tiny catches
+## (more of them the faster the hand goes) ringing the parts in two bands that
+## move with the speed (f0 -> f1), over a faint friction noise. Quiet next to
+## the knocks, as it is for real. rough: 0 smooth .. 1 gritty.
 static func scrape(b: PackedFloat32Array, rate: int, rng: RandomNumberGenerator, at: float, dur: float,
 		amp: float, f0: float, f1: float, rough := 0.6) -> void:
 	var start := int(at * rate)
 	var n := maxi(int(dur * rate), 1)
 	var end := mini(start + n, b.size())
+	var out := PackedFloat32Array()
+	out.resize(end - start)
 	var lo1 := 0.0
 	var bp1 := 0.0
 	var lo2 := 0.0
 	var bp2 := 0.0
-	var grain := 0.0
-	var ga := _coef(rng.randf_range(90.0, 160.0), rate)
+	var next := 0.0
 	for i in range(start, end):
 		var u := float(i - start) / n
-		var x := randf_noise(rng)
-		var fc := minf(lerpf(f0, f1, u), rate / 6.5)
+		var e := smoothstep(0.0, 0.3, u) * (1.0 - smoothstep(0.85, 1.0, u))
+		var x := randf_noise(rng) * lerpf(0.5, 0.15, rough)
+		next -= 1.0
+		if next <= 0.0:
+			x += pow(rng.randf(), 2.0) * (1.0 if rng.randf() < 0.5 else -1.0) * lerpf(2.0, 6.0, rough)
+			next = rate / lerpf(250.0, 1400.0, e) * rng.randf_range(0.3, 1.7)
+		var fc := minf(lerpf(f0, f1, u) * rng.randf_range(0.97, 1.03), rate / 6.5)
 		var g1 := 2.0 * sin(PI * fc / rate)
 		lo1 += g1 * bp1
-		bp1 += g1 * (x - lo1 - 0.9 * bp1)
-		var fc2 := minf(fc * 2.6, rate / 6.5)
-		var g2 := 2.0 * sin(PI * fc2 / rate)
+		bp1 += g1 * (x - lo1 - 0.5 * bp1)
+		var g2 := 2.0 * sin(PI * minf(fc * 2.7, rate / 6.5) / rate)
 		lo2 += g2 * bp2
-		bp2 += g2 * (x - lo2 - 1.2 * bp2)
-		grain += (absf(randf_noise(rng)) * 2.0 - grain) * ga
-		var rasp := lerpf(1.0, clampf(grain, 0.0, 2.0), rough)
-		var e := smoothstep(0.0, 0.35, u) * (1.0 - smoothstep(0.88, 1.0, u))
-		b[i] += (bp1 * 0.8 + bp2 * 0.45) * rasp * e * amp
+		bp2 += g2 * (x - lo2 - 0.7 * bp2)
+		out[i - start] = (bp1 + bp2 * 0.5) * e
+	_add_peaked(b, start, out, amp * 0.55)
 
 
-## The space around the hands: a few short early reflections at uneven
-## delays (no comb ring) and a little darker each, a street, not a studio.
-static func room(b: PackedFloat32Array, rate: int, rng: RandomNumberGenerator, wet := 0.22) -> void:
-	var src := b.duplicate()
+## Finishes a piece of foley: a short diffuse tail of the street around the
+## hands (allpass-smeared, so no comb ring), the tops rolled off like a mic
+## hears them and a touch of saturation to glue the layers.
+static func room(b: PackedFloat32Array, rate: int, _rng: RandomNumberGenerator, wet := 0.1) -> void:
+	var tail := b.duplicate()
 	var low := 0.0
-	var a := _coef(3500.0, rate)
-	for i in src.size():
-		low += (src[i] - low) * a
-		src[i] = low
-	var taps := [[0.0067, 1.0], [0.0113, 0.75], [0.0171, 0.55], [0.0239, 0.4], [0.0317, 0.28]]
-	for tap: Array in taps:
-		var d := int(j(rng, float(tap[0]), 0.08) * rate)
-		var g := wet * float(tap[1]) * (1.0 if rng.randf() < 0.5 else -1.0)
-		for i in range(d, b.size()):
-			b[i] += src[i - d] * g
-
+	var a := _coef(3000.0, rate)
+	for i in tail.size():
+		low += (tail[i] - low) * a
+		tail[i] = low
+	for d_ms: float in [4.7, 7.3, 11.9, 17.3, 23.9]:
+		var d := int(d_ms * 0.001 * rate)
+		var g := 0.5
+		var buf_in := tail.duplicate()
+		for i in tail.size():
+			var delayed := tail[i - d] if i >= d else 0.0
+			var x := buf_in[i]
+			tail[i] = -g * x + (buf_in[i - d] if i >= d else 0.0) + g * delayed
+	var l1 := 0.0
+	var l2 := 0.0
+	var top := _coef(8500.0, rate)
+	for i in b.size():
+		var y := b[i] + tail[i] * wet
+		l1 += (y - l1) * top
+		l2 += (l1 - l2) * top
+		b[i] = tanh(l2 * 1.3) / tanh(1.3)
 
 ## A rough throat: a buzzing source (pitch f0a -> f0b, wavering) through two
 ## formants (f1a -> f1b, f2a -> f2b), with rasp (a growl) and breath (air).
@@ -946,8 +986,8 @@ func rustle(_v: int, rng: RandomNumberGenerator, rate: int) -> PackedFloat32Arra
 	var b := buf(0.3, rate)
 	var t := 0.0
 	for _k in rng.randi_range(2, 4):
-		scrape(b, rate, rng, t, rng.randf_range(0.06, 0.14), rng.randf_range(0.3, 0.55),
-			rng.randf_range(1800.0, 3200.0), rng.randf_range(1300.0, 2400.0), 0.9)
+		band(b, rate, rng, t, rng.randf_range(0.06, 0.14), rng.randf_range(0.3, 0.55),
+			rng.randf_range(1800.0, 3200.0), rng.randf_range(1300.0, 2400.0), 1.3, 0)
 		t += rng.randf_range(0.03, 0.07)
 	crackle(b, rate, rng, 0.0, 0.18, 45.0, 0.08, 2000.0, 7000.0)
 	return b
