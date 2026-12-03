@@ -483,6 +483,7 @@ func explosion(pos: Vector2, radius: float, damage := 250.0, by := 0, alien := f
 	Sfx.play_at(&"explosion", pos)
 	if Net.is_host():
 		get_tree().call_group(&"zombies", &"explosion_hit", pos, radius, damage, by)
+	_friendly_blast(pos, radius, damage, by)
 	flash_light(pos, 2.2, radius / 24.0, Color(1.0, 0.58, 0.26), 0.5)
 	get_tree().call_group(&"player_camera", &"add_trauma", 0.55 * near)
 	get_tree().call_group(&"player_camera", &"add_zoom_punch", 0.04)
@@ -562,10 +563,31 @@ func explosion(pos: Vector2, radius: float, damage := 250.0, by := 0, alien := f
 
 # --- Helpers ----------------------------------------------------------------------
 
+## Friendly fire (multiplayer): a teammate's explosion hurts this copy's
+## player a little (Tuning.FRIENDLY_FIRE_EXPLOSION_MULT), falling off with the
+## distance like the damage to zombies. The blast plays on every copy, so
+## each one checks only its own player.
+func _friendly_blast(pos: Vector2, radius: float, damage: float, by: int) -> void:
+	if not NetGame.online() or NetGame.instance == null or by == 0 or by == Net.local_id() \
+			or Tuning.FRIENDLY_FIRE_EXPLOSION_MULT <= 0.0:
+		return
+	var me := NetGame.instance.local_player
+	if not is_instance_valid(me) or not me.is_standing():
+		return
+	var reach := radius * 1.35
+	var d := me.global_position.distance_to(pos)
+	if d > reach:
+		return
+	var f := 1.0 - d / reach
+	var dir := (me.global_position - pos).normalized() if d > 1.0 else Vector2.UP
+	me.take_damage(damage * (0.35 + 0.65 * f) * Tuning.FRIENDLY_FIRE_EXPLOSION_MULT, dir, &"friendly")
+
+
 func _plasma_explosion(pos: Vector2, radius: float, damage: float, by: int) -> void:
 	Sfx.play_at(&"laser_heavy", pos, 1.0, 0.6)
 	if Net.is_host():
 		get_tree().call_group(&"zombies", &"explosion_hit", pos, radius, damage, by)
+	_friendly_blast(pos, radius, damage, by)
 	flash_light(pos, 2.2, radius / 24.0, ALIEN_COLOR, 0.42)
 	# Living matter bursting: goo thrown everywhere, spores in the air.
 	debris(pos, ALIEN_COLOR.darkened(0.35), 18, 1.8)

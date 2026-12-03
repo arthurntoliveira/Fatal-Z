@@ -28,6 +28,12 @@ extends Node
 ##
 ## Debug (host): F1 walker, F2 tank, F3 leaper, F4 spitter spawn nearby; F5
 ## ends the round; F6 gives 5000 points; F7 drops a random power-up.
+##
+## Multiplayer extras (numbers in Tuning): a player who bleeds out loses part
+## of their points; a player short of points can ask the squad to pay for
+## what they are looking at (T), and a teammate who accepts (Y) pays for it
+## with their own points while the item goes to the one who asked (buy
+## requests, below).
 
 signal round_started(number: int)
 signal round_ended(number: int)
@@ -49,6 +55,7 @@ const POWER_UP_NAMES := {"max_ammo": "MAX AMMO", "insta_kill": "INSTA-KILL",
 const POWER_UP_KINDS := ["max_ammo", "insta_kill", "double_points", "nuke"]
 ## How often the host tells the others the round state (zombies left...).
 const STATE_EVERY := 0.25
+const GOLD := Color(1.0, 0.8, 0.4)
 
 @export var city_path: NodePath = ^"../City"
 ## Seconds before round 1.
@@ -78,6 +85,15 @@ var _remaining := 0        # zombies left (the others: from the host)
 var _state_t := 0.0
 var _next_drop_id := 1
 var _hub: NetGame
+## Buy requests: id -> {from, path, text, price, left} (every copy keeps a
+## copy for the HUD; only the host's has the path), the next id, and, while
+## the host runs a paid-for purchase, requester id -> the teammate who pays.
+var _requests := {}
+var _next_request_id := 1
+var _request_cooldown := {}
+var _sponsor := {}
+## Host: the player charged by the last spend() (the sponsor of a request).
+var last_payer := 0
 
 
 func _ready() -> void:
@@ -99,6 +115,8 @@ func _ready() -> void:
 	team_points_changed.emit()
 	if _hub:
 		_hub.player_removed.connect(_on_player_left)
+		for p in _hub.all_players():
+			p.state_changed.connect(_on_player_state.bind(p))
 	_apply_player_perks()
 	if _host():
 		spawner.setup(get_node_or_null(city_path), Game.map.bounds)
@@ -120,6 +138,7 @@ func _process(delta: float) -> void:
 	if phase != Phase.WAITING:
 		Game.stats.time += delta
 	_update_power_ups(delta)
+	_update_requests(delta)
 	if not _host():
 		return
 	if phase == Phase.WAITING:
@@ -195,6 +214,8 @@ func can_afford(amount: int) -> bool:
 func spend(amount: int, id := 0) -> bool:
 	if id == 0:
 		id = Net.local_id()
+	# A teammate accepted this player's buy request: they pay instead.
+	id = int(_sponsor.get(id, id))
 	if amount < 0 or phase == Phase.OVER:
 		return false
 	if player_points(id) < amount:
@@ -204,6 +225,7 @@ func spend(amount: int, id := 0) -> bool:
 			_c_purchase_failed.rpc_id(id)
 		return false
 	_set_points(id, player_points(id) - amount, -amount)
+	last_payer = id
 	return true
 
 
@@ -442,7 +464,7 @@ func _spawn_boss() -> void:
 
 
 func _setup_boss(z: Zombie, door: Dictionary) -> void:
-	z.setup("boss", Game.diff("enemy_hp") * Rounds.boss_health(round_number) * _team_scale(),
+	z.setup("boss", Game.diff("enemy_hp") * Rounds.boss_health(round_number) * Rounds.boss_team_health(points.size()),
 		Game.diff("enemy_speed"), door, false)
 	z.damage *= Game.diff("enemy_damage")
 	z.aggression = Game.diff("aggression")
@@ -690,6 +712,169 @@ func _respawn_dead() -> void:
 func _on_player_left(id: int) -> void:
 	points.erase(id)
 	team_points_changed.emit()
+	for rid in _requests.keys():
+		if int(_requests[rid].from) == id:
+			_end_request(rid)
+
+
+## Host, multiplayer: a player who bleeds out loses part of their points
+## (Tuning.DEATH_POINTS_LOST).
+func _on_player_state(_old: int, new: int, p: Player) -> void:
+	if not _host() or not NetGame.online() or phase == Phase.OVER or new != Player.State.DEAD:
+		return
+	if _hub == null or not _hub.can_revive() or not points.has(p.peer_id):
+		return
+	var lost := int(player_points(p.peer_id) * Tuning.DEATH_POINTS_LOST)
+	if lost > 0:
+		_set_points(p.peer_id, player_points(p.peer_id) - lost, -lost)
+
+
+# --- Buy requests (multiplayer) ----------------------------------------------------
+
+## Whether this copy's player can ask the squad to pay for thing (a prompt
+## with a price they cannot pay).
+func can_request(thing: Node, prompt: Dictionary) -> bool:
+	if not NetGame.online() or _hub == null or _hub.players.size() < 2 or phase == Phase.OVER:
+		return false
+	if thing == null or thing.is_in_group(&"weapon_upgrade_machines"):
+		return false
+	if bool(prompt.get("info", false)) or float(prompt.get("hold", 0.0)) > 0.0:
+		return false
+	var price := int(prompt.get("price", 0))
+	return price > 0 and not can_afford(price)
+
+
+## This copy's player asks the squad to pay for thing.
+func request_buy(thing: Node, prompt: Dictionary) -> void:
+	if not can_request(thing, prompt):
+		return
+	var path := get_tree().current_scene.get_path_to(thing)
+	if _host():
+		_host_request(Net.local_id(), path, String(prompt.text), int(prompt.price))
+	else:
+		_r_request.rpc_id(1, path, String(prompt.text), int(prompt.price))
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _r_request(path: NodePath, text: String, price: int) -> void:
+	_host_request(multiplayer.get_remote_sender_id(), path, text, price)
+
+
+func _host_request(from: int, path: NodePath, text: String, price: int) -> void:
+	if not _host() or not points.has(from) or phase == Phase.OVER:
+		return
+	if float(_request_cooldown.get(from, 0.0)) > 0.0:
+		return
+	var thing := get_tree().current_scene.get_node_or_null(path)
+	if thing == null or thing.is_in_group(&"weapon_upgrade_machines"):
+		return
+	_request_cooldown[from] = Tuning.BUY_REQUEST_COOLDOWN
+	# One request per player: a new one replaces the old.
+	for rid in _requests.keys():
+		if int(_requests[rid].from) == from:
+			_end_request(rid)
+	var id := _next_request_id
+	_next_request_id += 1
+	_c_request(id, from, text, price)
+	_requests[id]["path"] = path
+	if NetGame.online():
+		_c_request.rpc(id, from, text, price)
+
+
+## A request shows up on every copy.
+@rpc("authority", "call_remote", "reliable")
+func _c_request(id: int, from: int, text: String, price: int) -> void:
+	_requests[id] = {"from": from, "text": text, "price": price, "left": Tuning.BUY_REQUEST_TIME}
+	if from == Net.local_id():
+		notice.emit("ASKED THE SQUAD TO PAY", GOLD)
+	else:
+		notice.emit("%s NEEDS %d POINTS" % [Net.player_name(from), price], GOLD)
+		Sfx.play(&"ui_select", 0.0, 1.0, 0.0)
+
+
+## Requests from the others this copy's player can pay for, oldest first:
+## [{id, from, text, price, left}].
+func open_requests() -> Array:
+	var out := []
+	var ids := _requests.keys()
+	ids.sort()
+	for id in ids:
+		var r: Dictionary = _requests[id]
+		if int(r.from) != Net.local_id():
+			var entry := r.duplicate()
+			entry["id"] = id
+			out.append(entry)
+	return out
+
+
+## This copy's player pays for the newest request of a teammate.
+func accept_request() -> void:
+	var open := open_requests()
+	if open.is_empty():
+		return
+	var id := int(open[-1].id)
+	if _host():
+		_host_accept(Net.local_id(), id)
+	else:
+		_r_accept.rpc_id(1, id)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _r_accept(id: int) -> void:
+	_host_accept(multiplayer.get_remote_sender_id(), id)
+
+
+## Host: sponsor pays for request id. The purchase runs exactly as if the one
+## who asked had pressed F (the item is theirs), but spend() charges the
+## sponsor.
+func _host_accept(sponsor: int, id: int) -> void:
+	if not _host() or not _requests.has(id) or phase == Phase.OVER:
+		return
+	var r: Dictionary = _requests[id]
+	var from := int(r.from)
+	var asker := _hub.get_player(from) if _hub else null
+	var sponsor_player := _hub.get_player(sponsor) if _hub else null
+	var thing := get_tree().current_scene.get_node_or_null(r.get("path", NodePath()))
+	if sponsor == from or asker == null or thing == null or not thing.has_method(&"interact"):
+		_end_request(id)
+		return
+	if not asker.is_standing():
+		# Down or dead: nothing is bought for them until they are back up
+		# (a dead player's guns are taken when they come back).
+		if sponsor_player and (sponsor_player.is_local or NetGame.online()):
+			_hub.to_owner(sponsor_player, &"feedback", [&"ui_error"])
+		return
+	var before := player_points(sponsor)
+	_sponsor[from] = sponsor
+	thing.call(&"interact", asker)
+	_sponsor.erase(from)
+	if player_points(sponsor) < before:
+		_end_request(id)
+		announce("%s PAID FOR %s" % [Net.player_name(sponsor), Net.player_name(from)], GOLD)
+	elif sponsor_player and (sponsor_player.is_local or NetGame.online()):
+		# Not enough points, or it cannot be bought right now: the request stays.
+		_hub.to_owner(sponsor_player, &"feedback", [&"ui_error"])
+
+
+## A request is gone (paid, expired, replaced), on every copy.
+func _end_request(id: int) -> void:
+	_c_request_end(id)
+	if NetGame.online() and _host():
+		_c_request_end.rpc(id)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _c_request_end(id: int) -> void:
+	_requests.erase(id)
+
+
+func _update_requests(delta: float) -> void:
+	for from in _request_cooldown.keys():
+		_request_cooldown[from] = float(_request_cooldown[from]) - delta
+	for id in _requests.keys():
+		_requests[id].left = float(_requests[id].left) - delta
+		if _requests[id].left <= 0.0 and _host():
+			_end_request(id)
 
 
 ## Player effects are recalculated from the player's own syringe inventory.

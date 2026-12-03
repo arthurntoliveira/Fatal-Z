@@ -1,10 +1,10 @@
 extends MenuScreen
 ## Main menu: SOLO (the map, then the game), MULTIPLAYER (host or
-## join a game on the local network, see Net), CONTROLS, CREDITS, QUIT. The player name
+## join a game on the local network, see Net), CONTROLS, SETTINGS, CREDITS, QUIT. The player name
 ## sits in the top right corner (MenuScreen header). SOLO and MULTIPLAYER show
 ## the best run of their mode; QUIT shows the lifetime stats.
 
-const ITEMS := ["SOLO", "MULTIPLAYER", "CONTROLS", "CREDITS", "QUIT"]
+const ITEMS := ["SOLO", "MULTIPLAYER", "CONTROLS", "SETTINGS", "CREDITS", "QUIT"]
 
 
 func _setup() -> void:
@@ -43,6 +43,8 @@ func _on_accept(i: int) -> void:
 			leave_to(Game.MULTI_SCENE)
 		"CONTROLS":
 			leave_to(Game.CONTROLS_SCENE)
+		"SETTINGS":
+			leave_to(Game.SETTINGS_SCENE)
 		"CREDITS":
 			leave_to(Game.CREDITS_SCENE)
 		"QUIT":
@@ -66,10 +68,13 @@ func _refresh_detail() -> void:
 			detail_text.text = "Just you, a pistol and 500 points.\nOpen the city one barricade at a time.\nEvery 10 rounds, PATIENT ZERO rises.\n\nBEST RUN\n%s" % run_text(Game.best_run(Game.SOLO))
 		"MULTIPLAYER":
 			detail_title.text = "MULTIPLAYER"
-			detail_text.text = "Up to %d survivors on one network (LAN or Radmin VPN).\nPoints are your own.\nHold F over a fallen friend to get them up.\n\nBEST RUN\n%s" % [Net.MAX_PLAYERS, run_text(Game.best_run(Game.MULTIPLAYER))]
+			detail_text.text = "Up to %d survivors on one network (LAN or Radmin VPN).\nPoints are your own.\nHold %s over a fallen friend to get them up.\n\nBEST RUN\n%s" % [Net.MAX_PLAYERS, Settings.key_name(&"interact"), run_text(Game.best_run(Game.MULTIPLAYER))]
 		"CONTROLS":
 			detail_title.text = "CONTROLS"
 			detail_text.text = "Every key of the game and of the menus.\nAlso in the pause menu, during a game."
+		"SETTINGS":
+			detail_title.text = "SETTINGS"
+			detail_text.text = "Screen, sound, mouse and keys.\nAlso in the pause menu, during a game."
 		"CREDITS":
 			detail_title.text = "CREDITS"
 			detail_text.text = "The people who kept the lights on."

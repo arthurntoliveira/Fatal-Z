@@ -36,6 +36,8 @@ var _hit := 0.0 ## seconds left of the hitmarker
 var _hit_life := 0.2
 var _hit_kill := false
 var _marker: Node2D
+## Where the cursor was put last (-1 = not known yet), for the sensitivity.
+var _cursor_at := Vector2(-1, -1)
 
 @onready var sprite: AnimatedSprite2D = $Sprite
 @onready var reload_ring: Node2D = $ReloadRing
@@ -54,6 +56,29 @@ func _ready() -> void:
 	_marker.draw.connect(_draw_hit_marker)
 	add_child(_marker)
 	set_crosshair(crosshair)
+
+
+## Mouse sensitivity (Settings): the system moves the cursor, and it is put
+## back where the move times the sensitivity takes it. Only positions are
+## used (not the event's relative move), so the move made by putting it back
+## is never counted again. At 100% nothing is touched.
+func _input(event: InputEvent) -> void:
+	if not (event is InputEventMouseMotion):
+		return
+	var to := sensitive_move(_cursor_at, (event as InputEventMouseMotion).position, Settings.mouse_sensitivity,
+		get_viewport().get_visible_rect().size)
+	if to.distance_squared_to((event as InputEventMouseMotion).position) > 0.25:
+		get_viewport().warp_mouse(to)
+	_cursor_at = to
+
+
+## Where the cursor goes: from `was` (where it was put last), the system
+## moved it to `now`; that move times `sensitivity`, kept on the screen.
+static func sensitive_move(was: Vector2, now: Vector2, sensitivity: float, view: Vector2) -> Vector2:
+	if absf(sensitivity - 1.0) < 0.01 or was.x < 0.0 \
+			or Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		return now
+	return (was + (now - was) * sensitivity).clamp(Vector2.ZERO, view - Vector2.ONE)
 
 
 func _process(delta: float) -> void:
@@ -142,6 +167,10 @@ func _draw_reload_ring() -> void:
 		reload_ring.draw_rect(Rect2(p - dot / 2.0, dot), reload_ring_color if k <= fill else reload_ring_background)
 
 func _notification(what: int) -> void:
+	# Back from another window the cursor comes in anywhere: not a move (the
+	# mouse sensitivity starts again from where it comes in).
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_WM_MOUSE_EXIT:
+		_cursor_at = Vector2(-1, -1)
 	# Out of focus the OS shows its own cursor; avoids a "frozen" crosshair on screen.
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
 		visible = false

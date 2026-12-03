@@ -383,6 +383,21 @@ func _damage(id: int, amount: float, dir: Vector2, source: StringName) -> void:
 		p.take_damage(amount, dir, source)
 
 
+## Friendly fire: the local player's bullet hit teammate p. They take the
+## (already reduced, Tuning.FRIENDLY_FIRE_MULT) damage on their own copy.
+func friendly_fire(p: Player, amount: float, dir: Vector2) -> void:
+	if not online() or not is_instance_valid(p) or p.is_local or amount <= 0.0:
+		return
+	_friendly_hit.rpc_id(p.peer_id, p.peer_id, amount, dir)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _friendly_hit(id: int, amount: float, dir: Vector2) -> void:
+	var p := get_player(id)
+	if p and p.is_local and multiplayer.get_remote_sender_id() != id:
+		p.take_damage(amount, dir, &"friendly")
+
+
 ## Shoves a player (tank charge, boss slam).
 func push_player(p: Player, v: Vector2) -> void:
 	if not is_instance_valid(p):
@@ -469,6 +484,23 @@ func _zmelee(id: int, dir: Vector2) -> void:
 	var z := get_zombie(id)
 	if z:
 		z.melee_hit(dir, multiplayer.get_remote_sender_id())
+
+
+## The local player slid into a zombie: it is shoved aside (the host applies it).
+func shove_zombie(z: Zombie, dir: Vector2, force: float, stun: float) -> void:
+	if not is_instance_valid(z):
+		return
+	if Net.is_host():
+		z.shove(dir, force, stun)
+	else:
+		_zshove.rpc_id(1, z.net_id, dir, force, stun)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _zshove(id: int, dir: Vector2, force: float, stun: float) -> void:
+	var z := get_zombie(id)
+	if z:
+		z.shove(dir.normalized(), minf(force, Tuning.SLIDE_SHOVE_FORCE), minf(stun, Tuning.SLIDE_SHOVE_STUN))
 
 
 ## Host: what a hit looks like, on the other copies.

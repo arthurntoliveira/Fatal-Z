@@ -15,6 +15,7 @@ const MULTI_SCENE := "res://scenes/ui/multiplayer_menu.tscn"
 const LOBBY_SCENE := "res://scenes/ui/lobby.tscn"
 const CREDITS_SCENE := "res://scenes/ui/credits.tscn"
 const CONTROLS_SCENE := "res://scenes/ui/controls.tscn"
+const SETTINGS_SCENE := "res://scenes/ui/settings.tscn"
 const RUN_SCENE := "res://scenes/maps/city_playtest.tscn"
 const RESULTS_SCENE := "res://scenes/ui/results.tscn"
 

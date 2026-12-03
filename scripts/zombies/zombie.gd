@@ -43,12 +43,10 @@ signal died(zombie: Zombie)
 enum State { EMERGE, CHASE, WINDUP, RECOVER, CROUCH, LEAP, SPIT, CHARGE_WINDUP, CHARGE, SLAM, STUN, DEAD }
 
 const SLAM_RADIUS := 150.0
-## Boss slam: warning time and seconds between slams (calm / enraged), and
-## how far it leaps at the player to slam (px).
+## Boss slam (calm): warning time and seconds between slams, and how far it
+## leaps at the player to slam (px). Enraged: Tuning.BOSS_ENRAGE_*.
 const SLAM_WINDUP := 0.85
-const SLAM_WINDUP_ENRAGED := 0.65
 const SLAM_EVERY := 2.8
-const SLAM_EVERY_ENRAGED := 1.5
 const SLAM_LEAP := 360.0
 ## Around the player: how many sides the horde spreads over, and how close a
 ## flanker gets before it stops circling and goes straight in.
@@ -436,8 +434,8 @@ func _spit_state() -> void:
 	_move()
 	if _state_t >= _state_len:
 		if _player_alive():
-			var aim := _player.global_position + _player.velocity * 0.45
 			var mouth := global_position + Vector2(_dir.x * 6.0, -24.0 * _scale / 1.75)
+			var aim := _spit_aim(mouth)
 			if NetGame.instance:
 				NetGame.instance.spit(mouth, aim)
 			else:
@@ -445,6 +443,20 @@ func _spit_state() -> void:
 			_lunge = -_dir * 6.0
 		_special_cd = randf_range(3.0, 4.2)
 		_set_state(State.RECOVER, 0.4)
+
+
+## Where to spit: where the player will be when the goo lands if they keep
+## moving the same way (the flight time grows with the distance, see
+## ZombieSpit.flight_time()), at most Tuning.SPIT_MAX_LEAD ahead of them.
+func _spit_aim(from: Vector2) -> Vector2:
+	var p := _player.global_position
+	var lead := _player.velocity * Tuning.SPIT_LEAD
+	var aim := p
+	# A few passes: the landing spot changes the flight time.
+	for i in 4:
+		var t := ZombieSpit.flight_time(from.distance_to(aim))
+		aim = p + (lead * t).limit_length(Tuning.SPIT_MAX_LEAD)
+	return aim
 
 
 ## Tank wind-up: two heavy stomps, flushing red, then a straight charge.
@@ -677,7 +689,7 @@ func take_hit(amount: float, dir: Vector2, point: Vector2, by := 0) -> void:
 		NetGame.instance.zombie_hit_fx(self, amount, dir, point)
 	if stats.special == "boss" and not _enraged and health < max_health * 0.5:
 		_enraged = true
-		speed *= 1.3
+		speed *= Tuning.BOSS_ENRAGE_SPEED
 		_effect(&"enrage")
 	hurt.emit(self, amount)
 	if health <= 0.0:
@@ -726,9 +738,10 @@ func melee_hit(dir: Vector2, by := 0) -> void:
 		_stun(MELEE_STUN)
 
 
-## A shove that does no harm (a player getting back up alone, RECOVERY):
-## pushed away and staggered (tanks and the mini-boss only get pushed).
-func shove(dir: Vector2, force: float) -> void:
+## A shove that does no harm (a player getting back up alone, RECOVERY, or
+## sliding into it): pushed away and staggered for `stun` seconds (tanks and
+## the mini-boss only get pushed).
+func shove(dir: Vector2, force: float, stun := 0.9) -> void:
 	if state == State.DEAD or puppet:
 		return
 	_knock += dir * force / sqrt(float(stats.mass))
@@ -738,8 +751,14 @@ func shove(dir: Vector2, force: float) -> void:
 		return
 	if kind == "walker" or kind == "leaper" or kind == "spitter":
 		_move_vel = Vector2.ZERO
-		_attack_cd = maxf(_attack_cd, 0.6)
-		_stun(0.9)
+		_attack_cd = maxf(_attack_cd, minf(0.6, stun + 0.2))
+		_stun(stun)
+
+
+## Size of the body relative to a walker (1 = walker; tanks and the boss are
+## bigger). The player bumps into this (Player, Tuning.ZOMBIE_BLOCK_RADIUS).
+func body_scale() -> float:
+	return _scale / 1.75
 
 
 ## Explosions hurt and stagger every zombie in range (tanks too).
@@ -808,14 +827,22 @@ func _update_slam(delta: float) -> void:
 			_target = spawner.call(&"on_navmesh", _target)
 	else:
 		return
-	_slam_cd = SLAM_EVERY_ENRAGED if _enraged else SLAM_EVERY
-	var windup := SLAM_WINDUP_ENRAGED if _enraged else SLAM_WINDUP
+	if _enraged:
+		_slam_cd = Tuning.BOSS_ENRAGE_SLAM_EVERY_SOLO if _alone() else Tuning.BOSS_ENRAGE_SLAM_EVERY_TEAM
+	else:
+		_slam_cd = SLAM_EVERY
+	var windup := Tuning.BOSS_ENRAGE_SLAM_WINDUP if _enraged else SLAM_WINDUP
 	_set_state(State.SLAM, windup + (0.3 if _slam_leap else 0.0))
 
 
 ## How far the slam reaches (wider when enraged).
 func _slam_radius() -> float:
-	return SLAM_RADIUS * (1.2 if _enraged else 1.0)
+	return SLAM_RADIUS * (Tuning.BOSS_ENRAGE_SLAM_RADIUS if _enraged else 1.0)
+
+
+## True when there is only one player in the game (solo, or a session of one).
+func _alone() -> bool:
+	return NetGame.instance == null or NetGame.instance.players.size() <= 1
 
 
 func _slam_state() -> void:
@@ -855,10 +882,12 @@ func _slam_state() -> void:
 				if _hurt_player(damage, away):
 					_push_player(away * 380.0)
 		_slam_leap = false
-		# Enraged, it goes straight on into a charge if the player is at range.
-		if _enraged:
+		# Enraged, it often goes straight on into a charge if the player is at
+		# range (more often with teammates around).
+		var chain := Tuning.BOSS_ENRAGE_CHAIN_SOLO if _alone() else Tuning.BOSS_ENRAGE_CHAIN_TEAM
+		if _enraged and randf() < chain:
 			_special_cd = minf(_special_cd, 0.4)
-		_set_state(State.RECOVER, 0.35 if _enraged else 0.45)
+		_set_state(State.RECOVER, Tuning.BOSS_ENRAGE_RECOVER if _enraged else 0.45)
 
 
 func _stun(time: float) -> void:

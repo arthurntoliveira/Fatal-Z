@@ -9,8 +9,36 @@ extends RefCounted
 const BOSS_EVERY := 10
 ## The horde is lighter on mini-boss rounds.
 const BOSS_ROUND_HORDE := 0.6
-## Zombies of the first five rounds (then the formula in count()).
-const EARLY_COUNTS := [6, 8, 13, 18, 24]
+## Mini-boss health (on top of boss_health() and the difficulty): a flat
+## multiplier, and how much each extra player adds (+100% per teammate: a
+## squad of 2 fights a boss with twice the health of a solo one).
+const BOSS_HEALTH_MULT := 1.35
+const BOSS_HEALTH_PER_PLAYER := 1.0
+
+## Zombies per round (before the difficulty and the team size): one smooth
+## curve, BASE + PER_ROUND x (r-1) + CURVE x (r-1)^2, so no round brings a
+## sudden wall of zombies. Round 1: 6, round 5: 16, round 10: 31, round 20: 70.
+const COUNT_BASE := 6.0
+const COUNT_PER_ROUND := 2.2
+const COUNT_CURVE := 0.06
+
+## Zombies alive at once: BASE + PER_ROUND x r, up to CAP (no jump at a given
+## round). Round 1: 7, round 5: 13, round 10: 20, CAP from round 13.
+const MAX_ALIVE_BASE := 5.0
+const MAX_ALIVE_PER_ROUND := 1.5
+const MAX_ALIVE_CAP := 24
+
+## Seconds between two groups coming out: START on round 1, times DECAY every
+## round, never under MIN. Round 1: 2.2 s, round 5: 1.65 s, round 10: 1.15 s.
+const SPAWN_INTERVAL_START := 2.2
+const SPAWN_INTERVAL_DECAY := 0.93
+const SPAWN_INTERVAL_MIN := 0.5
+
+## How many come out together: 1 until BURST_FROM, then the average grows by
+## BURST_PER_ROUND a round (a fraction is a chance of one more), up to BURST_MAX.
+const BURST_FROM := 5
+const BURST_PER_ROUND := 0.15
+const BURST_MAX := 3
 ## Seconds between rounds.
 const BREAK_TIME := 10.0
 const STARTING_POINTS := 500
@@ -33,12 +61,8 @@ static func is_boss_round(r: int) -> bool:
 
 ## Zombies in round r (before the difficulty).
 static func count(r: int) -> int:
-	var n: float
-	if r <= EARLY_COUNTS.size():
-		n = EARLY_COUNTS[maxi(r, 1) - 1]
-	else:
-		var k := r - EARLY_COUNTS.size()
-		n = 24.0 + 2.0 * k + floorf(k * k * 0.05)
+	var k := float(maxi(r, 1) - 1)
+	var n := COUNT_BASE + COUNT_PER_ROUND * k + COUNT_CURVE * k * k
 	if is_boss_round(r):
 		n *= BOSS_ROUND_HORDE
 	return maxi(roundi(n), 1)
@@ -61,7 +85,7 @@ static func speed(r: int) -> float:
 
 ## Zombies alive at once.
 static func max_alive(r: int) -> int:
-	return mini(6 + r * 2, 16 if r < 8 else 24)
+	return mini(roundi(MAX_ALIVE_BASE + MAX_ALIVE_PER_ROUND * r), MAX_ALIVE_CAP)
 
 
 ## Chance that a walker of round r is a runner (fast, like CoD's sprinters):
@@ -76,13 +100,17 @@ const RUNNER_SPEED := 1.75
 
 ## Seconds between two groups of zombies coming out.
 static func spawn_interval(r: int) -> float:
-	return maxf(1.9 * pow(0.9, r - 1), 0.4)
+	return maxf(SPAWN_INTERVAL_START * pow(SPAWN_INTERVAL_DECAY, r - 1), SPAWN_INTERVAL_MIN)
 
 
-## How many come out together (each from its own door): from round 6 they
-## arrive in groups, so they pile up instead of trickling in one by one.
+## How many come out together (each from its own door): after BURST_FROM they
+## start to arrive in groups, a little more often every round (see BURST_*).
 static func spawn_burst(r: int) -> int:
-	return 1 + int(r >= 6) + int(r >= 12)
+	var avg := clampf(1.0 + BURST_PER_ROUND * (r - BURST_FROM), 1.0, float(BURST_MAX))
+	var n := int(avg)
+	if randf() < avg - n:
+		n += 1
+	return mini(n, BURST_MAX)
 
 
 ## Mix of kinds {kind: weight} in round r.
@@ -106,4 +134,9 @@ static func max_tanks(r: int) -> int:
 ## every time it comes back.
 static func boss_health(r: int) -> float:
 	var k := r / BOSS_EVERY
-	return 1.0 + 0.75 * (k - 1)
+	return (1.0 + 0.75 * (k - 1)) * BOSS_HEALTH_MULT
+
+
+## Mini-boss health multiplier for a team of `players`.
+static func boss_team_health(players: int) -> float:
+	return 1.0 + BOSS_HEALTH_PER_PLAYER * maxi(players - 1, 0)

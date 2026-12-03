@@ -55,9 +55,13 @@ pulseira do hospital, na primeira vez que abre o jogo.
 
 1. **Primeira vez:** a história é datilografada na tela, depois o jogador
    escreve o nome do herói na pulseira do hospital (é também o nome da conta).
-2. **Menu principal:** SOLO, MULTIPLAYER, CONTROLS, CREDITS, QUIT. SOLO e
-   MULTIPLAYER mostram o melhor resultado (round e pontuação). O fundo é a
-   própria cidade à noite, filmada como câmera de segurança.
+2. **Menu principal:** SOLO, MULTIPLAYER, CONTROLS, SETTINGS, CREDITS, QUIT.
+   SOLO e MULTIPLAYER mostram o melhor resultado (round e pontuação). O fundo é
+   a própria cidade à noite, filmada como câmera de segurança.
+   **SETTINGS** (também no menu de pausa): janela ou tela cheia, tamanho da
+   janela, vsync, volume geral / do jogo / da interface (passos de 10%),
+   sensibilidade do mouse (50% a 200%) e as teclas (duas páginas). Tudo é
+   aplicado e salvo na hora, em `user://settings.cfg`.
 3. **Solo:** escolhe o mapa e START.
 4. **Multiplayer:** HOST A GAME abre um lobby; quem entra marca READY; o jogo
    começa após contagem de 3 s quando todos estão prontos.
@@ -104,6 +108,11 @@ restaurar a energia, seringas, Infestor
 | Comprar / usar | F | X |
 | Pausa | Esc | — |
 
+As teclas e os botões do mouse podem ser trocados em SETTINGS > KEYS (as
+setas, a roda do mouse e o controle continuam valendo). Uma tecla que já é de
+outra ação troca de lugar com ela. Os avisos do HUD e a tela CONTROLS mostram
+sempre a tecla escolhida.
+
 ---
 
 ## 5. O mapa: THE CITY
@@ -146,22 +155,26 @@ Fonte: `data/maps/01_city.tres`.
 
 | Round | Zumbis (solo) | Vivos ao mesmo tempo | Vida do zumbi comum | Velocidade | Corredores | Intervalo entre grupos (s) | Por grupo | Tipos |
 |---:|---:|---:|---:|---:|---:|---:|---:|---|
-| 1 | 8 | 10 | 143 | ×0.81 | 0% | 1.90 | 1 | comum 100% |
-| 2 | 10 | 13 | 193 | ×0.90 | 0% | 1.71 | 1 | comum 100% |
-| 3 | 16 | 15 | 243 | ×0.99 | 0% | 1.54 | 1 | comum 93%, saltador 7% |
-| 4 | 23 | 18 | 293 | ×1.06 | 9% | 1.39 | 1 | comum 86%, saltador 14% |
-| 5 | 30 | 20 | 343 | ×1.12 | 18% | 1.25 | 1 | comum 77%, saltador 18%, cuspidor 5% |
-| 6 | 33 | 20 | 393 | ×1.14 | 27% | 1.12 | 2 | comum 69%, saltador 22%, cuspidor 8% |
-| 7 | 35 | 20 | 443 | ×1.16 | 36% | 1.01 | 2 | + tanque 1% |
-| 8 | 38 | 28 | 493 | ×1.19 | 45% | 0.91 | 2 | + tanque 2% |
-| 9 | 40 | 30 | 543 | ×1.21 | 54% | 0.82 | 2 | + tanque 4% |
-| **10** | **26 + chefe** | 30 | 593 | ×1.23 | 55% | 0.74 | 2 | + tanque 5% |
-| 12 | 50 | 30 | 679 | ×1.28 | 55% | 0.60 | 3 | |
-| 15 | 61 | 30 | 832 | ×1.34 | 55% | 0.43 | 3 | |
-| **20** | **49 + chefe** | 30 | 1167 | ×1.40 | 55% | 0.40 | 3 | |
-| 25 | 105 | 30 | 1637 | ×1.40 | 55% | 0.40 | 3 | |
-| **30** | **79 + chefe** | 30 | 2296 | ×1.40 | 55% | 0.40 | 3 | |
+| 1 | 8 | 9 | 143 | ×0.81 | 0% | 2.20 | 1 | comum 100% |
+| 2 | 10 | 10 | 193 | ×0.90 | 0% | 2.05 | 1 | comum 100% |
+| 3 | 14 | 13 | 243 | ×0.99 | 0% | 1.90 | 1 | comum 93%, saltador 7% |
+| 4 | 16 | 14 | 293 | ×1.06 | 9% | 1.77 | 1 | comum 86%, saltador 14% |
+| 5 | 20 | 16 | 343 | ×1.12 | 18% | 1.65 | 1 | comum 77%, saltador 18%, cuspidor 5% |
+| 6 | 24 | 18 | 393 | ×1.14 | 27% | 1.53 | 1.15 | comum 69%, saltador 22%, cuspidor 8% |
+| 7 | 26 | 20 | 443 | ×1.16 | 36% | 1.42 | 1.3 | + tanque 1% |
+| 8 | 30 | 21 | 493 | ×1.19 | 45% | 1.32 | 1.45 | + tanque 2% |
+| 9 | 34 | 24 | 543 | ×1.21 | 54% | 1.23 | 1.6 | + tanque 4% |
+| **10** | **23 + chefe** | 25 | 593 | ×1.23 | 55% | 1.14 | 1.75 | + tanque 5% |
+| 12 | 46 | 29 | 679 | ×1.28 | 55% | 0.99 | 2.05 | |
+| 15 | 61 | 30 | 832 | ×1.34 | 55% | 0.80 | 2.5 | |
+| **20** | **53 + chefe** | 30 | 1167 | ×1.40 | 55% | 0.55 | 3 | |
+| 25 | 116 | 30 | 1637 | ×1.40 | 55% | 0.50 | 3 | |
+| **30** | **90 + chefe** | 30 | 2296 | ×1.40 | 55% | 0.50 | 3 | |
 
+- **Curva suave:** a quantidade de zumbis, quantos ficam vivos ao mesmo tempo, o
+  ritmo e o tamanho dos grupos sobem um pouco a cada round, sem saltos (antes o
+  round 3 já trazia o dobro do round 2 e o round 8 subia de 20 para 28 vivos de
+  uma vez). "Por grupo" é a média: 1.45 quer dizer 1 ou 2, com 45% de chance de 2.
 - **Corredores** são zumbis comuns 75% mais rápidos (a partir do round 4).
 - **A cada 10 rounds** vem o chefe PATIENT ZERO, e a horda é 40% menor. O round
   só acaba quando ele morre; ele deixa um Max Ammo.
@@ -186,10 +199,20 @@ por 1,3 no HARD).
 | Saltador (Leaper) | 80 | 104 | 16 | 80 | 3 | Rápido e frágil; se agacha e salta. Um tiro no ar o derruba |
 | Cuspidor (Spitter) | 130 | 56 | 20 | 80 | 5 | Mantém distância e cospe ácido que queima e deixa lento |
 | Tanque (Tank) | 650 | 46 | 28 | 250 | 7 | Grande e resistente; investe. Bater numa parede o atordoa |
-| PATIENT ZERO (chefe) | 3500 | 56 | 30 | 1500 | 10, 20, 30... | Investe, pula no jogador e bate no chão (um anel vermelho marca onde vai cair). Abaixo de metade da vida fica enfurecido: mais rápido e ataca mais |
+| PATIENT ZERO (chefe) | 3500 | 56 | 30 | 1500 | 10, 20, 30... | Investe, pula no jogador e bate no chão (um anel vermelho marca onde vai cair). Abaixo de metade da vida fica enfurecido: mais rápido e ataca mais (no solo, um pouco menos que em grupo) |
 
-- Vida do chefe no HARD: 4.550 no round 10, cerca de 7.960 no round 20, 11.375 no round 30
-  (e ×1,45 por jogador a mais no multiplayer).
+- Vida do chefe no HARD: 6.143 no round 10, 10.749 no round 20, 15.356 no round 30
+  (e +100% por jogador a mais no multiplayer: 12.285 com 2 jogadores e 24.570
+  com 4 no round 10).
+- Enfurecido, o chefe continua difícil mas deixa uma janela para atirar: depois
+  de cada pancada fica 0,6 s parado. Sozinho, ele bate a cada 2,3 s e emenda uma
+  investida em 35% das vezes; em grupo, a cada 1,7 s e 75% das vezes.
+- O cuspidor mira onde o jogador vai estar quando a gosma cair. A poça fica 9 s
+  no chão e deixa quem pisa nela 45% mais lento; um acerto direto cobre a tela
+  de gosma verde: por 1,5 s mal dá para ver através dela, depois ela escorre e some até os 5 s
+  (vida, munição e avisos continuam visíveis).
+- Os zumbis bloqueiam a passagem do jogador (sem prender: dá para se espremer
+  devagar); o slide atravessa e empurra os zumbis para o lado.
 
 Fonte: `scripts/zombies/zombie_catalog.gd`.
 
@@ -271,6 +294,7 @@ Fontes: `scripts/game/arsenal.gd` e `scripts/rounds/mystery_box.gd`.
 
 - **15.000 pontos:** dobra o dano da arma na mão. As balas viram laser; as
   explosões viram plasma roxo.
+- A arma melhorada volta com a munição cheia (pente e reserva).
 - Cada arma carregada pode ser melhorada uma vez. Trocar a arma perde a
   melhoria.
 - Precisa da energia restaurada.
@@ -402,7 +426,8 @@ Uma única dificuldade, **HARD**, no solo e no multiplayer:
 |---|---|---|---|---|---|
 | ×1,3 | ×1,3 | ×1,25 | ×1,12 | 25% mais frequentes | ×1,5 |
 
-No multiplayer, a horda e a vida do chefe crescem **45% por jogador a mais**.
+No multiplayer, a horda cresce **45% por jogador a mais** e a vida do chefe
+**100% por jogador a mais**.
 
 Fonte: `scripts/game/difficulty.gd`.
 
@@ -414,6 +439,13 @@ Fonte: `scripts/game/difficulty.gd`.
 - O host roda o jogo (zumbis, rounds, pontos, caixa, barricadas, power-ups) e
   os outros acompanham. Cada jogador controla seu personagem sem atraso.
 - **Pontos são de cada jogador.** Power-ups valem para todos.
+- **Fogo amigo:** tiros e explosões ferem os colegas com 10% do dano.
+- **Morrer custa caro:** quem sangra até morrer perde metade dos pontos.
+- **Pedir uma compra:** sem pontos para algo (arma, caixa, barricada, seringa),
+  o jogador aperta T e o pedido aparece para o squad; quem apertar Y paga com
+  os próprios pontos e o item vai para quem pediu.
+- Morto, o jogador assiste a um colega e troca de colega com clique, Q / E ou
+  a roda do mouse.
 - O jogo acaba quando ninguém está de pé.
 - Rede: ENet na porta UDP 24680; jogos são encontrados na UDP 24681.
 
@@ -443,6 +475,8 @@ Fonte: `scripts/game/difficulty.gd`.
 |---|---|
 | Rounds (quantidade, vida, velocidade, tipos, ritmo, chefe, pontos, power-ups) | `scripts/rounds/rounds.gd` |
 | Dificuldade | `scripts/game/difficulty.gd` |
+| Fogo amigo, bloqueio dos zumbis, empurrão do slide, penalidade de morte, gosma do cuspidor, chefe enfurecido, pedidos de compra | `scripts/game/tuning.gd` |
+| Opções de SETTINGS (tamanhos de janela, faixa da sensibilidade, passo do volume, ações com tecla trocável) | `scripts/game/settings.gd` |
 | Zumbis (vida, velocidade, dano, pontos) | `scripts/zombies/zombie_catalog.gd` |
 | Armas (dano, cadência, pente, recarga) | `scripts/weapons/weapon_catalog.gd` |
 | Caixa, munição de reserva, arma inicial | `scripts/game/arsenal.gd` |

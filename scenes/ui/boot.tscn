@@ -1,8 +1,8 @@
-[gd_scene format=3]
+[gd_scene format=3 uid="uid://dlre2at2u2l8s"]
 
-[ext_resource type="Script" path="res://scripts/ui/boot.gd" id="1"]
+[ext_resource type="Script" uid="uid://crwp50cy6v57g" path="res://scripts/ui/boot.gd" id="1"]
 
-[node name="Boot" type="ColorRect"]
+[node name="Boot" type="ColorRect" unique_id=1887877868]
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0

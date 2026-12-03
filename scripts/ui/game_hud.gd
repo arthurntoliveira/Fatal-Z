@@ -22,6 +22,9 @@ extends CanvasLayer
 ##   name tags over their heads (Player), edge markers for teammates who are
 ##   down, the revive bar while holding F, and while down or dead a banner
 ##   (bleeding out / watching a teammate until the next round).
+## - Multiplayer buy requests: "T ASK THE SQUAD" next to a price the player
+##   cannot pay, and the teammates' requests under the team list (Y pays).
+## - Spitter goo that hits the player directly splashes the screen (GooSplat).
 ## - When nobody is left standing, GAME OVER shows, then the results screen.
 ## - Pause menu (Esc): resume, restart, quit to menu. In multiplayer the game
 ##   does not stop: resume or leave the game.
@@ -99,6 +102,7 @@ var _pop_tween: Tween
 var _callout_tween: Tween
 var _notice_tween: Tween
 var _team: Label
+var _requests: Label
 var _status: Label
 var _status_sub: Label
 var _hold_bar: Control
@@ -155,6 +159,7 @@ func _process(delta: float) -> void:
 	_update_status()
 	if _hub and NetGame.online() and Engine.get_process_frames() % 10 == 0:
 		_update_team()
+	_update_requests()
 	_points_label.position.x = sin(_t * 60.0) * 6.0 * _shake
 	_points_label.label_settings.font_color = BONE.lerp(BLOOD, minf(_shake * 2.0, 1.0))
 	if _player:
@@ -334,6 +339,14 @@ func _build() -> void:
 	_team.offset_top = 16
 	_team.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	root.add_child(_team)
+	# Under it: the teammates' buy requests.
+	_requests = _label(22, GOLD)
+	_requests.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_requests.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_requests.offset_right = -28
+	_requests.offset_top = 130
+	_requests.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	root.add_child(_requests)
 
 	# Center: down / dead banner (multiplayer).
 	var status_box := VBoxContainer.new()
@@ -395,6 +408,7 @@ func _build_damage_layer() -> void:
 	_downed_rect.visible = false
 	vignette.add_child(_downed_rect)
 	vignette.add_child(_damage_rect)
+	vignette.add_child(GooSplat.new())
 
 
 ## The color drains while down (getting up alone it seeps back in as the
@@ -777,15 +791,34 @@ func _update_prompt() -> void:
 	if p.is_empty():
 		return
 	var info := bool(p.get("info", false))
-	_prompt_text.text = String(p.text) if info else "F   %s" % String(p.text)
+	_prompt_text.text = String(p.text) if info else "%s   %s" % [Settings.key_name(&"interact"), String(p.text)]
 	_prompt_text.label_settings.font_color = BONE_DIM if info else BONE
 	if float(p.get("hold", 0.0)) > 0.0:
-		_prompt_text.text = "HOLD F   %s" % String(p.text)
+		_prompt_text.text = "HOLD %s   %s" % [Settings.key_name(&"interact"), String(p.text)]
 	var price := int(p.get("price", 0))
 	_prompt_price.visible = price > 0
 	_prompt_price.text = _thousands(price)
 	var affordable := _director != null and _director.can_afford(price)
 	_prompt_price.label_settings.font_color = GOLD if affordable else BLOOD
+	if _interactor.can_request():
+		_prompt_text.text += "   ·   %s  ASK THE SQUAD" % Settings.key_name(&"request_buy")
+
+
+## The teammates' buy requests (newest last: Y pays for it).
+func _update_requests() -> void:
+	_requests.visible = false
+	if _director == null or _over or not NetGame.online():
+		return
+	var open := _director.open_requests()
+	if open.is_empty():
+		return
+	var lines := []
+	for r in open:
+		lines.append("%s ASKS: %s   %s   %d" % [Net.player_name(int(r.from)), String(r.text),
+			_thousands(int(r.price)), ceili(maxf(float(r.left), 0.0))])
+	lines.append("%s   PAY FOR %s" % [Settings.key_name(&"accept_request"), Net.player_name(int(open[-1].from))])
+	_requests.text = "\n".join(lines)
+	_requests.visible = true
 
 
 ## Fills while F is held next to a downed teammate.
@@ -856,6 +889,11 @@ func _update_status() -> void:
 		var mate := _player.spectating()
 		_status_sub.text = ("WATCHING %s   ·   BACK NEXT ROUND" % Net.player_name(mate.peer_id)) if mate \
 			else "BACK NEXT ROUND"
+		if mate and _hub and _hub.standing_players().size() > 1:
+			_status_sub.text += "\n%s / %s / %s   SWITCH PLAYER" % [Settings.key_name(&"shoot"),
+				Settings.key_name(&"previous_weapon"), Settings.key_name(&"next_weapon")]
+		if Tuning.DEATH_POINTS_LOST > 0.0:
+			_status_sub.text += "\nLOST %d%% OF YOUR POINTS" % roundi(Tuning.DEATH_POINTS_LOST * 100.0)
 
 
 func _update_power_ups() -> void:
@@ -962,14 +1000,17 @@ static func _thousands(n: int) -> String:
 
 # --- Pause ---------------------------------------------------------------------
 
-const PAUSE_ITEMS := ["RESUME", "CONTROLS", "RESTART", "QUIT TO MENU"]
+const PAUSE_ITEMS := ["RESUME", "CONTROLS", "SETTINGS", "RESTART", "QUIT TO MENU"]
 ## Multiplayer: the game goes on behind the menu.
-const PAUSE_ITEMS_ONLINE := ["RESUME", "CONTROLS", "LEAVE THE GAME"]
+const PAUSE_ITEMS_ONLINE := ["RESUME", "CONTROLS", "SETTINGS", "LEAVE THE GAME"]
 var _pause: Control
 var _pause_list: Control
 ## CONTROLS: the keys (ControlsSheet) in place of the list, until BACK.
 var _pause_controls: Control
 var _controls_open := false
+## SETTINGS: the settings screen over the pause menu, until it closes.
+var _settings_view: Control
+const SETTINGS_LAYER := 20
 var _pause_labels: Array[Label] = []
 var _pause_row := 0
 var _menu_open := false
@@ -1078,6 +1119,10 @@ func _show_controls(on: bool) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if _over:
 		return
+	if _menu_open and is_instance_valid(_settings_view):
+		# The settings screen takes the keys (it gets them first).
+		get_viewport().set_input_as_handled()
+		return
 	if _menu_open and _controls_open:
 		# The controls are open: any of these goes back to the list.
 		if event.is_action_pressed(&"ui_cancel") or event.is_action_pressed(&"ui_accept") \
@@ -1131,12 +1176,38 @@ func _pause_accept() -> void:
 			_set_paused(false)
 		"CONTROLS":
 			_show_controls(true)
+		"SETTINGS":
+			_show_settings()
 		"RESTART":
 			get_tree().paused = false
 			Game.retry()
 		"QUIT TO MENU", "LEAVE THE GAME":
 			get_tree().paused = false
 			Game.back_to_menu()
+
+
+func _show_settings() -> void:
+	var screen: MenuScreen = load(Game.SETTINGS_SCENE).instantiate()
+	screen.embedded = true
+	screen.closed.connect(_settings_closed)
+	# Over the gun panel (layer 10 too) and the rest of the HUD; under the
+	# crosshair. Freed with the pause menu.
+	var layer := CanvasLayer.new()
+	layer.layer = SETTINGS_LAYER
+	layer.add_child(screen)
+	_pause.add_child(layer)
+	_settings_view = screen
+	_pause_list.visible = false
+
+
+func _settings_closed() -> void:
+	if is_instance_valid(_settings_view):
+		_settings_view.get_parent().queue_free()
+	_settings_view = null
+	_pause_list.visible = true
+	# The keys may have changed: the CONTROLS sheet is drawn again.
+	_pause_controls.queue_free()
+	_build_pause_controls()
 
 
 ## Selects an item: it sits on a stroke of red paint, like in the menus.

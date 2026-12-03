@@ -9,32 +9,41 @@ const BONE := Color(0.91, 0.86, 0.74)
 const BONE_DIM := Color(0.58, 0.55, 0.49)
 const BLOOD := Color(0.74, 0.08, 0.06)
 
-const GAME := [
-	["MOVE", ["W", "A", "S", "D"]],
-	["AIM", ["MOUSE"]],
-	["SHOOT", ["LEFT CLICK"]],
-	["ZOOM IN", ["HOLD RIGHT CLICK"]],
-	["SLIDE", ["SPACE"]],
-	["RELOAD", ["R"]],
-	["RIFLE BUTT", ["V"]],
-	["SWITCH GUN", ["Q", "E", "WHEEL"]],
-	["BUY / USE", ["F"]],
-	["REVIVE", ["HOLD F"]],
-	["PAUSE", ["ESC"]],
-]
-const MENUS := [
-	["SELECT", ["W", "S"]],
-	["CHANGE", ["A", "D"]],
-	["CONFIRM", ["ENTER"]],
-	["BACK", ["ESC"]],
-]
+## The keys are the ones chosen in SETTINGS (Settings.key_name()).
+static func game_rows() -> Array:
+	var k := func(action: StringName) -> String: return Settings.key_name(action)
+	return [
+		["MOVE", [k.call(&"move_up"), k.call(&"move_left"), k.call(&"move_down"), k.call(&"move_right")]],
+		["AIM", ["MOUSE"]],
+		["SHOOT", [k.call(&"shoot")]],
+		["ZOOM IN", ["HOLD " + k.call(&"aim")]],
+		["SLIDE", [k.call(&"slide")]],
+		["RELOAD", [k.call(&"reload")]],
+		["RIFLE BUTT", [k.call(&"melee")]],
+		["SWITCH GUN", [k.call(&"previous_weapon"), k.call(&"next_weapon"), "WHEEL"]],
+		["BUY / USE", [k.call(&"interact")]],
+		["REVIVE", ["HOLD " + k.call(&"interact")]],
+		["ASK / PAY", [k.call(&"request_buy"), k.call(&"accept_request")]],
+		["SPECTATE", [k.call(&"previous_weapon"), k.call(&"next_weapon"), k.call(&"shoot")]],
+		["PAUSE", ["ESC"]],
+	]
+
+
+static func menu_rows() -> Array:
+	var k := func(action: StringName) -> String: return Settings.key_name(action)
+	return [
+		["SELECT", [k.call(&"move_up"), k.call(&"move_down")]],
+		["CHANGE", [k.call(&"move_left"), k.call(&"move_right")]],
+		["CONFIRM", ["ENTER"]],
+		["BACK", ["ESC"]],
+	]
 
 
 func _init() -> void:
 	add_theme_constant_override("separation", 90)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(_column("IN THE GAME", GAME))
-	var right := _column("MENUS", MENUS)
+	add_child(_column("IN THE GAME", game_rows()))
+	var right := _column("MENUS", menu_rows())
 	var gap := Control.new()
 	gap.custom_minimum_size = Vector2(0, 10)
 	right.add_child(gap)

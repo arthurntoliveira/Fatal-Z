@@ -25,6 +25,12 @@ extends CharacterBody2D
 ## (respawn()).
 ## Solo with the RECOVERY syringe: a fall puts the player down the same way,
 ## and after Perks.SELF_REVIVE_TIME they get back up alone (self_reviving).
+## A dead player switches between the teammates on their feet with a click,
+## Q / E or the mouse wheel (spectate_next()).
+##
+## Zombies are solid enough to block the way (_zombie_block()), but never
+## lock the player in; the slide goes through them and shoves them aside
+## (_slide_shove()). Numbers in Tuning (ZOMBIE_BLOCK_*, SLIDE_SHOVE_*).
 
 signal health_changed(health: float, max_health: float)
 signal damaged(amount: float)
@@ -146,6 +152,8 @@ var _perk_base := {}
 var _syringe_fx: SyringeFX
 ## Blood, the ring of time and the heartbeat while down.
 var downed_fx: DownedFX
+## Zombies already shoved by the current slide (each one once).
+var _slide_shoved := {}
 
 
 func _ready() -> void:
@@ -222,8 +230,10 @@ func _physics_process(delta: float) -> void:
 				_start_slide(input)
 			else:
 				_move_state(input, delta)
+				_zombie_block(delta)
 		State.SLIDE:
 			_slide_state(delta)
+			_slide_shove()
 
 	move_and_slide()
 	_update_aim()
@@ -247,6 +257,65 @@ func _move_state(input: Vector2, delta: float) -> void:
 		velocity = velocity.move_toward(Vector2.ZERO, friction * delta)
 
 
+## Zombies block the way: most of the push into a zombie is cancelled and an
+## overlapping player is eased out of it. Never all of it
+## (Tuning.ZOMBIE_BLOCK_STRENGTH < 1), so the player can always squeeze
+## through slowly and is never locked in by the horde.
+func _zombie_block(delta: float) -> void:
+	var push := Vector2.ZERO
+	var wanted := velocity
+	for n in get_tree().get_nodes_in_group(&"zombies"):
+		var z := n as Zombie
+		if z == null or z.state == Zombie.State.EMERGE or z.state == Zombie.State.LEAP \
+				or z.state == Zombie.State.DEAD:
+			continue
+		var r := Tuning.ZOMBIE_BLOCK_RADIUS * z.body_scale()
+		var d := global_position - z.global_position
+		var l2 := d.length_squared()
+		if l2 >= r * r or l2 < 0.01:
+			continue
+		var l := sqrt(l2)
+		var out := d / l
+		var into := -velocity.dot(out)
+		if into > 0.0:
+			velocity += out * into * Tuning.ZOMBIE_BLOCK_STRENGTH
+		push += out * Tuning.ZOMBIE_BLOCK_PUSH * (1.0 - l / r)
+	# However many zombies are in the way, the player keeps at least
+	# (1 - STRENGTH) of their speed where they want to go: never locked in.
+	var speed := wanted.length()
+	if speed > 1.0:
+		var ahead := wanted / speed
+		var short := speed * (1.0 - Tuning.ZOMBIE_BLOCK_STRENGTH) - velocity.dot(ahead)
+		if short > 0.0:
+			velocity += ahead * short
+			# ...and the easing-out does not push them back against it.
+			push -= ahead * minf(push.dot(ahead), 0.0)
+	if push != Vector2.ZERO:
+		# Eased out without going into the walls.
+		move_and_collide(push.limit_length(Tuning.ZOMBIE_BLOCK_PUSH) * delta)
+
+
+## Sliding into zombies: they are shoved aside (each one once per slide) and
+## the slide goes on through them.
+func _slide_shove() -> void:
+	for n in get_tree().get_nodes_in_group(&"zombies"):
+		var z := n as Zombie
+		if z == null or z.state == Zombie.State.EMERGE or z.state == Zombie.State.DEAD \
+				or _slide_shoved.has(z):
+			continue
+		var r := Tuning.ZOMBIE_BLOCK_RADIUS * z.body_scale() + 8.0
+		var d := z.global_position - global_position
+		if d.length_squared() > r * r:
+			continue
+		_slide_shoved[z] = true
+		var away := d.normalized() if d.length_squared() > 0.01 else _slide_direction.orthogonal()
+		var dir := (away + _slide_direction * 0.5).normalized()
+		if NetGame.instance:
+			NetGame.instance.shove_zombie(z, dir, Tuning.SLIDE_SHOVE_FORCE, Tuning.SLIDE_SHOVE_STUN)
+		else:
+			z.shove(dir, Tuning.SLIDE_SHOVE_FORCE, Tuning.SLIDE_SHOVE_STUN)
+
+
 func can_slide() -> bool:
 	return is_local and controls_enabled and state == State.MOVE \
 		and not is_injecting() and slide_cooldown_remaining <= 0.0
@@ -258,6 +327,7 @@ func _start_slide(direction: Vector2) -> void:
 	slide_cooldown_remaining = slide_cooldown
 	_iframes = maxf(_iframes, slide_iframes)
 	_slide_direction = direction
+	_slide_shoved.clear()
 	state = State.SLIDE
 	var start_speed := maxf(slide_speed, velocity.length())
 	velocity = _slide_direction * minf(start_speed, slide_max_speed)
@@ -460,16 +530,20 @@ func is_standing() -> bool:
 
 ## Zombie hit. Returns false if it did not land (invulnerable, down or dead).
 ## source "acid" is a burn: no claw marks or knockback, lighter shake.
+## source "friendly" (a teammate's shot) is as light, and leaves no
+## invulnerability (so it never shields the player from the zombies).
 ## Only the copy that owns the player takes damage (NetGame.damage_player()).
 func take_damage(amount: float, from_dir: Vector2, source := &"melee") -> bool:
 	if not is_local or not is_standing() or _iframes > 0.0:
 		return false
+	var light := source == &"acid" or source == &"friendly"
 	health = maxf(health - amount, 0.0)
 	_since_hurt = 0.0
-	_iframes = hit_iframes
+	if source != &"friendly":
+		_iframes = hit_iframes
 	_hurt_anim = 0.22
-	_flinch = signf(from_dir.x if from_dir.x != 0.0 else 1.0) * (0.06 if source == &"acid" else 0.2)
-	if source == &"acid":
+	_flinch = signf(from_dir.x if from_dir.x != 0.0 else 1.0) * (0.06 if light else 0.2)
+	if light:
 		get_tree().call_group(&"player_camera", &"add_trauma", 0.12)
 	else:
 		velocity += from_dir * hit_knockback
@@ -478,7 +552,7 @@ func take_damage(amount: float, from_dir: Vector2, source := &"melee") -> bool:
 		_hurt_fx(from_dir)
 		if NetGame.online():
 			_net_hurt.rpc(from_dir)
-	Sfx.play(&"hurt", 0.0 if source != &"acid" else -8.0)
+	Sfx.play(&"hurt", 0.0 if not light else -8.0)
 	health_changed.emit(health, max_health)
 	damaged.emit(amount)
 	if health <= 0.0:
@@ -830,6 +904,32 @@ func _update_spectate() -> void:
 		return
 	var mates := NetGame.instance.standing_players()
 	camera.set(&"follow", mates[0] if not mates.is_empty() else null)
+
+
+## Dead: a click, Q / E or the mouse wheel switches to another teammate.
+func _unhandled_input(event: InputEvent) -> void:
+	if not is_local or state != State.DEAD or NetGame.instance == null or not controls_enabled:
+		return
+	var step := 0
+	if event.is_action_pressed(&"next_weapon") or event.is_action_pressed(&"shoot"):
+		step = 1
+	elif event.is_action_pressed(&"previous_weapon"):
+		step = -1
+	if step != 0:
+		spectate_next(step)
+		get_viewport().set_input_as_handled()
+
+
+## Watches the next (step 1) or previous (-1) teammate on their feet.
+func spectate_next(step: int) -> void:
+	if NetGame.instance == null:
+		return
+	var mates := NetGame.instance.standing_players()
+	mates.erase(self)
+	if mates.is_empty():
+		return
+	var i := mates.find(spectating())
+	camera.set(&"follow", mates[posmod(i + step, mates.size())])
 
 
 ## Who the camera watches while dead (null = nobody / itself).

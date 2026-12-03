@@ -13,7 +13,7 @@ A man is heading off on vacation when he has an accident. He falls into a coma. 
 ## How a game works
 
 1. **First launch** types out the story, then asks the hero's name on his hospital wristband: the player names the character (it is also the account name, shown on a dog tag in the top right corner of the menus and over the player in multiplayer).
-2. **Main menu:** SOLO, MULTIPLAYER, CONTROLS, CREDITS, QUIT. SOLO and MULTIPLAYER each show the player's **best run** in that mode: the highest round reached and its score.
+2. **Main menu:** SOLO, MULTIPLAYER, CONTROLS, SETTINGS, CREDITS, QUIT. SETTINGS (also in the pause menu) holds window or fullscreen, window size, vsync, three volumes, mouse sensitivity and the keys; every change is applied and saved at once (`user://settings.cfg`). SOLO and MULTIPLAYER each show the player's **best run** in that mode: the highest round reached and its score.
 3. **Solo:** pick the MAP and START. The panel shows the map and the solo best run on it.
 4. **The game.** The player wakes up at the hospital with 500 points and the Service Pistol; the rest of the city is closed off by barricades. Zombies come out of the dark doorways of the buildings in rounds that get harder and harder: more zombies, more health, faster, and new kinds as the rounds go by (leapers from round 3, spitters from round 5, tanks from round 7). Every 10th round PATIENT ZERO, the mini-boss, joins the horde; the round only ends when it falls, and it drops a Max Ammo. There are 10 seconds between rounds.
 5. **Points are the money:** 10 per hit and 60 to 250 per kill (by kind, 1500 for PATIENT ZERO). They buy:
@@ -54,7 +54,10 @@ Up to 4 players on the same network: a LAN, or a virtual LAN like Radmin VPN to 
 - **MULTIPLAYER > HOST A GAME** opens a lobby on this computer. The host picks the map; everyone marks themselves READY, and the game starts after a 3-second countdown once all of them are. The lobby shows the host's addresses (the Radmin one is 26.x.x.x).
 - **Joining:** open games show up in the MULTIPLAYER list by themselves (the host broadcasts on the network every second). If one does not, **JOIN BY IP** connects to the host's address.
 - The game is the same as solo, for the whole team: zombies go after the nearest player on their feet, and there are more of them the more players there are. **Points are each player's own** (kills and hits pay the player who shot; the Nuke pays everyone). Power-ups count for everyone (Max Ammo fills every player's guns). Only the player who rolled the Mystery Box can take its gun.
-- **Down, not out:** a player who loses all health goes down: they crawl and can still shoot. A teammate holds F next to them for 3 seconds to revive them (half health). After 30 seconds they bleed out and watch a teammate until the next round, when they come back with the starting pistol. The game is over when nobody is left standing.
+- **Down, not out:** a player who loses all health goes down: they crawl and can still shoot. A teammate holds F next to them for 3 seconds to revive them (half health). After 30 seconds they bleed out, lose half their points, and watch a teammate (click, Q / E or the wheel switches teammate) until the next round, when they come back with the starting pistol. The game is over when nobody is left standing.
+- **Friendly fire:** bullets and explosions hurt teammates, at 10% of the damage.
+- **Ask the squad:** a player short of points for something (a wall gun, the Mystery Box, a barricade, a syringe) presses T in front of it; the request shows up for the others, and a teammate who presses Y pays for it with their own points, while the item goes to the one who asked.
+- These numbers (and the zombie blocking, the slide shove and the spitter goo) are in `scripts/game/tuning.gd`. PATIENT ZERO gets 100% more health per extra player (`scripts/rounds/rounds.gd`).
 - Escape opens a menu but does not stop the game (resume or leave). If the host leaves, the game ends for everyone. Games cannot be joined once started. After a game, PLAY AGAIN takes a player back to the lobby already READY (the next game starts when everyone is back and ready); MAIN MENU leaves the session (the host leaving ends it for everyone). Multiplayer games have their own best runs, apart from solo: the round the team reached and the player's own score.
 - Network: ENet on UDP port 24680 (games are found on UDP 24681). The first time, Windows may ask to let Godot through the firewall: allow it on private networks.
 
@@ -85,15 +88,15 @@ Open the project in Godot and press F5. The game starts at the name screen on th
 
 ## Zombies
 
-Zombies come out of the dark doorways around the player (a pair of eyes lights up first), or crawl out of the ground when no door is free. Zombies left far behind run to catch up, and the last zombies of a round run at the player. The horde does not queue up: about half the walkers and leapers are flankers that take up a spot on a side of the player (the least crowded one near them) and come in from there, all of them lead a running player, rush the last steps and lunge with the claw; new zombies favor doors on the far side from the horde and sometimes claw out of the ground behind the player. From round 6 they come out in groups (two, then three, each from its own door), so they pile up instead of trickling in one by one.
+Zombies come out of the dark doorways around the player (a pair of eyes lights up first), or crawl out of the ground when no door is free. Zombies left far behind run to catch up, and the last zombies of a round run at the player. The horde does not queue up: about half the walkers and leapers are flankers that take up a spot on a side of the player (the least crowded one near them) and come in from there, all of them lead a running player, rush the last steps and lunge with the claw; new zombies favor doors on the far side from the horde and sometimes claw out of the ground behind the player. After round 5 they start to come out in groups (each from its own door), a little more often every round, up to three at a time; the number of zombies, how many are alive at once and the pace all grow a little every round, with no sudden jump. Zombies block the player's way (never locking them in: the player can always squeeze through slowly); the slide goes through them and shoves them aside.
 
 | Type | Art | Behavior |
 |---|---|---|
 | Walker | `Zombie1` | The common one: shambles in and claws. From round 4 some are runners (more every round, up to over half). |
 | Leaper | `Zombie4` | Fast and fragile; crouches and pounces. Shoot it in the air to knock it down. From round 3. |
-| Spitter | `Zombie3` | Keeps its distance and spits goo that leaves a burning, slowing acid pool. From round 5. |
+| Spitter | `Zombie3` | Keeps its distance and spits goo where the player will be when it lands. The goo leaves a burning acid pool (9 s) that slows whoever steps in; a direct hit covers the player's screen in green goo: barely see-through for 1.5 s, then it runs off and is gone after 5 s (the HUD stays visible). From round 5. |
 | Tank | `Zombie2` | Big and tough; winds up and charges. Hitting a wall stuns it. From round 7, one or two at a time. |
-| PATIENT ZERO | `Zombie2` | The mini-boss of every 10th round, tougher each time. Charges at where the player is going and steers through the start of it; up close it slams the ground, from further away it leaps at the player and slams where it lands (a red ring marks the spot, the leap clears low cover). Enraged below half health: faster, slams sooner, wider and more often, and follows a slam with a charge. Drops a Max Ammo. |
+| PATIENT ZERO | `Zombie2` | The mini-boss of every 10th round, tougher each time. Charges at where the player is going and steers through the start of it; up close it slams the ground, from further away it leaps at the player and slams where it lands (a red ring marks the spot, the leap clears low cover). Enraged below half health: faster, slams wider and more often and often follows a slam with a charge, but stands still for a moment after each slam (a little gentler solo than in a squad; `scripts/game/tuning.gd`). Drops a Max Ammo. |
 
 Health regenerates after a few seconds without damage.
 
@@ -171,7 +174,7 @@ behavior with glowing plasma projectiles and blasts that burst into purple goo.
 The upgrade belongs to that carried weapon. Switching slots, reloading and
 refilling ammunition preserve it. Replacing/discarding the gun at a wall or
 the Mystery Box removes that gun's upgrade; acquiring it again starts normal.
-Both carried weapons may be improved, once each. Purchases are validated by
+The upgraded gun comes back with a full magazine and reserve. Both carried weapons may be improved, once each. Purchases are validated by
 the host; a delayed purchase invalidated by a changed inventory is refunded.
 
 ```sh
@@ -252,6 +255,7 @@ The game uses no audio files: every sound is built at startup from layers (`Soun
 ### Autoloads
 
 - `Save` (`scripts/game/save_manager.gd`): permanent profile (name, last map, the best run on each map in each mode, lifetime stats).
+- `Settings` (`scripts/game/settings.gd`): the player's settings (window, volumes, mouse sensitivity, keys), applied at start; `Settings.key_name(action)` is the key shown in prompts and on the CONTROLS sheet.
 - `Game` (`scripts/game/game.gd`): session: map of the next game, game stats, perks held, finishing a game once (best runs), scene changes.
 - `Net` (`scripts/net/net.gd`): multiplayer session: hosting and joining (ENet), the players, the lobby settings, finding games on the network.
 - `Cursor` (`scenes/ui/cursor.tscn`): animated crosshair and reload ring.

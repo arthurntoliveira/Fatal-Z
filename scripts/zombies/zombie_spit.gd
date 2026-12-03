@@ -5,7 +5,9 @@ extends Node2D
 ## both fly and lie on every copy, and each one only hurts its own player.
 ##
 ## ZombieSpit.launch(from, to) throws a glob; ZombieSpit.pool(pos) makes a pool
-## directly (the spitter leaves one when it dies).
+## directly (the spitter leaves one when it dies). A glob that lands right on
+## the player also splashes their screen with goo (GooSplat). Pool time, slow
+## and the direct-hit numbers are in Tuning (SPIT_*).
 
 const GOO := Color(0.64, 0.68, 0.2)
 const GOO_DARK := Color(0.2, 0.25, 0.06)
@@ -27,6 +29,11 @@ static func launch(from: Vector2, to: Vector2) -> void:
 	s.start = from
 	s.target = to
 	WeaponFX.overlay.add_child(s)
+
+
+## Seconds a glob flies over a distance (the spitter aims with it).
+static func flight_time(dist: float) -> float:
+	return clampf(dist / 380.0, 0.35, 0.85)
 
 
 ## This copy's player (acid only burns the player of the copy it is on, so
@@ -51,7 +58,7 @@ func _ready() -> void:
 	if _glob == null:
 		_glob = PixelArt.disc(3, GOO, GOO_DARK, GOO_LIGHT)
 	var dist := start.distance_to(target)
-	_flight = clampf(dist / 380.0, 0.35, 0.85)
+	_flight = ZombieSpit.flight_time(dist)
 	_arc = 26.0 + dist * 0.14
 
 
@@ -79,8 +86,10 @@ func _burst() -> void:
 	WeaponFX.flash_light(target, 0.9, 1.4, Color(0.7, 1.0, 0.25), 0.25)
 	# Each copy checks its own player (the glob flies on every copy).
 	var player := ZombieSpit.local_player()
-	if player and player.is_standing() and player.global_position.distance_to(target) < 26.0:
-		player.take_damage(DIRECT_DAMAGE, (player.global_position - start).normalized())
+	if player and player.is_standing() and player.global_position.distance_to(target) < Tuning.SPIT_DIRECT_RADIUS:
+		# Only when the hit lands (a slide's invulnerability dodges the goo too).
+		if player.take_damage(DIRECT_DAMAGE, (player.global_position - start).normalized()):
+			get_tree().call_group(&"goo_splat", &"splat")
 	pool(target)
 	queue_free()
 
@@ -102,7 +111,7 @@ func _draw() -> void:
 ## Acid pool on the ground: a lumpy dark-rimmed puddle with popping bubbles and
 ## a faint green glow. Hurts and slows the player inside it.
 class AcidPool extends Node2D:
-	const LIFE := 4.0
+	const LIFE := Tuning.SPIT_POOL_LIFE
 	const RADIUS := 26.0
 	const TICK_DAMAGE := 4.0
 
@@ -151,7 +160,7 @@ class AcidPool extends Node2D:
 		var d := player.global_position - global_position
 		var r := RADIUS * size * 0.85
 		if (d.x * d.x) / (r * r) + (d.y * d.y) / (r * r * 0.3) <= 1.0:
-			player.apply_slow(0.72, 0.25)
+			player.apply_slow(Tuning.SPIT_SLOW_FACTOR, Tuning.SPIT_SLOW_LINGER)
 			player.take_damage(TICK_DAMAGE, Vector2.ZERO, &"acid")
 
 	func _draw() -> void:

@@ -40,6 +40,9 @@ var state := State.IDLE
 var weapon := -1
 ## Peer id of the player who rolled (the only one who can take the gun).
 var roller := 0
+## Host: who paid for this roll (a teammate may pay for a buy request); the
+## points go back to them if the bear shows up.
+var _payer := 0
 
 var _uses := 0
 var _t := 0.0
@@ -141,7 +144,7 @@ func _reveal() -> void:
 	var actor := hub.get_player(roller) if hub else null
 	if _bear:
 		if director:
-			director.refund(Arsenal.BOX_PRICE, roller)
+			director.refund(Arsenal.BOX_PRICE, _payer if _payer != 0 else roller)
 			director.announce("BYE BYE", Color(0.86, 0.47, 0.18))
 		_leave()
 		if NetGame.online():
@@ -211,6 +214,7 @@ func interact(actor: Player) -> void:
 				if hub:
 					hub.to_owner(actor, &"feedback", [&"ui_error"])
 				return
+			_payer = director.last_payer
 			_uses += 1
 			var bear := _uses > SAFE_ROLLS and not _move_options().is_empty() and randf() < BEAR_CHANCE
 			if hub:

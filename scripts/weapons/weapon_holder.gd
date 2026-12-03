@@ -359,6 +359,8 @@ func apply_alien_upgrade(weapon: int, expected_inventory := -1) -> bool:
 	upgraded_weapons.append(weapon)
 	if player.is_local:
 		loadout_revision += 1
+		# The upgraded gun comes back full: magazine and reserve.
+		refill(weapon)
 	if weapon == index:
 		_pending_shell = -1.0
 		_refresh_upgrade()
@@ -462,6 +464,7 @@ func _fire() -> void:
 				var reach: float = data.range * (randf_range(0.8, 1.0) if data.pellets > 1 else 1.0)
 				var damage := float(data.damage) * player.perk_param("double_dose", "damage_mult", 1.0)
 				var end := _hitscan(from, dir, reach, damage, tracer_width, glow, exclude)
+				_friendly_fire(from, end[0], damage, dir)
 				ends.append(end[0])
 				walls.append(1 if end[1] else 0)
 				normals.append(end[2])
@@ -688,6 +691,29 @@ func _hitscan(from: Vector2, dir: Vector2, reach: float, damage: float,
 			_draw_tracer(from, hit.position, width, false, Vector2.ZERO, glow)
 			return [hit.position, false, Vector2.ZERO]
 	return [end, false, Vector2.ZERO]
+
+
+## Friendly fire (multiplayer): the first teammate on their feet the bullet
+## passes through (within Tuning.FRIENDLY_FIRE_HIT_RADIUS of their body, before
+## the wall it stopped at) takes Tuning.FRIENDLY_FIRE_MULT of its damage.
+func _friendly_fire(from: Vector2, to: Vector2, damage: float, dir: Vector2) -> void:
+	if not NetGame.online() or NetGame.instance == null or Tuning.FRIENDLY_FIRE_MULT <= 0.0:
+		return
+	var best: Player = null
+	var best_d := INF
+	for p in NetGame.instance.standing_players():
+		if p == player:
+			continue
+		var body := p.global_position + Vector2(0, -18)
+		var q := Geometry2D.get_closest_point_to_segment(body, from, to)
+		if q.distance_to(body) > Tuning.FRIENDLY_FIRE_HIT_RADIUS:
+			continue
+		var d := from.distance_squared_to(q)
+		if d < best_d:
+			best_d = d
+			best = p
+	if best:
+		NetGame.instance.friendly_fire(best, damage * Tuning.FRIENDLY_FIRE_MULT, dir)
 
 
 func _draw_tracer(from: Vector2, to: Vector2, width: float, wall: bool, normal: Vector2, glow: Color) -> void:

@@ -13,6 +13,14 @@ extends Node
 ##                                   "hold": seconds (F must be held that long)}
 ##                                  (seen from this copy's player)
 ##   interact(actor: Player) -> void   run by the host (NetGame.interact())
+##
+## Multiplayer: T (pad d-pad up) asks the squad to pay for the thing in front
+## when the player is short of points; Y (pad d-pad down) pays for a
+## teammate's request (RoundDirector buy requests).
+
+## Keys of the buy requests (added at start if the project has no such action).
+const REQUEST_ACTIONS := {&"request_buy": [KEY_T, JOY_BUTTON_DPAD_UP],
+	&"accept_request": [KEY_Y, JOY_BUTTON_DPAD_DOWN]}
 
 var _player: Player
 var _current: Node
@@ -22,6 +30,22 @@ var _hold := 0.0
 
 func _ready() -> void:
 	add_to_group(&"interactor")
+	add_actions()
+
+
+## Adds the buy request actions if the project has none (the Settings
+## autoload calls this first, so their keys can be changed too).
+static func add_actions() -> void:
+	for action in REQUEST_ACTIONS:
+		if InputMap.has_action(action):
+			continue
+		InputMap.add_action(action)
+		var key := InputEventKey.new()
+		key.physical_keycode = REQUEST_ACTIONS[action][0]
+		InputMap.action_add_event(action, key)
+		var pad := InputEventJoypadButton.new()
+		pad.button_index = REQUEST_ACTIONS[action][1]
+		InputMap.action_add_event(action, pad)
 
 
 func _process(delta: float) -> void:
@@ -71,8 +95,29 @@ func hold_progress() -> float:
 	return clampf(_hold / need, 0.0, 1.0)
 
 
+## True when T would ask the squad to pay for what F is showing.
+func can_request() -> bool:
+	var director := _director()
+	return director != null and is_instance_valid(_current) and director.can_request(_current, _prompt)
+
+
+func _director() -> RoundDirector:
+	return get_tree().get_first_node_in_group(&"round_director") as RoundDirector
+
+
 func _unhandled_input(event: InputEvent) -> void:
-	if get_tree().paused or not event.is_action_pressed(&"interact") or event.is_echo():
+	if get_tree().paused or event.is_echo():
+		return
+	if is_instance_valid(_player) and _player.controls_enabled:
+		if event.is_action_pressed(&"request_buy") and can_request():
+			get_viewport().set_input_as_handled()
+			_director().request_buy(_current, _prompt)
+			return
+		if event.is_action_pressed(&"accept_request") and _director():
+			get_viewport().set_input_as_handled()
+			_director().accept_request()
+			return
+	if not event.is_action_pressed(&"interact"):
 		return
 	if not is_instance_valid(_current) or not _player.controls_enabled:
 		return

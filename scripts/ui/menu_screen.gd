@@ -55,11 +55,21 @@ var detail_icon: TextureRect
 var detail_title: Label
 var detail_text: Label
 var _leaving := false
+## Opened over the game (the pause menu) instead of as a scene of its own:
+## a dark shade behind instead of the city.
+var embedded := false
 
 
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
-	MenuBackdrop.ensure(get_tree())
+	if embedded:
+		var shade := ColorRect.new()
+		shade.color = Color(0.01, 0.0, 0.02, 0.9)
+		shade.set_anchors_preset(Control.PRESET_FULL_RECT)
+		shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(shade)
+	else:
+		MenuBackdrop.ensure(get_tree())
 	_build_layout()
 	_setup()
 	_rebuild_rows()
