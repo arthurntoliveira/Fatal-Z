@@ -31,6 +31,10 @@ extends CharacterBody2D
 ## Zombies are solid enough to block the way (_zombie_block()), but never
 ## lock the player in; the slide goes through them and shoves them aside
 ## (_slide_shove()). Numbers in Tuning (ZOMBIE_BLOCK_*, SLIDE_SHOVE_*).
+##
+## A spitter's glob that lands right on the player leaves them reeking
+## (stench, make_stink()): the zombies near them smell it (Zombie) and the
+## fumes show on every copy (StenchFX). Gone when they go down.
 
 signal health_changed(health: float, max_health: float)
 signal damaged(amount: float)
@@ -130,6 +134,9 @@ var _iframes := 0.0
 var _hurt_anim := 0.0
 var _slow := 1.0
 var _slow_time := 0.0
+## Seconds left of the spitter's stench (every copy counts it down; the
+## owner starts it, make_stink()).
+var stench := 0.0
 ## Multiplayer: the peer that plays this character, and whether it is this
 ## copy's own player. Set before it enters the tree (NetGame).
 var peer_id := 1
@@ -164,6 +171,10 @@ func _ready() -> void:
 	_syringe_fx.name = "SyringeFX"
 	_syringe_fx.visible = false
 	add_child(_syringe_fx)
+	var stench_fx := StenchFX.new()
+	stench_fx.name = "StenchFX"
+	stench_fx.visible = false
+	add_child(stench_fx)
 	health = max_health
 	sprite.sprite_frames.set_animation_loop(&"death", false)
 	_base_shape_size = (shape.shape as RectangleShape2D).size
@@ -198,6 +209,7 @@ func _ready() -> void:
 
 func _physics_process(delta: float) -> void:
 	_update_injection(delta)
+	stench = maxf(stench - delta, 0.0)
 	if not is_local:
 		_puppet_physics(delta)
 		return
@@ -661,6 +673,8 @@ func _set_state(s: State) -> void:
 		return
 	var old := state
 	state = s
+	if s == State.DOWNED or s == State.DEAD:
+		stench = 0.0
 	state_changed.emit(old, s)
 
 
@@ -851,6 +865,31 @@ func heal(amount: float) -> void:
 	Sfx.play(&"heal")
 	sprite.self_modulate = Color(0.75, 1.0, 0.75)
 	create_tween().tween_property(sprite, "self_modulate", Color.WHITE, 0.25)
+
+
+## A spitter's direct hit (owner): the player reeks for Tuning.STENCH_TIME
+## (a new hit starts it over). The other copies are told, so the host's
+## zombies smell it and everyone sees the fumes.
+func make_stink() -> void:
+	if not is_local or not is_standing():
+		return
+	_set_stench(Tuning.STENCH_TIME)
+	if NetGame.online():
+		_net_stench.rpc(Tuning.STENCH_TIME)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _net_stench(time: float) -> void:
+	_set_stench(time)
+
+
+func _set_stench(time: float) -> void:
+	stench = maxf(stench, time)
+
+
+## Reeking and on their feet: the zombies around go for them.
+func is_stinking() -> bool:
+	return stench > 0.0 and is_standing()
 
 
 ## Slows the player down (acid, etc.): speed × factor for 'time' seconds.

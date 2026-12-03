@@ -3,7 +3,8 @@ extends Node
 ## Launch two copies of tests/playtest_feedback_network.tscn:
 ##   one with  -- --fb-host   and the other with  -- --fb-client
 ## Checks: friendly fire (a bullet and a blast), the slide shove reaching the
-## host's zombie, a host spit splashing the client's screen, a buy request
+## host's zombie, a host spit leaving the client reeking (and the host's
+## zombie going for them), a buy request
 ## paid by the teammate, the death penalty and switching the watched player.
 
 const PORT := 24742
@@ -13,7 +14,6 @@ const CLIENT_AT := Vector2(300, 534)
 var hub: NetGame
 var director: RoundDirector
 var box: MysteryBox
-var splat: GooSplat
 var client_id := 0
 var failures := 0
 var started_at := Time.get_ticks_msec()
@@ -94,8 +94,6 @@ func _setup(peer: int) -> void:
 	box = MysteryBox.new()
 	box.name = "Box"
 	world.add_child(box)
-	splat = GooSplat.new()
-	add_child(splat)
 	if not multiplayer.is_server():
 		_client_ready.rpc_id(1)
 
@@ -133,10 +131,11 @@ func _run_client(zid: int) -> void:
 	await wait_for(func() -> bool: return hub.get_zombie(zid) != null, "The host's zombie reaches the client")
 	hub.shove_zombie(hub.get_zombie(zid), Vector2.RIGHT, 9999.0, 9999.0)
 	await _host_check(3)
-	# 3. A spit from the host lands on the client: goo on the client's screen.
+	# 3. A spit from the host lands on the client: the client reeks, and the
+	# host learns it (its zombie goes for the client).
 	await _host_check(4)
-	await wait_for(func() -> bool: return splat.visible, "Host spit splashes the client's screen")
-	check(splat.visible, "Host spit splashes the client's screen")
+	await wait_for(func() -> bool: return me.is_stinking(), "Host spit leaves the client reeking")
+	check(me.is_stinking(), "Host spit leaves the client reeking")
 	# 4. Buy request: the client cannot pay the box, the host pays.
 	var prompt := box.interact_prompt()
 	check(director.can_request(box, prompt), "Short of points, the client can ask the squad")
@@ -198,6 +197,12 @@ func _host_stage(stage: int) -> void:
 			check(z._state_len <= Tuning.SLIDE_SHOVE_STUN + 0.001, "The host caps what a client asks for")
 		4:
 			hub.spit(CLIENT_AT + Vector2(-150, 0), CLIENT_AT)
+			var them := hub.get_player(client_id)
+			var ok := await wait_for(func() -> bool: return them.is_stinking(), "Stench reaches the host")
+			check(ok, "The host learns the client reeks")
+			var z := hub.zombies.values()[0] as Zombie
+			z._retarget()
+			check(z._smelling and z._player == them, "The host's zombie smells the client and goes for them")
 		5:
 			check(director.open_requests().size() == 1, "The client's request shows up on the host")
 			director.accept_request()

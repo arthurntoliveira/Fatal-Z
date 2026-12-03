@@ -14,6 +14,12 @@ extends CharacterBody2D
 ## will be), put on a burst of speed for the last steps, and the claw lunges
 ## forward. From round 4 some walkers are runners (Rounds.runner_chance()).
 ##
+## The spitter's stench: a player hit right by a glob reeks for a while
+## (Player.stench). Every zombie within Tuning.STENCH_RADIUS of them (but
+## PATIENT ZERO) smells it: it goes for them before anyone else, gives up
+## flanking and comes straight in, a little faster (never past
+## Tuning.STENCH_SPEED_CAP), flushed red; catching the scent it growls.
+##
 ## Types:
 ## - walker:  the common one; shambles in and claws.
 ## - tank:    big, slow and tough; winds up and CHARGES in a straight line.
@@ -105,6 +111,8 @@ var _stage_t := 0.0
 ## Boss: this slam is a leap at the player (lands on _target).
 var _slam_leap := false
 var _enraged := false
+## Smelling a reeking player (the spitter's stench): going for them.
+var _smelling := false
 var _slam_cd := 0.0
 ## Network id (NetGame), and true on the copies that follow the host.
 var net_id := 0
@@ -345,7 +353,10 @@ func _chase_state(delta: float) -> void:
 		return
 	var dir := _path_direction(delta, dist)
 	# The last steps: a burst of speed once it is close and sees the player.
-	var pace := speed * (1.3 if _los and dist < CLOSE_IN else 1.0)
+	var pace := _chase_speed() * (1.3 if _los and dist < CLOSE_IN else 1.0)
+	if _smelling:
+		# Flushed with the scent (the tint reaches the other copies).
+		_tint = Color.WHITE.lerp(Color(1.0, 0.55, 0.45), 0.28 + 0.1 * sin(_state_t * 7.0))
 	var desired := dir * pace if dist > float(stats.reach) * 0.7 else Vector2.ZERO
 	_move_vel = _move_vel.move_toward(desired + _separation(), 900.0 * delta)
 	if desired != Vector2.ZERO:
@@ -540,6 +551,40 @@ func _retarget() -> void:
 		_player = NetGame.instance.nearest_standing(global_position)
 	else:
 		_player = get_tree().get_first_node_in_group(&"player") as Player
+	var reeking := _reeking_player()
+	if reeking:
+		_player = reeking
+	var was := _smelling
+	_smelling = reeking != null
+	# Catching the scent: a growl (not every one, or the street roars).
+	if _smelling and not was and state == State.CHASE and randf() < 0.5:
+		_effect(&"smell")
+
+
+## The nearest player reeking of spitter goo within Tuning.STENCH_RADIUS
+## (null if none; PATIENT ZERO does not care).
+func _reeking_player() -> Player:
+	if stats.special == "boss" or state == State.DEAD:
+		return null
+	var players: Array = NetGame.instance.all_players() if NetGame.instance \
+		else get_tree().get_nodes_in_group(&"player")
+	var best: Player = null
+	var best_d := Tuning.STENCH_RADIUS * Tuning.STENCH_RADIUS
+	for p: Player in players:
+		if not p.is_stinking():
+			continue
+		var d := p.global_position.distance_squared_to(global_position)
+		if d < best_d:
+			best_d = d
+			best = p
+	return best
+
+
+## Its chasing speed: smelling the stench, a little more, up to the cap.
+func _chase_speed() -> float:
+	if not _smelling or _hurried:
+		return speed
+	return maxf(speed, minf(speed * Tuning.STENCH_SPEED, Tuning.STENCH_SPEED_CAP))
 
 
 ## Hurts the target player (on whichever copy owns it). False if it surely
@@ -608,7 +653,7 @@ func _goal(delta: float, dist: float) -> Vector2:
 	if _staged and dist > STAGE_RADIUS * 2.2:
 		_staged = false
 		_stage_t = 0.0
-	if not flanker or _staged or dist < FLANK_CLOSE or _hurried:
+	if not flanker or _staged or dist < FLANK_CLOSE or _hurried or _smelling:
 		return p
 	_approach_t -= delta
 	if _approach_t <= 0.0 or _approach == INF:
@@ -1027,6 +1072,10 @@ func play_effect(effect: StringName) -> void:
 		&"enrage":
 			_enraged = true
 			_camera_thump(0.5)
+		&"smell":
+			# Rears up and growls at the scent.
+			_squash = Vector2(0.88, 1.16)
+			_sound(&"zgrowl", -2.0, randf_range(0.95, 1.15))
 
 
 ## Host: this zombie in NetGame.ZSTRIDE floats (see apply_snapshot()).

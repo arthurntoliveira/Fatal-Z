@@ -1,9 +1,9 @@
 extends Node
 ## Run the companion scene headlessly: the playtest feedback changes that can
 ## be checked without a network (round curve, boss health, zombies blocking
-## the player and the slide shoving them, the spitter's aim and goo, the goo
-## on the screen, switching the watched player, a teammate paying for a buy
-## request).
+## the player and the slide shoving them, the spitter's aim and goo, the
+## stench of a direct hit and the zombies smelling it, switching the watched
+## player, a teammate paying for a buy request).
 
 var failures := 0
 var checks := 0
@@ -51,7 +51,7 @@ func _run() -> void:
 	_check_block(world, player)
 	_check_spit(world, player)
 	_check_spectate(player, mate)
-	_check_goo_cover()
+	_check_stench(world, player, mate)
 	_check_upgrade_refill(player)
 	_check_boss(world, player)
 	await _check_buy_request(world, director, player)
@@ -178,53 +178,77 @@ func _check_spit(world: Node, player: Player) -> void:
 	pool._hurt_player()
 	check(is_equal_approx(player._slow, Tuning.SPIT_SLOW_FACTOR), "Standing in the goo slows the player")
 	pool.queue_free()
-	# A direct hit splashes the screen; it fades away.
-	var splat := GooSplat.new()
-	add_child(splat)
+	# A direct hit leaves the player reeking; a near miss does not.
 	player._iframes = 0.0
+	player.stench = 0.0
+	var miss := ZombieSpit.new()
+	miss.start = player.global_position + Vector2(-200, 0)
+	miss.target = player.global_position + Vector2(Tuning.SPIT_DIRECT_RADIUS + 20.0, 0)
+	WeaponFX.overlay.add_child(miss)
+	miss._burst()
+	check(player.stench == 0.0, "Goo that lands beside the player does not make them reek")
 	var glob := ZombieSpit.new()
 	glob.start = player.global_position + Vector2(-200, 0)
 	glob.target = player.global_position + Vector2(5, 0)
 	WeaponFX.overlay.add_child(glob)
 	glob._burst()
-	check(splat.visible and not splat._blobs.is_empty(), "A direct hit puts goo on the screen")
-	splat._process(Tuning.SPIT_SCREEN_TIME * 0.5)
-	check(splat.visible, "...that is still there halfway")
-	splat._process(Tuning.SPIT_SCREEN_TIME * 0.6)
-	check(not splat.visible, "...and gone after %.0f seconds" % Tuning.SPIT_SCREEN_TIME)
-	splat.queue_free()
+	check(is_equal_approx(player.stench, Tuning.STENCH_TIME) and player.is_stinking(),
+		"A direct hit leaves the player reeking for %.0f s" % Tuning.STENCH_TIME)
+	player.stench = 0.0
 	player._slow = 1.0
 	player._slow_time = 0.0
+	for p in get_tree().get_nodes_in_group(&"zombies"):
+		p.free()
 
 
-## The goo must hide the street: most of the screen covered, nearly opaque.
-func _check_goo_cover() -> void:
-	var layer := CanvasLayer.new()
-	add_child(layer)
-	var splat := GooSplat.new()
-	layer.add_child(splat)
-	splat.splat()
-	var view := splat.get_viewport_rect().size
-	var covered := 0
-	var total := 0
-	for gy in 18:
-		for gx in 32:
-			var p := Vector2((gx + 0.5) / 32.0 * view.x, (gy + 0.5) / 18.0 * view.y)
-			total += 1
-			for b in splat._blobs:
-				if p.distance_to(b[0]) <= float(b[1]):
-					covered += 1
-					break
-	var cover := float(covered) / total
-	check(cover > 0.6, "A direct hit covers most of the screen (%d%%)" % roundi(cover * 100.0))
-	check(splat.amount() >= 0.7 and splat.amount() < 0.9, "...thick at first, but not fully opaque")
-	splat._process(Tuning.SPIT_SCREEN_HOLD + 0.1)
-	check(splat.amount() > Tuning.SPIT_SCREEN_ALPHA * 0.9, "...still thick just after the hold")
-	splat._process(Tuning.SPIT_SCREEN_TIME - Tuning.SPIT_SCREEN_HOLD - 1.0)
-	check(splat.amount() < 0.5 and splat.visible, "...thinning out near the end")
-	splat._process(1.0)
-	check(not splat.visible, "...and gone after %.0f s" % Tuning.SPIT_SCREEN_TIME)
-	layer.queue_free()
+## The stench: zombies near a reeking player go for them (even with a
+## teammate closer), straight in and a little faster, never past the cap;
+## far ones and PATIENT ZERO do not care; it ends when the player goes down.
+func _check_stench(world: Node2D, player: Player, mate: Player) -> void:
+	var at := Vector2(3000, 600)
+	player.global_position = at
+	mate.global_position = at + Vector2(120, 0)
+	mate.state = Player.State.MOVE
+	player.stench = Tuning.STENCH_TIME
+	var near := _stench_zombie(world, "walker", at + Vector2(190, 0))
+	near.flanker = true
+	near._retarget()
+	check(near._smelling and near._player == player, "A zombie near the reeking player goes for them, past a closer teammate")
+	check(near._goal(0.1, 190.0) == player.global_position + player.velocity * clampf(190.0 / near.speed, 0.0, 0.9) * 0.5,
+		"...straight in, no flanking")
+	var slow := near.speed
+	check(is_equal_approx(near._chase_speed(), minf(slow * Tuning.STENCH_SPEED, Tuning.STENCH_SPEED_CAP)),
+		"...%d%% faster" % roundi((Tuning.STENCH_SPEED - 1.0) * 100.0))
+	near.speed = Tuning.STENCH_SPEED_CAP - 5.0
+	check(is_equal_approx(near._chase_speed(), Tuning.STENCH_SPEED_CAP), "...never past the cap")
+	near.speed = Tuning.STENCH_SPEED_CAP * 1.2
+	check(is_equal_approx(near._chase_speed(), near.speed), "A runner already past the cap gains nothing")
+	var far := _stench_zombie(world, "walker", at + Vector2(Tuning.STENCH_RADIUS + 200.0, 0))
+	far._retarget()
+	check(not far._smelling, "A zombie far away does not smell it")
+	var boss := _stench_zombie(world, "boss", at + Vector2(-100, 0))
+	boss._retarget()
+	check(not boss._smelling, "PATIENT ZERO does not care")
+	player.stench = 0.0
+	near._retarget()
+	check(not near._smelling and near._chase_speed() == near.speed, "Once it wears off, back to normal")
+	player.stench = Tuning.STENCH_TIME
+	player._set_state(Player.State.DOWNED)
+	check(player.stench == 0.0 and not player.is_stinking(), "Going down ends the stench")
+	player._set_state(Player.State.MOVE)
+	mate.global_position = Vector2(900, 500)
+	for z in [near, far, boss]:
+		z.free()
+
+
+func _stench_zombie(world: Node2D, kind: String, pos: Vector2) -> Zombie:
+	var z := Zombie.new()
+	z.setup(kind, 1.0, 1.0, {}, kind == "boss")
+	world.add_child(z)
+	z.set_physics_process(false)
+	z.global_position = pos
+	z.state = Zombie.State.CHASE
+	return z
 
 
 func _check_upgrade_refill(player: Player) -> void:

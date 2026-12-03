@@ -24,7 +24,8 @@ extends CanvasLayer
 ##   (bleeding out / watching a teammate until the next round).
 ## - Multiplayer buy requests: "T ASK THE SQUAD" next to a price the player
 ##   cannot pay, and the teammates' requests under the team list (Y pays).
-## - Spitter goo that hits the player directly splashes the screen (GooSplat).
+## - Bottom center, over the power-ups: the spitter's STENCH while it lasts
+##   (a direct hit: the zombies around smell the player), with its seconds.
 ## - When nobody is left standing, GAME OVER shows, then the results screen.
 ## - Pause menu (Esc): resume, restart, quit to menu. In multiplayer the game
 ##   does not stop: resume or leave the game.
@@ -33,6 +34,8 @@ const INK := Color(0.02, 0.02, 0.04, 0.9)
 const BLOOD := Color(0.74, 0.08, 0.06)
 const BONE := Color(0.91, 0.86, 0.74)
 const BONE_DIM := Color(0.58, 0.55, 0.49)
+## The spitter's sick green (as its edge markers).
+const STENCH := Color(0.7, 0.85, 0.25)
 const RUST := Color(0.86, 0.47, 0.18)
 const GOLD := Color(1.0, 0.8, 0.4)
 const DAMAGE_LAYER := 5
@@ -78,6 +81,7 @@ var _prompt_box: HBoxContainer
 var _prompt_text: Label
 var _prompt_price: Label
 var _power_label: Label
+var _stench_label: Label
 var _boss_box: VBoxContainer
 var _boss_bar: Control
 var _boss: Zombie
@@ -156,6 +160,7 @@ func _process(delta: float) -> void:
 	_update_perks()
 	_update_prompt()
 	_update_power_ups()
+	_update_stench()
 	_update_status()
 	if _hub and NetGame.online() and Engine.get_process_frames() % 10 == 0:
 		_update_team()
@@ -312,6 +317,10 @@ func _build() -> void:
 	_notice.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_notice.modulate.a = 0.0
 	bottom.add_child(_notice)
+	_stench_label = _label(30, STENCH)
+	_stench_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_stench_label.visible = false
+	bottom.add_child(_stench_label)
 	_power_label = _label(30, PowerUp.COLOR)
 	_power_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	bottom.add_child(_power_label)
@@ -408,7 +417,6 @@ func _build_damage_layer() -> void:
 	_downed_rect.visible = false
 	vignette.add_child(_downed_rect)
 	vignette.add_child(_damage_rect)
-	vignette.add_child(GooSplat.new())
 
 
 ## The color drains while down (getting up alone it seeps back in as the
@@ -894,6 +902,15 @@ func _update_status() -> void:
 				Settings.key_name(&"previous_weapon"), Settings.key_name(&"next_weapon")]
 		if Tuning.DEATH_POINTS_LOST > 0.0:
 			_status_sub.text += "\nLOST %d%% OF YOUR POINTS" % roundi(Tuning.DEATH_POINTS_LOST * 100.0)
+
+
+## The spitter's stench on this copy's player: its seconds, blinking near the end.
+func _update_stench() -> void:
+	var left: float = _player.stench if is_instance_valid(_player) and _player.is_standing() else 0.0
+	_stench_label.visible = left > 0.0
+	if left > 0.0:
+		_stench_label.text = "YOU REEK  ·  THE DEAD SMELL YOU  %d" % ceili(left)
+		_stench_label.modulate.a = 0.35 if left < 2.0 and fmod(_t, 0.4) < 0.2 else 1.0
 
 
 func _update_power_ups() -> void:

@@ -51,16 +51,18 @@ const SPIT_SLOW_FACTOR := 0.55
 const SPIT_SLOW_LINGER := 0.6
 ## A glob that lands this close to the player is a direct hit (px).
 const SPIT_DIRECT_RADIUS := 30.0
-## Direct hit: green goo covers the player's screen (the HUD stays on top).
-## Total seconds until it is gone...
-const SPIT_SCREEN_TIME := 5.0
-## ...seconds it stays thick before it starts to run off...
-const SPIT_SCREEN_HOLD := 1.5
-## ...how opaque it is (1 = nothing can be seen through it)...
-const SPIT_SCREEN_ALPHA := 0.82
-## ...and how much of the screen it covers (1 = almost all of it, 0.6 = big
-## holes to see through).
-const SPIT_SCREEN_COVER := 0.8
+## A direct hit leaves the player reeking (STENCH): the zombies near them
+## smell it, go for them before anyone else, come straight in (no flanking)
+## and a little faster. Kept mild: the fast ones are already fast.
+## Seconds it lasts (a new hit starts it over, it does not add up)...
+const STENCH_TIME := 6.0
+## ...how far the zombies smell it (px)...
+const STENCH_RADIUS := 420.0
+## ...their speed while they do (x their own)...
+const STENCH_SPEED := 1.1
+## ...but the smell never pushes one past this (px/s; the player runs at
+## 240). A zombie already faster than this (runners) gains nothing.
+const STENCH_SPEED_CAP := 180.0
 
 # --- 6. PATIENT ZERO enraged (below half health) ----------------------------------
 # Its health is in rounds.gd (BOSS_HEALTH_*). Enraged it is faster and slams

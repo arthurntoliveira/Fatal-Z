@@ -6,8 +6,9 @@ extends Node2D
 ##
 ## ZombieSpit.launch(from, to) throws a glob; ZombieSpit.pool(pos) makes a pool
 ## directly (the spitter leaves one when it dies). A glob that lands right on
-## the player also splashes their screen with goo (GooSplat). Pool time, slow
-## and the direct-hit numbers are in Tuning (SPIT_*).
+## the player leaves them reeking (Player.make_stink()): the zombies near
+## them smell it. Pool time, slow and the direct-hit numbers are in Tuning
+## (SPIT_*, STENCH_*).
 
 const GOO := Color(0.64, 0.68, 0.2)
 const GOO_DARK := Color(0.2, 0.25, 0.06)
@@ -89,7 +90,7 @@ func _burst() -> void:
 	if player and player.is_standing() and player.global_position.distance_to(target) < Tuning.SPIT_DIRECT_RADIUS:
 		# Only when the hit lands (a slide's invulnerability dodges the goo too).
 		if player.take_damage(DIRECT_DAMAGE, (player.global_position - start).normalized()):
-			get_tree().call_group(&"goo_splat", &"splat")
+			player.make_stink()
 	pool(target)
 	queue_free()
 
