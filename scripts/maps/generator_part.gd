@@ -4,11 +4,13 @@ extends Node2D
 ##
 ## Pixel art like the props of the city: a sprite built once per part on the
 ## art-pixel grid (2 world px), with a dark outline, three shaded tones lit
-## from the top left (dithered where they meet), dirt and wear. It is lit by
-## the scene like everything else. Two things help to find it at night, both
-## from the world: survivors circled it in chalk on the ground (pale, like the
-## chalked wall weapons, brighter when a player is near), and its metal now
-## and then the light slides along an edge of its metal.
+## from the top left (dithered where they meet), dirt and wear.
+##
+## It has to read as "take me" at first sight, apart from the clutter of the
+## city, so it is marked in the objective's gold: a warm light of its own
+## that breathes, a gold rim around the sprite, a gold chalk circle on the
+## ground (brighter when a player is near), and the light sliding along an
+## edge of its metal every second or so.
 ## Taking one (collect_fx(), on every copy) lifts a fading copy off the ground.
 
 @export var part: CityPower.Part = CityPower.Part.FUSE:
@@ -18,19 +20,25 @@ extends Node2D
 
 const ART := 2.0
 const OUTLINE := Color(0.1, 0.09, 0.09)
-const CHALK := Color(0.92, 0.9, 0.82)
+## The objective's gold (as the HUD's GENERATOR PARTS line).
+const GOLD := Color(1.0, 0.8, 0.4)
+const CHALK := Color(1.0, 0.86, 0.52)
 const GLINT := Color(1.0, 0.96, 0.84)
+## One breath of the light and the rim (seconds).
+const BREATH := 1.4
 ## Chalk circle on the ground (art px radii) and how close a player has to be
 ## for it to brighten (world px).
 const RING := Vector2(17, 7)
 const NEAR := 110.0
 
 static var _sprites := {}
+static var _rims := {}
 
 var _t := 0.0
 var _near := 0.0
 var _chalk: Node2D
 var _glint: Node2D
+var _light: PointLight2D
 
 
 func _ready() -> void:
@@ -51,6 +59,13 @@ func _ready() -> void:
 	add_child(_glint)
 	if not Engine.is_editor_hint():
 		add_to_group(&"interactables")
+		# Its own warm light: the part is seen at night, not just its marks.
+		_light = PointLight2D.new()
+		_light.texture = WeaponFX.light_texture()
+		_light.texture_scale = 0.4
+		_light.color = GOLD
+		_light.position = Vector2(0, -sprite(part).get_height() * ART * 0.5)
+		add_child(_light)
 
 
 func _process(delta: float) -> void:
@@ -60,8 +75,15 @@ func _process(delta: float) -> void:
 	var player := NetGame.instance.local_player if (not Engine.is_editor_hint() and NetGame.instance) else null
 	var near := is_instance_valid(player) and player.global_position.distance_to(global_position) < NEAR
 	_near = move_toward(_near, 1.0 if near else 0.0, delta * 3.0)
+	if _light:
+		_light.energy = 0.75 + 0.45 * _breath()
 	_chalk.queue_redraw()
 	_glint.queue_redraw()
+
+
+## 0..1, slow and smooth.
+func _breath() -> float:
+	return 0.5 + 0.5 * sin(_t * TAU / BREATH)
 
 
 ## Taken: a copy of the part rises and fades, a little dust where it lay.
@@ -121,7 +143,7 @@ func _draw() -> void:
 ## A rough chalk circle on the ground around the part: one continuous
 ## hand-drawn stroke, a little lopsided, worn through in a few places.
 func _draw_chalk() -> void:
-	var a := 0.34 + 0.4 * _near
+	var a := 0.55 + 0.15 * _breath() + 0.3 * _near
 	var steps := 220
 	var last := Vector2(INF, INF)
 	for i in steps:
@@ -143,10 +165,15 @@ func _draw_chalk() -> void:
 		_chalk.draw_rect(Rect2(p.round() * ART, Vector2(ART, ART)), Color(CHALK, a * 0.8))
 
 
-## Now and then the metal catches the light: one bright pixel that flares
-## into a tiny cross and goes out.
+## A gold rim just outside its dark outline, breathing; and every second or
+## so the light slides along an edge of the metal.
 func _draw_glint() -> void:
-	var period := 3.1
+	var rim := rim_texture(part)
+	_glint.draw_set_transform(Vector2.ZERO, 0.0, Vector2(ART, ART))
+	_glint.draw_texture(rim, Vector2(-rim.get_width() / 2, -rim.get_height() + 1),
+		Color(1, 1, 1, 0.55 + 0.45 * _breath()))
+	_glint.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	var period := 1.6
 	var k := fposmod(_t + part * 0.7, period)
 	if k > 0.3:
 		return
@@ -221,6 +248,31 @@ static func sprite(which: int) -> ImageTexture:
 					break
 	var tex := ImageTexture.create_from_image(out)
 	_sprites[which] = tex
+	return tex
+
+
+## One art pixel of rim all around the sprite (outline included), white, to
+## be tinted gold: one pixel larger on every side than the sprite.
+static func rim_texture(which: int) -> ImageTexture:
+	if _rims.has(which):
+		return _rims[which]
+	var src := sprite(which).get_image()
+	var w := src.get_width()
+	var h := src.get_height()
+	var img := Image.create(w + 2, h + 2, false, Image.FORMAT_RGBA8)
+	for y in h + 2:
+		for x in w + 2:
+			var sx := x - 1
+			var sy := y - 1
+			if sx >= 0 and sy >= 0 and sx < w and sy < h and src.get_pixel(sx, sy).a > 0.5:
+				continue
+			for n in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+				var q: Vector2i = Vector2i(sx, sy) + n
+				if q.x >= 0 and q.y >= 0 and q.x < w and q.y < h and src.get_pixel(q.x, q.y).a > 0.5:
+					img.set_pixel(x, y, Color(GOLD, 1.0))
+					break
+	var tex := ImageTexture.create_from_image(img)
+	_rims[which] = tex
 	return tex
 
 
