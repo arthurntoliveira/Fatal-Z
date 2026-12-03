@@ -134,6 +134,13 @@ func sizes() -> Array:
 	return out
 
 
+## Run from the editor with the game embedded in its Game tab (F5, Godot
+## 4.4+), the window belongs to the editor: the game asks for a size and the
+## tab keeps its own. The size can only be chosen in a window of its own.
+func window_is_embedded() -> bool:
+	return Engine.is_embedded_in_editor()
+
+
 func apply_window() -> void:
 	var win := get_window()
 	if fullscreen:

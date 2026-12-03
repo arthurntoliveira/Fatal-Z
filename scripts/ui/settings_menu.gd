@@ -68,6 +68,8 @@ func _row_value(i: int) -> String:
 		"DISPLAY":
 			return "FULLSCREEN" if Settings.fullscreen else "WINDOW"
 		"RESOLUTION":
+			if Settings.window_is_embedded():
+				return "EDITOR"
 			if Settings.fullscreen:
 				return "SCREEN"
 			return "%d x %d" % [Settings.window_size.x, Settings.window_size.y]
@@ -88,7 +90,8 @@ func _row_changeable(i: int) -> bool:
 	var r: Array = _rows()[i]
 	if r[0] != "set":
 		return false
-	return not (r[1] == "RESOLUTION" and (Settings.fullscreen or Settings.sizes().size() < 2))
+	return not (r[1] == "RESOLUTION" and (Settings.fullscreen or Settings.window_is_embedded()
+		or Settings.sizes().size() < 2))
 
 
 func _row_value_color(i: int) -> Color:
@@ -205,8 +208,14 @@ func _refresh_detail() -> void:
 		"DISPLAY":
 			detail_text.text = "A window, or the whole screen."
 		"RESOLUTION":
-			detail_text.text = "Fullscreen uses the screen's own size." if Settings.fullscreen \
-				else "Size of the window. The game shows the same view at any size, only bigger."
+			if Settings.window_is_embedded():
+				detail_text.text = "The game runs inside the editor's Game tab, which sets the size.\nTo choose it, turn off Embed Game on Next Play there, or run the exported game."
+			elif Settings.fullscreen:
+				detail_text.text = "Fullscreen uses the screen's own size."
+			elif Settings.sizes().size() < 2:
+				detail_text.text = "This screen only has room for this size. Fullscreen uses all of it."
+			else:
+				detail_text.text = "Size of the window. The game shows the same view at any size, only bigger."
 		"VSYNC":
 			detail_text.text = "Holds the frame rate to the screen's, so the picture never tears.\nOFF: a little less delay."
 		"MASTER VOLUME":
